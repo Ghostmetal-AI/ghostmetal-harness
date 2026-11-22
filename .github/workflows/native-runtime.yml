@@ -1,0 +1,63 @@
+name: Isolated native runtime qualification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    name: Runtime (${{ matrix.target }}) — no Desktop package or real API calls
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win-x64
+            runner: windows-2022
+            platform: win32
+            arch: x64
+          - target: linux-x64
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - target: mac-arm64
+            runner: macos-15
+            platform: darwin
+            arch: arm64
+          - target: mac-x64
+            runner: macos-15-intel
+            platform: darwin
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - name: Verify actual native platform and architecture
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1);console.log(process.platform,process.arch,process.version)"
+      - name: Stage exact locked runtime and source overlays in an empty candidate
+        run: node scripts/runtime/stage.mjs native-ci
+      - name: Audit resolved production dependencies
+        run: node scripts/runtime/audit.mjs native-ci
+      - name: Exercise native dependency security regressions using only loopback
+        run: node scripts/runtime/security-smoke.mjs native-ci
+      - name: Boot native host and exercise real settings RPC and restart persistence
+        run: node scripts/runtime/native-smoke.mjs native-ci
+      - name: Boot full GM profile and verify tools, signed-out account and curated skills
+        run: node scripts/runtime/native-smoke.mjs native-ci --full-gm
+      - name: Verify native compaction thresholds without model calls
+        run: node tests/runtime/compaction-native.mjs .build/runtime/native-ci
+      - name: Verify native model catalog persistence and owner access
+        run: node plugins/ghostmetal-model-catalog/tests/native-host-smoke.mjs .build/runtime/native-ci
+      - name: Verify native MCP owner access and real stdio lifecycle
+        run: node plugins/ghostmetal-connectors/tests/native-smoke.mjs .build/runtime/native-ci
+      - name: Verify optional Laya registration and owner access without downloads
+        run: node plugins/ghostmetal-laya/tests/native-smoke.mjs .build/runtime/native-ci
+      - name: Verify workbench and suggestion RPC owner boundaries
+        run: node plugins/ghostmetal-workbench/tests/owner-rpc.mjs .build/runtime/native-ci

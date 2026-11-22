@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "affaan-m/ECC",
+    "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+    "path": ".agents/skills/security-review",
+    "url": "https://github.com/affaan-m/ECC/tree/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/.agents/skills/security-review",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/affaan-m/ECC/blob/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "81d7a4cbf8509963539cbe2e3d3ecbde33077d9fa63bc7c8f6d09e7eb7531743",
+  "importedSkillSha256": "81d7a4cbf8509963539cbe2e3d3ecbde33077d9fa63bc7c8f6d09e7eb7531743",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "81d7a4cbf8509963539cbe2e3d3ecbde33077d9fa63bc7c8f6d09e7eb7531743",
+      "sha256": "7b53eb943a8153c477e9b5791ead069dcc4e4809949c1777bef523d427aad5c6"
+    }
+  ],
+  "licenseSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately",
+    "replace credential-shaped example with inert placeholder"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "affaan-m/ECC",
+    "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+    "path": ".agents/skills/mcp-server-patterns",
+    "url": "https://github.com/affaan-m/ECC/tree/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/.agents/skills/mcp-server-patterns",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/affaan-m/ECC/blob/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "a740cb21444aec71800aafb94beedc4045c0ad33f20dee1f5f3acd567a300a8d",
+  "importedSkillSha256": "a740cb21444aec71800aafb94beedc4045c0ad33f20dee1f5f3acd567a300a8d",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "a740cb21444aec71800aafb94beedc4045c0ad33f20dee1f5f3acd567a300a8d",
+      "sha256": "f40d36f38eac894b1a4c201068e19f23d1f6769db2c214d78d928bc3a37e660b"
+    }
+  ],
+  "licenseSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

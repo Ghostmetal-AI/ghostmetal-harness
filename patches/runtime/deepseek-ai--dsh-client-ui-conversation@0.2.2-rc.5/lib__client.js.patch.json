@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "3d166eab312749bf8c528dd7d26d95340df75a27fec668b3510e4558fe9b343b",
+  "afterSha256": "67aa2155088a2670af5a87acd23fe89cdf753cdfd635e22cd2fcb3e4c4be0034",
+  "edits": [
+    {
+      "offset": 388837,
+      "remove": "disposed=false;persistDraft;",
+      "insert": "disposed=false;persistDraft;gmDraftWriter;"
+    },
+    {
+      "offset": 391690,
+      "remove": "persistCurrentDraft(){this.persistDraft?.(this.draftSnapshot)}",
+      "insert": "persistCurrentDraft(){this.gmDraftWriter?.(this.draftSnapshot)}"
+    },
+    {
+      "offset": 396192,
+      "remove": "this.disposed=true;this.cancelCommandRestore();",
+      "insert": "this.disposed=true;this.persistDraft=this.gmDraftWriter=void 0;this.cancelCommandRestore();"
+    },
+    {
+      "offset": 396381,
+      "remove": "bindDraftPersistence(write){this.persistDraft=write;",
+      "insert": "bindDraftPersistence(write){if(this.disposed)return()=>{};this.gmDraftWriter=write;this.persistDraft=write;"
+    },
+    {
+      "offset": 401217,
+      "remove": "this.lastPublishedDraft=draft;this.persistDraft?.(draft)}",
+      "insert": "this.lastPublishedDraft=draft;this.gmDraftWriter?.(draft)}"
+    },
+    {
+      "offset": 596839,
+      "remove": "(0,react_jsx_runtime.jsx)(`span`,{children:t(`hero.headline`)})",
+      "insert": "(0,react_jsx_runtime.jsx)(`span`,{children:`Private AI. On hardware we own.`})"
+    }
+  ]
+}

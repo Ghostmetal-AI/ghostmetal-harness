@@ -1,0 +1,9 @@
+- insert:
+    - id: ghostmetal-memory
+      name: '@ghostmetal/harness-memory'
+      config:
+        memoryProvider: ghostmetal
+        memoryModel: qwen-3.8-next
+        maxRetrieved: 6
+        maxContextChars: 5000
+        timeoutMs: 45000

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "files": {
+    "apps/desktop/scripts/desktop-build-paths.mjs": "b6c04e3f01704387dedf3262922f9f881fa01740ec157229049b5098d2c6e782",
+    "apps/desktop/scripts/desktop-build-paths.d.mts": "b1145484af267a5f95df4fdc45a00e44957c6fc18608d639f43121e02412cbd3",
+    "apps/desktop/scripts/prepare-runtime.ts": "ee9f6976361cbe8eceb698e7155ca76b3639a5b9f3d636af85f7337b07a956d2",
+    "apps/desktop/scripts/prepare-dsh.ts": "66e7bb911212d7728fe18cd7079923696b7a72bf047b2b57aa19efd6930d2469",
+    "apps/desktop/scripts/electron-builder-config.mjs": "73608915307d975d582a93f434b2a00491c0cd219c8140af98ef614a19ebe6d2",
+    "apps/desktop/src/main.ts": "d2464e5c6376967888b69c8bbdefae64f0dce84dc113b9b5ab16b5eedcad9adf",
+    "apps/desktop/src/project-manager.ts": "45248e8e74fe5151947f4547521585701db081f11b46939b06d5f6b5723eba53",
+    "apps/desktop/scripts/dev.ts": "bb5a07605166252645995a8d3a79ce242cbff9a55c5695aa8e051513ba6184e5",
+    "apps/desktop/scripts/retain-desktop-ci.ts": "760009e283e367aecad3da93631c87718e67382a998a1dba026ab3f2411b4925",
+    "apps/desktop/scripts/prepare-cli.ts": "f51ba0a09eef7b609170548a163c40938331744e751b91d799533f51ffac0438",
+    "apps/desktop/cli/dsh.cmd": "c6c38be7f9f66a7bfb96d5ac9490618f9713df5ffb552cb7e66b831affb20ab9",
+    "apps/desktop/cli/dsh": "61647349bd61a5cfff40c338c7d5af767a22f409ddce36feabfb2f693d1e66af",
+    "apps/desktop/src/welcome-backend.ts": "b0f3e397041fdc1ef3d7d02c9d214259db4832949a57f001fc08778475374337",
+    "apps/desktop/src/locale.ts": "80c869fb1015cf202954e183d229b25d468c8c16a15e02a02b93974f2f86f992",
+    "apps/desktop/installer/locales/de_DE.json": "c95ba13cb9d34b31f4c397736b33123fdb5016d96306a8c8c189691ca906e76f",
+    "apps/desktop/installer/locales/en_US.json": "68eccb64631e4af8090eb25031e15149c080f67e30389b73b9dfea1e58584db4",
+    "apps/desktop/installer/locales/es_ES.json": "3c7a6dffec8e35cc5105d408313d033a4b263061cbea7ba97073e6c359c6e8f2",
+    "apps/desktop/installer/locales/fr_FR.json": "bdbe79545b0f11a4d0be3322d9beff7b3fcaa9ccb10ed3ef8d74ad074fb6eded",
+    "apps/desktop/installer/locales/ja_JP.json": "f207abfc08726c6937e7e4092b9178b541cd386142a43b17cc78410ecbb8a12d",
+    "apps/desktop/installer/locales/pt_BR.json": "a05d46ff200a437dbae667a2d4fbe91293db8caf50bda527d554414ebcfebb74",
+    "apps/desktop/installer/locales/ru_RU.json": "a81a26abafef4df16b941264ae5f6391dc5c4ba06ff29c6b983729974037b720",
+    "apps/desktop/installer/locales/zh_CN.json": "3cb39a31226d15930ef97375065851e7ebea3eb656cc6ea14f4d9092017f3729",
+    "apps/desktop/installer/extract-report.h": "3de269ba19980b4143c8356f4c6078e5f952e3d4c44f3179d9961041136d985c",
+    "apps/desktop/installer/pages.nsh": "eacda5167cb481c5a5eb01b83b399bec17ce1b8e6c9ab342c417730edee27f43",
+    "apps/desktop/installer/uninstall.nsh": "f9d9884ba9e9a5cdddb89f70c59b84982364f3098f680c3f1cee59c8b615f0d4",
+    "apps/desktop/scripts/installer.nsh": "570ed398c9b6b70d7428945502a45f328504b1dc847dfcc869dbea3ec9f5fb6d"
+  }
+}

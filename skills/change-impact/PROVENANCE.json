@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "affaan-m/ECC",
+    "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+    "path": ".agents/skills/change-impact",
+    "url": "https://github.com/affaan-m/ECC/tree/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/.agents/skills/change-impact",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/affaan-m/ECC/blob/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "b8d8a11417af8b84e93983a8eb682e3b9a16d04f926778eb635c96e90019bf18",
+  "importedSkillSha256": "b8d8a11417af8b84e93983a8eb682e3b9a16d04f926778eb635c96e90019bf18",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "b8d8a11417af8b84e93983a8eb682e3b9a16d04f926778eb635c96e90019bf18",
+      "sha256": "738c6dd7c9f469b1c4cae71a2b0ee52004cce25aa0d9f4df0a1e18cfc4b71f79"
+    }
+  ],
+  "licenseSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

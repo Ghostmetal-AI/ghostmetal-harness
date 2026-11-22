@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "patches": [
+    {
+      "package": "node-pty",
+      "version": "1.2.0-beta.15",
+      "sourcePatch": "patches/node-pty@1.2.0-beta.15.patch",
+      "sourcePatchSha256": "9d30053266d0f39d3debe894c675867f6782da6bcadbc94a693b3cfb9eff8ed0",
+      "files": [
+        {
+          "file": "lib/windowsPtyAgent.js",
+          "npmSha256": "4f503c377b11cbd113e1f32b3932fdc35e8132b0e647f4c6b70dc84224127c53",
+          "sourceSha256": "00a93c3ad068e3fc14b516ceea9f707b6dd6667532b6cefcd237eb2078dd42bf"
+        },
+        {
+          "file": "lib/unixTerminal.js",
+          "npmSha256": "63b605fb25c4e6d237493cd1799b01a8d880d89c78850108aae1853d04b4cdf0",
+          "sourceSha256": "23d8ae86eaf44c44c8cc30aaaacd335c9388dfeb9de1d8370dfa851077e83305"
+        }
+      ]
+    }
+  ]
+}

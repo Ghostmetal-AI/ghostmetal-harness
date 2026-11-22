@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "sourceFile": "apps/desktop/installer/uninstall.nsh",
+  "beforeSha256": "f9d9884ba9e9a5cdddb89f70c59b84982364f3098f680c3f1cee59c8b615f0d4",
+  "afterSha256": "37352cd381e34439fc62cb1c53a503c5eb33d4a3f7f5e5963e865f253e7fce3b",
+  "defaultBehavior": "Remove application files and registration; keep chats, attachments, settings and credentials.",
+  "dependsOnEnvironmentVariables": false,
+  "deleteAppDataOnUninstall": false,
+  "dataDeletionChoiceAdded": false,
+  "upstreamExplicitDeleteFlag": "electron-builder's developer --delete-app-data flag is not passed or exposed by GhostMetal; intentionally invoking that upstream flag still requests deletion.",
+  "qualification": "Requires native installer tests in an isolated identity/profile. Unit tests or minimal NSIS fixtures are not full product installation qualification."
+}

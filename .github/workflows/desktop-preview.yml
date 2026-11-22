@@ -1,0 +1,75 @@
+name: Native unsigned Desktop preview
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        type: choice
+        description: Build real native packages or qualify source compilation only
+        required: true
+        default: package
+        options: [package, compile]
+      target:
+        type: choice
+        description: Native target to build; choose one when retrying a platform
+        required: true
+        default: all
+        options: [all, win-x64, linux-x64, mac-arm64, mac-x64]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    name: Desktop ${{ matrix.target }} — unsigned, not public release
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: { python-version: '3.12' }
+      - name: Install Linux native build and display libraries
+        if: runner.os == 'Linux'
+        run: bash scripts/desktop/prepare-linux.sh desktop
+      - name: Install exact GM build tools
+        run: npm --prefix packaging/toolchain ci --ignore-scripts --no-audit --no-fund
+      - name: Install exact native compatibility tools
+        if: inputs.phase == 'package'
+        run: npm --prefix packaging/narb-toolchain ci --ignore-scripts --no-audit --no-fund
+      - name: Install exact Electron security release for native qualification
+        if: inputs.phase == 'package'
+        run: npm --prefix packaging/electron-candidate ci --no-audit --no-fund
+      - name: Verify build safety regressions
+        run: node --test packaging/desktop.test.mjs packaging/narb-path-map.test.mjs packaging/office-asar-compat.test.mjs
+      - name: Verify isolated Linux Secret Service lifecycle
+        if: runner.os == 'Linux'
+        run: node scripts/desktop/linux-session-smoke.mjs
+      - name: Build native Windows or macOS preview
+        if: runner.os != 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_PHASE: ${{ inputs.phase }}
+          BUILD_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: node scripts/desktop/ci.mjs
+      - name: Build native Linux preview in an isolated display and Secret Service session
+        if: runner.os == 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_PHASE: ${{ inputs.phase }}
+          BUILD_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/desktop/linux-session.sh -- node scripts/desktop/ci.mjs
+      - name: Upload actual artifacts and bounded build evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-desktop-${{ matrix.target }}-${{ github.run_id }}
+          path: .build/desktop/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7

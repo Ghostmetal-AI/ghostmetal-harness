@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "8b7b57eb7f6c597caa5ee72e4dfd88cec7b5ac51e450ed3521b6b6b29306b88e",
+  "afterSha256": "7e6658a9cd94faa1c542589bc045d10e166fd9028c70be86cf375eae928896e8",
+  "edits": [
+    {
+      "offset": 4404,
+      "remove": "const ENCODING_PREAMBLE = \"[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false); \";\n",
+      "insert": "const ENCODING_PREAMBLE = \"if ($ExecutionContext.SessionState.LanguageMode -eq 'FullLanguage') { [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [System.Text.UTF8Encoding]::new($false) } else { & (Join-Path $env:SystemRoot 'System32/cmd.exe') /d /c 'chcp 65001 >nul'; $OutputEncoding = [System.Text.Encoding]::UTF8 }; \";\n"
+    }
+  ]
+}

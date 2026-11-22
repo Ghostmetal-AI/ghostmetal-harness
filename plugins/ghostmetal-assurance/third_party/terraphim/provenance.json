@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "version": "1.21.14",
+  "source_commit": "6161df6e550ead762da186b6beda36f0299eb4d7",
+  "release_url": "https://github.com/terraphim/terraphim-clients/releases/tag/v1.21.14",
+  "downloaded_at": "2026-10-31T05:56:10.374504+00:00",
+  "upstream_component_license": "MIT",
+  "license_declaration_url": "https://raw.githubusercontent.com/terraphim/terraphim-clients/v1.21.14/crates/terraphim_grep/Cargo.toml",
+  "license_text_url": "https://raw.githubusercontent.com/terraphim/terraphim-clients/main/LICENSE-MIT",
+  "license_caveat": "The v1.21.14 Cargo manifest declares MIT; its LICENSE-MIT URL returned 404, so the canonical license text is from current upstream main, not represented as a file from the pinned tag.",
+  "downloads": [
+    {
+      "name": "terraphim-grep-1.21.14-x86_64-pc-windows-msvc.zip",
+      "bytes": 7611847,
+      "sha256": "4723b79bdcd68026e0042966ee2c3786e9fcc04c997c4fd189e9fce186af58f9",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/terraphim-grep-1.21.14-x86_64-pc-windows-msvc.zip"
+    },
+    {
+      "name": "SHA256SUMS",
+      "bytes": 5079,
+      "sha256": "378c4bcaf8316964f785c15351344efcd5fed406a54ab98742cde5495aad80ad",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/SHA256SUMS"
+    },
+    {
+      "name": "LICENSE-MIT",
+      "bytes": 1086,
+      "sha256": "3ec3e4145b74567ba29578785140bc15af1309576cceb9c921c1a23d43060eea",
+      "url": "https://raw.githubusercontent.com/terraphim/terraphim-clients/main/LICENSE-MIT"
+    },
+    {
+      "name": "upstream-README.md",
+      "bytes": 5518,
+      "sha256": "1a3b3a371dfa806ff1566255c9fd2f3607691f68b94ce46859454bd445310c14",
+      "url": "https://raw.githubusercontent.com/terraphim/terraphim-clients/v1.21.14/crates/terraphim_grep/README.md"
+    },
+    {
+      "name": "upstream-Cargo.toml",
+      "bytes": 4010,
+      "sha256": "1967d2b8671b38f587d2f2fbf5c3545334e90f41a2f0bea020ba8e6c0de64742",
+      "url": "https://raw.githubusercontent.com/terraphim/terraphim-clients/v1.21.14/crates/terraphim_grep/Cargo.toml"
+    }
+  ],
+  "executable": "terraphim-grep.exe",
+  "executable_sha256": "66dd5350bbc6ac9bcac69d45f3f6b31c284eba5815ceb82951d7649de4df8f45",
+  "zip_sha256_matches_release": true,
+  "executable_sha256_matches_manifest": true,
+  "sha256sums_sha256": "378c4bcaf8316964f785c15351344efcd5fed406a54ab98742cde5495aad80ad",
+  "license_text_sha256": "3ec3e4145b74567ba29578785140bc15af1309576cceb9c921c1a23d43060eea",
+  "auto_update_enabled": false,
+  "llm_synthesis_enabled": false,
+  "native_session_database_import": false,
+  "qualification": "Native qualification runs during explicit installation and in the four-target CI workflow. Asset metadata alone is not a native qualification. No user deployment history is distributed.",
+  "adapter_sha256_at_packaging": "3ad7e0c3a7fb05d68b5ad6373f87096468cedcb24824a0b0cf02858ca2c8807d",
+  "redirect_policy": "Signed redirect URLs, query strings and authentication headers are not retained in this distribution.",
+  "optional_install_assets": [
+    {
+      "target": "win32-x64",
+      "version": "1.21.14",
+      "sourceCommit": "6161df6e550ead762da186b6beda36f0299eb4d7",
+      "filename": "terraphim-grep.exe",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/terraphim-grep-x86_64-pc-windows-msvc.exe",
+      "bytes": 17432576,
+      "sha256": "66dd5350bbc6ac9bcac69d45f3f6b31c284eba5815ceb82951d7649de4df8f45",
+      "assetId": 566331613
+    },
+    {
+      "target": "linux-x64",
+      "version": "1.21.14",
+      "sourceCommit": "6161df6e550ead762da186b6beda36f0299eb4d7",
+      "filename": "terraphim-grep",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/terraphim-grep-x86_64-unknown-linux-musl",
+      "bytes": 17461480,
+      "sha256": "532696f1805a18243a811b57cc4f509623720f02cbf9de482c8e1d8c9ffe1934",
+      "assetId": 566331631
+    },
+    {
+      "target": "darwin-x64",
+      "version": "1.21.14",
+      "sourceCommit": "6161df6e550ead762da186b6beda36f0299eb4d7",
+      "filename": "terraphim-grep",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/terraphim-grep-x86_64-apple-darwin",
+      "bytes": 16599680,
+      "sha256": "ca9eada2ea852f32009fd00630385530de05800df89dc2a119f527834452341b",
+      "assetId": 566331579
+    },
+    {
+      "target": "darwin-arm64",
+      "version": "1.21.14",
+      "sourceCommit": "6161df6e550ead762da186b6beda36f0299eb4d7",
+      "filename": "terraphim-grep",
+      "url": "https://github.com/terraphim/terraphim-clients/releases/download/v1.21.14/terraphim-grep-aarch64-apple-darwin",
+      "bytes": 14701440,
+      "sha256": "7dac881379c1a3ed8c2b36e2aa685915b6fa4c9d02156af26deb59164bcfda73",
+      "assetId": 566331557
+    }
+  ],
+  "asset_metadata_url": "https://api.github.com/repos/terraphim/terraphim-clients/releases/tags/v1.21.14"
+}

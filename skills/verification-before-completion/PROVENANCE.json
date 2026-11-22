@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "obra/superpowers",
+    "commit": "8ca22dba9a94f28898bbce59f2537ff4d87c747d",
+    "path": "skills/verification-before-completion",
+    "url": "https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/verification-before-completion",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/obra/superpowers/blob/8ca22dba9a94f28898bbce59f2537ff4d87c747d/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "2befe7fc55bcadaa3d97dd9e8efeb633d2561c0ebe74c5a8b17c4d9e7e4520b3",
+  "importedSkillSha256": "790100dc6dc4367835e5e7513d9fcb57f60db7c40204d04e708082c228d713ad",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "790100dc6dc4367835e5e7513d9fcb57f60db7c40204d04e708082c228d713ad",
+      "sha256": "17c70ab8c288d6c0f9e526fc8ba3ce9bea62925587576035acc779367b4b17b9"
+    }
+  ],
+  "licenseSha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

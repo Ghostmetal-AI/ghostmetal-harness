@@ -1,0 +1,49 @@
+name: Native Electron security compatibility
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: win-x64, runner: windows-2022, arch: x64}
+          - {target: linux-x64, runner: ubuntu-24.04, arch: x64}
+          - {target: mac-arm64, runner: macos-15, arch: arm64}
+          - {target: mac-x64, runner: macos-15-intel, arch: x64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: {persist-credentials: false}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: deepseek-ai/dsh-node-addon-require-builtin
+          ref: a58d3599a2e551d7d706d1ff796c9fd4bbaff63c
+          path: .build/narb-source
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with: {node-version: '24.21.0', architecture: '${{ matrix.arch }}'}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: {python-version: '3.12'}
+      - if: runner.os == 'Linux'
+        run: bash scripts/desktop/prepare-linux.sh compat
+      - run: node --test packaging/narb-path-map.test.mjs
+      - run: npm --prefix packaging/narb-toolchain ci --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix packaging/electron-candidate ci --no-audit --no-fund
+      - run: node packaging/narb-toolchain/node_modules/pnpm/bin/pnpm.cjs --dir .build/narb-source install --frozen-lockfile --ignore-scripts
+      - if: runner.os != 'Linux'
+        env: {BUILD_TARGET: '${{ matrix.target }}'}
+        run: node scripts/desktop/qualify-narb.mjs
+      - if: runner.os == 'Linux'
+        env: {BUILD_TARGET: '${{ matrix.target }}'}
+        run: xvfb-run -a node scripts/desktop/qualify-narb.mjs
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-narb-${{ matrix.target }}-${{ github.run_id }}
+          path: .build/narb/
+          if-no-files-found: warn
+          retention-days: 7

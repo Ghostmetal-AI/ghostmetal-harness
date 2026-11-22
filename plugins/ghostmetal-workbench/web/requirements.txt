@@ -1,0 +1,8 @@
+scrapling==0.4.15
+camoufox==0.5.7
+curl_cffi==0.16.3
+browserforge>=1.2.4
+patchright>=1.62.1
+apify-fingerprint-datapoints>=0.15.0
+msgspec>=0.21.1
+anyio>=4.14.0

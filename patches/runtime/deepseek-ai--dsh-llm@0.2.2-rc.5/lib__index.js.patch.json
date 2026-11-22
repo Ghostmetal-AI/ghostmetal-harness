@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "1ed664800193b1ee9906fdb6fb79971a5a2817c20b939d151bc0ec596c5827d2",
+  "afterSha256": "7b75d2f8598697ccb0b0283dae1d3836b2b10e2f29c0a9995c6e0a5259e4ec8c",
+  "edits": [
+    {
+      "offset": 29037,
+      "remove": "\treturn `[${identity}: verbatim read-only copy saved at ${quoted(readonlyPath)}. Read that path with your file tools when its contents are needed; copy it to a writable location before modifying it. When delegating file work, include this saved path in the delegation prompt; only subagents sharing this execution environment can read it.]`;\n",
+      "insert": "\treturn `[${identity}: Read text using read(file_path=${quoted(\"attachment:\" + ref.name)}). If that exact filename is ambiguous, use read(file_path=${quoted(\"attachment:\" + String(ref.attachmentId))}). These read-only handles refer only to files uploaded in this session; do not reconstruct storage paths. For other file tools, the verbatim read-only copy is ${quoted(readonlyPath)}; copy it to a writable location before modifying it. When delegating file work, include the saved path; only subagents sharing this execution environment can read it.]`;\n"
+    }
+  ]
+}

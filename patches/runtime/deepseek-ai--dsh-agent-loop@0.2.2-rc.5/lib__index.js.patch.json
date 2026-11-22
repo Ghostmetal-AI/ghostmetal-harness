@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "f09f60814d4e96a880f41b9fc3832f33c56a28f954f48810d8439ce83ad6ffa8",
+  "afterSha256": "99f73d4f3259f1239b91b752451a32c6f62e8deabea2fe0d7c892cd45124e428",
+  "edits": [
+    {
+      "offset": 8377,
+      "remove": "",
+      "insert": "/** Recover claimed inputs of the still-open turn; inherited commits do not acknowledge child work. */\nfunction uncommittedTurnInputs(events, inheritedEventCount = 0) {\n  const inbox = { \"next-turn\": [], \"next-step\": [] };\n  const committedIds = new Set(), committedRpcIds = new Set();\n  let turn, claims = [];\n  for (const event of events) {\n    if (event.type === \"turn/start\") { turn = event.data.turn; claims = []; }\n    else if (event.type === \"turn/end\" && event.data.turn === turn) { turn = void 0; claims = []; }\n    else if (event.type === \"agent/inbox/spliced\") {\n      const splice = event.data, list = inbox[splice.target];\n      if (list === void 0) continue;\n      const removed = list.splice(splice.start, splice.removedCount ?? 0, ...splice.inserted);\n      if (turn !== void 0 && splice.outcome !== \"canceled\" && splice.inserted.length === 0)\n        for (const message of removed) if (message.role === \"user\" && message.source?.kind === \"user\") claims.push(message);\n    } else if (event.type === \"user/message\" && event.seq >= inheritedEventCount && event.data.source?.kind === \"user\") {\n      committedIds.add(event.data.id);\n      if (typeof event.data.source.rpcId === \"string\") committedRpcIds.add(event.data.source.rpcId);\n    }\n  }\n  if (turn === void 0) return [];\n  return claims.filter(message => {\n    const rpcId = message.source?.rpcId;\n    if (committedIds.has(message.id) || typeof rpcId === \"string\" && committedRpcIds.has(rpcId)) return false;\n    committedIds.add(message.id);\n    if (typeof rpcId === \"string\") committedRpcIds.add(rpcId);\n    return true;\n  });\n}\nfunction preserveInterruptedInputs(session) {\n  for (const message of uncommittedTurnInputs(session.snapshotEvents(), session.inheritedEventCount)) session.append(\"user/message\", message, { surfaceOp: \"append\" });\n}\n"
+    },
+    {
+      "offset": 14920,
+      "remove": "",
+      "insert": "\treceivedFinish = false;\n"
+    },
+    {
+      "offset": 16153,
+      "remove": "",
+      "insert": "\t\tif (timed.chunk.type === \"finish\") this.receivedFinish = true;\n"
+    },
+    {
+      "offset": 17618,
+      "remove": "\t/** Terminal reason, defaulting to stop when the stream omitted one. */\n",
+      "insert": "\t/** Require terminal protocol evidence and a user-visible answer or tool call. */\n"
+    },
+    {
+      "offset": 17707,
+      "remove": "\t\treturn this.assembler.finish;\n",
+      "insert": "\t\tif (!this.receivedFinish) return {\n\t\t\tkind: \"error\",\n\t\t\tfailure: { code: \"STREAM_CLOSED\", message: \"Model stream ended without a terminal finish chunk\" }\n\t\t};\n\t\tconst finish = this.assembler.finish;\n\t\tif ((finish.kind === \"stop\" || finish.kind === \"tool-calls\") && !this.assembler.blocks().some((block) => block.type !== \"reasoning\" && (block.type !== \"text\" || block.text.trim() !== \"\"))) return {\n\t\t\tkind: \"error\",\n\t\t\tfailure: { code: \"EMPTY_RESPONSE\", message: \"Model stream completed without visible text or a tool call\" }\n\t\t};\n\t\treturn finish;\n"
+    },
+    {
+      "offset": 29399,
+      "remove": "",
+      "insert": "\t\t\t\tif (turnEnds?.kind !== \"completed\") preserveInterruptedInputs(this.session);\n"
+    },
+    {
+      "offset": 59934,
+      "remove": "",
+      "insert": "\t\t\t\t\tpreserveInterruptedInputs(session);\n"
+    },
+    {
+      "offset": 66253,
+      "remove": "\t\t\t\t\tconst closers = interruptedTurnClosers(persisted);\n\t\t\t\t\tif (closers.length > 0) await handle.append(closers);\n",
+      "insert": "\t\t\t\t\tconst recovered = uncommittedTurnInputs(persisted, handle.inheritedEventCount).map((message,index) => ({type:\"user/message\", seq:persisted.length+index, time:Date.now(), data:message, surfaceOp:\"append\"}));\n\t\t\t\t\tconst closers = interruptedTurnClosers([...persisted,...recovered]);\n\t\t\t\t\tif (recovered.length || closers.length) await handle.append([...recovered,...closers]);\n"
+    },
+    {
+      "offset": 66453,
+      "remove": "\t\t\t\t\t\tseed: [...persisted, ...closers],\n",
+      "insert": "\t\t\t\t\t\tseed: [...persisted,...recovered,...closers],\n"
+    },
+    {
+      "offset": 66640,
+      "remove": "\t\t\t\t\tstored = {\n\t\t\t\t\t\thandle,\n\t\t\t\t\t\tstoredCount: persisted.length + closers.length\n\t\t\t\t\t};\n",
+      "insert": "\t\t\t\t\tstored = {handle, storedCount:persisted.length+recovered.length+closers.length};\n"
+    }
+  ]
+}

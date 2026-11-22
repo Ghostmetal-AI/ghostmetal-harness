@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
+  "afterSha256": "7c994b988d0854f92be2df082a009105492ee340acfe7d14d4692f36e6ae1353",
+  "edits": [
+    {
+      "offset": 0,
+      "remove": "",
+      "insert": "import gmImageFs from \"node:fs\";\nimport {createHash as gmImageHash,randomUUID as gmImageRandomUUID} from \"node:crypto\";\nimport { formatTransportDiagnostic } from \"@earendil-works/pi-ai/utils/error-body\";\n"
+    },
+    {
+      "offset": 65318,
+      "remove": "",
+      "insert": "/** Wire-only reuse of identical images; durable history and every unique image stay intact. */\n// Keep the already-sent occurrence of each identical image fixed across appends/restarts.\n// The sidecar contains only attachment hashes and message/block identities, never image data.\nfunction stableImagePositions(messages, sessionId, directory) {\n const occurrences=new Map();let position=0;\n for(let mi=0;mi<messages.length;mi++){const message=messages[mi];for(let bi=0;bi<message.content.length;bi++,position++){\n  const block=message.content[bi];if(block.type!==\"image\"||block.offloaded===true)continue;\n  const id=block.attachment.attachmentId,slot=JSON.stringify([message.id??(\"index:\"+mi),bi]);\n  if(!occurrences.has(id))occurrences.set(id,[]);occurrences.get(id).push({slot,position});\n }}\n const positions=new Map();let saved={};const durable=typeof sessionId===\"string\"&&sessionId.length>0&&directory;\n const file=durable?resolve(directory,gmImageHash(\"sha256\").update(sessionId).digest(\"hex\")+\".json\"):null;\n if(file)try{const data=JSON.parse(gmImageFs.readFileSync(file,\"utf8\"));if(data.version===1&&data.anchors&&typeof data.anchors===\"object\")saved=data.anchors;}catch{}\n const anchors=Object.create(null);for(const [id,items]of occurrences){const chosen=items.find(x=>x.slot===saved[id])??items.at(-1);positions.set(id,chosen.position);anchors[id]=chosen.slot;}\n if(file)try{gmImageFs.mkdirSync(directory,{recursive:true});const next=file+\".\"+gmImageRandomUUID()+\".next\";try{gmImageFs.writeFileSync(next,JSON.stringify({version:1,anchors}),{flag:\"wx\"});gmImageFs.renameSync(next,file);}finally{if(gmImageFs.existsSync(next))gmImageFs.unlinkSync(next);}}catch{}\n return positions;\n}\n\nfunction deduplicateIdenticalRequestImages(messages, renderOccurrenceHandle, anchors) {\n\tconst last = new Map();\n\tlet position = 0;\n\tfor (const message of messages) for (const block of message.content) {\n\t\tif (block.type === \"image\" && block.offloaded !== true) last.set(block.attachment.attachmentId, anchors?.get(block.attachment.attachmentId) ?? position);\n\t\tposition += 1;\n\t}\n\tposition = 0;\n\tlet changed = false;\n\tconst result = messages.map((message) => {\n\t\tlet localChanged = false;\n\t\tconst content = message.content.map((block) => {\n\t\t\tconst current = position++;\n\t\t\tif (block.type !== \"image\" || block.offloaded === true || last.get(block.attachment.attachmentId) === current) return block;\n\t\t\tchanged = localChanged = true;\n\t\t\treturn { type: \"text\", text: current < last.get(block.attachment.attachmentId) ? `${renderOccurrenceHandle(block.attachment)}\\n[Repeated image reference: ${block.attachment.attachmentId}. Identical image bytes are included later in this request at the last occurrence of this attachment. This earlier view is the same image, not a separate image.]` : `${renderOccurrenceHandle(block.attachment)}\\n[Repeated image reference: ${block.attachment.attachmentId}. Identical image bytes are included earlier in this request at their retained occurrence. This later view is the same image, not a separate image.]` };\n\t\t});\n\t\treturn localChanged ? { ...message, content } : message;\n\t});\n\treturn changed ? result : messages;\n}\n"
+    },
+    {
+      "offset": 65864,
+      "remove": "\tconst offloadImages = requiredImageOffload(split.messages, {\n",
+      "insert": "\tconst projectedImageMessages = projectOffloadedImages(split.messages, (ref) => offloadedImageText(ref, resolveImageAccess(ref)));\n\tconst anchors = options.provider === \"ghostmetal\" && process.env.DSH_HOME ? stableImagePositions(projectedImageMessages, options.sessionId, resolve(process.env.DSH_HOME,\"performance/image-anchors\")) : undefined;\n\tconst exactMessages = deduplicateIdenticalRequestImages(projectedImageMessages, (ref) => requestImageHandleText(ref, requestImages.get(ref.attachmentId), resolveImageAccess(ref)), anchors);\n\tconst offloadImages = requiredImageOffload(exactMessages, {\n"
+    },
+    {
+      "offset": 65954,
+      "remove": "\t\t...maxRequestImageBytes === void 0 ? {} : { maxBytes: maxRequestImageBytes },\n\t\t...maxRequestImages === void 0 ? {} : { maxImages: maxRequestImages },\n\t\t...imageOffloadCountQuantum === void 0 ? {} : { countQuantum: imageOffloadCountQuantum }\n\t}, (block) => requestImages.get(block.attachment.attachmentId).bytes);\n\tif (offloadImages > 0) throw new LlmError(`pi-ai request images exceed the route image budget; ${offloadImages} more oldest occurrence(s) must be offloaded.`, IMAGE_OFFLOAD_REQUIRED_CODE, { offloadImages });\n\tconst exactMessages = projectOffloadedImages(split.messages, (ref) => offloadedImageText(ref, resolveImageAccess(ref)));\n",
+      "insert": "\t\t...maxRequestImageBytes === void 0 ? {} : {maxBytes:maxRequestImageBytes},\n\t\t...maxRequestImages === void 0 || options.provider === \"ghostmetal\" ? {} : {maxImages:maxRequestImages},\n\t\t...imageOffloadCountQuantum === void 0 ? {} : {countQuantum:imageOffloadCountQuantum}\n\t}, block => requestImages.get(block.attachment.attachmentId).bytes);\n\tif (offloadImages > 0) {\n\t\tif (options.provider === \"ghostmetal\") throw new LlmError(\"GhostMetal image budget exceeded; every unique image was preserved. No automatic image offload was performed.\", \"INVALID_REQUEST\");\n\t\tthrow new LlmError(\"pi-ai request images exceed the route image budget\", IMAGE_OFFLOAD_REQUIRED_CODE, {offloadImages});\n\t}\n"
+    },
+    {
+      "offset": 68183,
+      "remove": "function classifyPiAiError(message) {\n",
+      "insert": "function classifyPiAiError(message, diagnostic) {\n"
+    },
+    {
+      "offset": 68837,
+      "remove": "",
+      "insert": "\t// Connection establishment failures can use the bounded transport retry.\n\t// Request deadlines and stalled response bodies retain TIMEOUT semantics.\n\tconst transport = formatTransportDiagnostic(\"\", diagnostic);\n\tif (/\\b(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE|UND_ERR_SOCKET|UND_ERR_CONNECT_TIMEOUT)\\b/.test(transport)) return \"TRANSPORT\";\n"
+    },
+    {
+      "offset": 71307,
+      "remove": "",
+      "insert": "\t\t\tconst originalCode = classifyPiAiError(text, message.transportDiagnostic);\n\t\t\tconst uncertainTransport = originalCode === \"TRANSPORT\" && message.api === \"openai-completions\" && message.transportRequestOutcome !== \"not_sent\";\n"
+    },
+    {
+      "offset": 71353,
+      "remove": "\t\t\t\t\tmessage: text,\n\t\t\t\t\tcode: classifyPiAiError(text)\n",
+      "insert": "\t\t\t\t\tmessage: formatTransportDiagnostic(text, message.transportDiagnostic) + (uncertainTransport ? \"\\nСоединение прервано; полученная часть ответа, если она была, сохранена. Автоматический повтор не выполнен: сервер мог уже принять запрос.\" : \"\"),\n\t\t\t\t\tcode: uncertainTransport ? \"TRANSPORT_OUTCOME_UNKNOWN\" : originalCode\n"
+    }
+  ]
+}

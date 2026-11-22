@@ -1,0 +1,19 @@
+[
+  {
+    "insert": [
+      {
+        "id": "ghostmetal-assurance",
+        "name": "@ghostmetal/assurance-core",
+        "config": {
+          "mode": "active",
+          "strictTrace": true,
+          "maxCandidateBytes": 1048576,
+          "terraphim": {
+            "enabled": true,
+            "allowedRoots": []
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/deepseek-ai/deepseek-harness",
+  "tag": "dsh-v0.2.2-rc.5",
+  "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "archive": {
+    "url": "https://codeload.github.com/deepseek-ai/deepseek-harness/tar.gz/9c2670d3bce5275e0d1610272958121af87787bb",
+    "sha256": "7f4dea3e905e35473bb0fee6849e6b92a054c375282942666d777f5f4410f987",
+    "bytes": 42879328,
+    "maxBytes": 67108864,
+    "verifiedAt": "2026-11-21"
+  },
+  "toolchain": {
+    "node": "24.21.0",
+    "minimumNode": "24.9.0",
+    "pnpm": "11.28.5",
+    "dsh": "0.2.2-rc.5",
+    "bundledPython": "3.12.14"
+  },
+  "installedBaseline": {
+    "desktopVersion": "0.2.2-rc.1",
+    "reportedUpstreamCommit": "c59d10aff167ad7eefead4b3a9082fb57c8fbfe8",
+    "publicSourceAvailable": false,
+    "sourceParity": "UNVERIFIED",
+    "note": "The installed patched ASAR retains upstream build metadata. Its reported commit returned GitHub API 422 and raw source 404 on 2026-11-11. The public tag is a separately qualified build baseline, not proof of source equivalence to the installed executable."
+  },
+  "runtimeDependencyResolution": "UNQUALIFIED: retain the generated production lock and artifact inventory; upstream resolves a fresh runtime lock per build",
+  "license": "MIT",
+  "licenseUrl": "https://github.com/deepseek-ai/deepseek-harness/blob/9c2670d3bce5275e0d1610272958121af87787bb/LICENSE"
+}

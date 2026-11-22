@@ -1,0 +1,4 @@
+- insert:
+    - id: ghostmetal-images
+      name: '@ghostmetal/harness-images'
+      config: {}

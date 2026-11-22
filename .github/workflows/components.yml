@@ -1,0 +1,59 @@
+name: GM components on native operating systems
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  components:
+    name: Components (${{ matrix.target }}) — not Desktop qualification
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win-x64
+            runner: windows-2022
+            platform: win32
+            arch: x64
+          - target: linux-x64
+            runner: ubuntu-24.04
+            platform: linux
+            arch: x64
+          - target: mac-arm64
+            runner: macos-15
+            platform: darwin
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.13.17'
+          architecture: ${{ matrix.arch }}
+      - name: Verify native platform and architecture
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1);console.log(process.platform,process.arch,process.version)"
+      - name: Install locked test dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Run GM tests without model credentials
+        run: npm test
+      - name: Run quality Python tests
+        run: python -B -m unittest discover -s evals/quality/tests -p 'test_*.py' -v
+      - name: Run assurance Python tests
+        run: python -B -m unittest discover -s plugins/ghostmetal-assurance/tests -p 'test_*.py' -v
+      - name: Run budget and identity Python tests
+        run: python -B -m unittest discover -s evals/control/tests -p 'test_*.py' -v
+      - name: Run Laya integrity tests without downloading models
+        run: python -B -m unittest discover -s plugins/ghostmetal-laya/tests -p 'test_*.py' -v
+      - name: Audit source distribution
+        run: npm run audit:source

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "package": "@deepseek-ai/libreoffice-kit",
+  "version": "0.2.3",
+  "observedElectronVersion": "44.9.1",
+  "reason": "Electron ASAR suppresses missing-entry and invalid-archive errors to null under throwIfNoEntry:false. Use strict lstat and treat only ENOENT as absence, preserving Linux WASM fallback without hiding corruption or permission failures.",
+  "primarySource": "https://github.com/electron/electron/blob/v44.9.1/lib/node/asar-fs-wrapper.ts#L380",
+  "files": [
+    {
+      "file": "lib/index.js",
+      "beforeSha256": "8e8003c76fde812d90f64e486f2e9d7b40370def6c2bcb305996f0e316cec50b",
+      "afterSha256": "a7e631ab4efac3cdf90366ab864669bdad3f7b2761034a77129802b81b257601"
+    },
+    {
+      "file": "lib/cli.js",
+      "beforeSha256": "ebbdbc16ec83cd50324bd2244911019f05642798f8e10fdcd12c2a60d290726f",
+      "afterSha256": "6dead1c1f8a45d35a49e56df859860dde6ea39ce66b69b28e5819aef1b0ee29c"
+    }
+  ],
+  "officeKit": {
+    "package": "@deepseek-ai/dsh-office-kit",
+    "version": "0.2.2-rc.5",
+    "files": [
+      {
+        "file": "lib/index.js",
+        "beforeSha256": "88f0697ec0507ba25732f3a359ddca277e1890f215fbe1babf7b98f6c4c40e97",
+        "afterSha256": "7ca3d049b0d6ae574907143a04e5ca9144624d31d15f52952ddd9b71f88d96db"
+      }
+    ]
+  }
+}

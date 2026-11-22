@@ -1,0 +1,995 @@
+{
+  "schema": 1,
+  "requires": [
+    "pypdfium2==5.15.2",
+    "Pillow==12.3.0",
+    "scrapling[fetchers]==0.4.15"
+  ],
+  "source": "PyPI release JSON and matching wheel SHA256",
+  "targets": {
+    "win-x64": {
+      "python": "3.12",
+      "assets": [
+        {
+          "path": "wheels/anyio-4.15.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+          "bytes": 132079,
+          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+          "package": "anyio",
+          "version": "4.15.1",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/anyio/4.15.1/json"
+        },
+        {
+          "path": "wheels/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d9/05/14521197ae61dba29f01dd23264d7457aa402568b92bf3fb89fd12a5d6db/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "bytes": 761805,
+          "sha256": "fc9299b3136880f47b468897cd00ac622ad2c2a93e9cc9f972d10dbf5ed2b3aa",
+          "package": "apify_fingerprint_datapoints",
+          "version": "0.15.0",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/apify_fingerprint_datapoints/0.15.0/json"
+        },
+        {
+          "path": "wheels/browserforge-1.2.4-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/dd/35/ce962f738ae28ffce6293e7607b129075633e6bb185a5ab87e49246eedc2/browserforge-1.2.4-py3-none-any.whl",
+          "bytes": 37890,
+          "sha256": "fb1c14e62ac09de221dcfc73074200269f697596c642cb200ceaab1127a17542",
+          "package": "browserforge",
+          "version": "1.2.4",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/browserforge/1.2.4/json"
+        },
+        {
+          "path": "wheels/certifi-2026.7.22-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl",
+          "bytes": 136983,
+          "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+          "package": "certifi",
+          "version": "2026.7.22",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/certifi/2026.7.22/json"
+        },
+        {
+          "path": "wheels/cffi-2.1.1-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/d9/79/615cc094e2fb508cade7de88d3b4f6c4ec2bab695c97bce9153dc65aadf5/cffi-2.1.1-cp312-cp312-win_amd64.whl",
+          "bytes": 185919,
+          "sha256": "f53e442b08449d42821fa4a4fba000095af9f62742a500f978a9f557ec44339a",
+          "package": "cffi",
+          "version": "2.1.1",
+          "licenseExpression": "MIT-0",
+          "metadataSource": "https://pypi.org/pypi/cffi/2.1.1/json"
+        },
+        {
+          "path": "wheels/click-8.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+          "bytes": 125251,
+          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+          "package": "click",
+          "version": "8.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/click/8.5.0/json"
+        },
+        {
+          "path": "wheels/cssselect-1.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/60/e9/6734502f67533a752ea8b1c8f7f227c94eecf300252ba8bf23e3e59d8a36/cssselect-1.5.0-py3-none-any.whl",
+          "bytes": 20797,
+          "sha256": "1d1aded98e82bdde447ded990a191fd6916177c4f0c914fb62eccd58e2ffcdcc",
+          "package": "cssselect",
+          "version": "1.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/cssselect/1.5.0/json"
+        },
+        {
+          "path": "wheels/curl_cffi-0.16.3-cp310-abi3-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/9b/72/1732a24ef4a2aeba994b80ec163debe8deda403c07e4abbc0443bca078b8/curl_cffi-0.16.3-cp310-abi3-win_amd64.whl",
+          "bytes": 1978602,
+          "sha256": "fe87b66e324ed7318166698e02169f3208dbda32b872a27d2bc61a9c19b335eb",
+          "package": "curl_cffi",
+          "version": "0.16.3",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/curl_cffi/0.16.3/json"
+        },
+        {
+          "path": "wheels/greenlet-3.5.6-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/c3/71/d79f1791f824f8ff15c2978746640467ae932a2365e0201069f7f272395f/greenlet-3.5.6-cp312-cp312-win_amd64.whl",
+          "bytes": 324203,
+          "sha256": "7ac4abb3877c43af320392c664774eef6fa2cc063c79a55fc02d844a3cbe7395",
+          "package": "greenlet",
+          "version": "3.5.6",
+          "licenseExpression": "MIT AND PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/greenlet/3.5.6/json"
+        },
+        {
+          "path": "wheels/idna-3.20-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+          "bytes": 69583,
+          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "package": "idna",
+          "version": "3.20",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/idna/3.20/json"
+        },
+        {
+          "path": "wheels/lxml-6.1.3-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/3a/5b/6ed903e4e6278a020c8a6f0dbbe78030d041840a6b4a64ea441a1e414077/lxml-6.1.3-cp312-cp312-win_amd64.whl",
+          "bytes": 4005999,
+          "sha256": "3e9a00d1c2c30936f7add097c41afc5da6556c580909104aafd382cac92a855c",
+          "package": "lxml",
+          "version": "6.1.3",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/lxml/6.1.3/json"
+        },
+        {
+          "path": "wheels/msgspec-0.22.0-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/e1/a6/99597c281d716da6c662b48dcc3f734669f716b41d5df2af367dac9e7c21/msgspec-0.22.0-cp312-cp312-win_amd64.whl",
+          "bytes": 192885,
+          "sha256": "6ad64f5c260866b0d543f89f50cee43628989c1433c5de7ce820281fa28a2611",
+          "package": "msgspec",
+          "version": "0.22.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/msgspec/0.22.0/json"
+        },
+        {
+          "path": "wheels/orjson-3.12.0-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/2d/c9/97b1ce0112ebf5e949c775ed5b1755e562233179f3584579673cc24d6378/orjson-3.12.0-cp312-cp312-win_amd64.whl",
+          "bytes": 122106,
+          "sha256": "010811c1b69773450a01cef97727a67b223242f350b77d4ca000e59a9ef2155a",
+          "package": "orjson",
+          "version": "3.12.0",
+          "licenseExpression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+          "metadataSource": "https://pypi.org/pypi/orjson/3.12.0/json"
+        },
+        {
+          "path": "wheels/patchright-1.63.0-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/0e/25/cd96cc46503ac0e433b0f57dac8a4fa6a9bec9ac229b0aa96fe8e4d37433/patchright-1.63.0-py3-none-win_amd64.whl",
+          "bytes": 38598436,
+          "sha256": "cbeb9c7f552d96ced0922ad2fc4bd5fca817a97fb2eeabc13d1bfadf95efac1a",
+          "package": "patchright",
+          "version": "1.63.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/patchright/1.63.0/json"
+        },
+        {
+          "path": "wheels/pillow-12.3.0-cp312-cp312-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/45/89/da2f7971a317f83d807fdd4065c0af40208e59e692cc43d315a71a0e96d1/pillow-12.3.0-cp312-cp312-win_amd64.whl",
+          "bytes": 7227137,
+          "sha256": "a2b55dd6b2a4c4b7d87ffa56bdb33fdc5fdb9a462173861a7bc097f17d91cb09",
+          "package": "pillow",
+          "version": "12.3.0",
+          "licenseExpression": "MIT-CMU",
+          "metadataSource": "https://pypi.org/pypi/pillow/12.3.0/json"
+        },
+        {
+          "path": "wheels/playwright-1.62.0-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/2b/a9/4160c1033c07af98bf841ad079457dd78408a5ee0dd56cbfe50b8b6a1c22/playwright-1.62.0-py3-none-win_amd64.whl",
+          "bytes": 38164458,
+          "sha256": "92c0d98ed04eb35af557b709875edba415b1f548bdb22ddb5bb3e1e6c835c2f1",
+          "package": "playwright",
+          "version": "1.62.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/playwright/1.62.0/json"
+        },
+        {
+          "path": "wheels/protego-0.7.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/c0/20/e4382a85e4cf4746d11746481f83360b990165725dd36ba73d55e029e6a9/protego-0.7.0-py3-none-any.whl",
+          "bytes": 13714,
+          "sha256": "944638aaee608f6c83fcad442695f3f9381a60be8d5007248f46b00f201fa5fc",
+          "package": "Protego",
+          "version": "0.7.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/Protego/0.7.0/json"
+        },
+        {
+          "path": "wheels/pycparser-3.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+          "bytes": 48172,
+          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+          "package": "pycparser",
+          "version": "3.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/pycparser/3.0/json"
+        },
+        {
+          "path": "wheels/pyee-13.0.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/a0/c4/b4d4827c93ef43c01f599ef31453ccc1c132b353284fc6c87d535c233129/pyee-13.0.1-py3-none-any.whl",
+          "bytes": 15659,
+          "sha256": "af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228",
+          "package": "pyee",
+          "version": "13.0.1",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pyee/13.0.1/json"
+        },
+        {
+          "path": "wheels/pypdfium2-5.15.2-py3-none-win_amd64.whl",
+          "url": "https://files.pythonhosted.org/packages/fe/7f/8aa446529fa14523e5c18f89e823afc95526689f76a75efe68a82a10d850/pypdfium2-5.15.2-py3-none-win_amd64.whl",
+          "bytes": 4187589,
+          "sha256": "74d1bace34fb01c660d0b64344d5a4b7d276942b7c6623c88ab59ea21c5acfbd",
+          "package": "pypdfium2",
+          "version": "5.15.2",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pypdfium2/5.15.2/json"
+        },
+        {
+          "path": "wheels/scrapling-0.4.15-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/87/68/bdccc7c459eb90d442cbc89a028c893381cf363165c7c58f024307b8d9ed/scrapling-0.4.15-py3-none-any.whl",
+          "bytes": 180463,
+          "sha256": "ae66bde9f63afb793ad6f93bd76b451e29f1631347465a553c4e7765c0ecc1f2",
+          "package": "scrapling",
+          "version": "0.4.15",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/scrapling/0.4.15/json"
+        },
+        {
+          "path": "wheels/tld-0.13.2-py2.py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/9e/90/39a85a4b63c84213e78b3c17d22e1bf45328acf8ebb33ef93be30d0a3911/tld-0.13.2-py2.py3-none-any.whl",
+          "bytes": 296743,
+          "sha256": "9b8fdbdb880e7ba65b216a4937f2c94c49a7226723783d5838fc958ac76f4e0c",
+          "package": "tld",
+          "version": "0.13.2",
+          "licenseExpression": "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
+          "metadataSource": "https://pypi.org/pypi/tld/0.13.2/json"
+        },
+        {
+          "path": "wheels/typing_extensions-4.16.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+          "bytes": 45571,
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "package": "typing_extensions",
+          "version": "4.16.0",
+          "licenseExpression": "PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/typing_extensions/4.16.0/json"
+        },
+        {
+          "path": "wheels/w3lib-2.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/99/bb/e977329315ba4e14f6f6ca0fee7de816a80d161c115a181405bbab92aecf/w3lib-2.5.0-py3-none-any.whl",
+          "bytes": 37047,
+          "sha256": "136fd5edfe64b53b8579838e2a7e803495bbbe6b69ddfaeed3c29a794b44f6ba",
+          "package": "w3lib",
+          "version": "2.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/w3lib/2.5.0/json"
+        }
+      ],
+      "nativeQualified": false
+    },
+    "linux-x64": {
+      "python": "3.12",
+      "assets": [
+        {
+          "path": "wheels/anyio-4.15.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+          "bytes": 132079,
+          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+          "package": "anyio",
+          "version": "4.15.1",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/anyio/4.15.1/json"
+        },
+        {
+          "path": "wheels/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d9/05/14521197ae61dba29f01dd23264d7457aa402568b92bf3fb89fd12a5d6db/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "bytes": 761805,
+          "sha256": "fc9299b3136880f47b468897cd00ac622ad2c2a93e9cc9f972d10dbf5ed2b3aa",
+          "package": "apify_fingerprint_datapoints",
+          "version": "0.15.0",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/apify_fingerprint_datapoints/0.15.0/json"
+        },
+        {
+          "path": "wheels/browserforge-1.2.4-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/dd/35/ce962f738ae28ffce6293e7607b129075633e6bb185a5ab87e49246eedc2/browserforge-1.2.4-py3-none-any.whl",
+          "bytes": 37890,
+          "sha256": "fb1c14e62ac09de221dcfc73074200269f697596c642cb200ceaab1127a17542",
+          "package": "browserforge",
+          "version": "1.2.4",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/browserforge/1.2.4/json"
+        },
+        {
+          "path": "wheels/certifi-2026.7.22-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl",
+          "bytes": 136983,
+          "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+          "package": "certifi",
+          "version": "2026.7.22",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/certifi/2026.7.22/json"
+        },
+        {
+          "path": "wheels/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/b1/db/dceb9dd5b231e1da801793f8acc9f3c52a7e1afe40bb1aae37e02b0faad5/cffi-2.1.1-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 221822,
+          "sha256": "c1453022f490d2459a11819d83ad1d586e9ff65a12ac3e705ffebd46d3685dcf",
+          "package": "cffi",
+          "version": "2.1.1",
+          "licenseExpression": "MIT-0",
+          "metadataSource": "https://pypi.org/pypi/cffi/2.1.1/json"
+        },
+        {
+          "path": "wheels/click-8.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+          "bytes": 125251,
+          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+          "package": "click",
+          "version": "8.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/click/8.5.0/json"
+        },
+        {
+          "path": "wheels/cssselect-1.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/60/e9/6734502f67533a752ea8b1c8f7f227c94eecf300252ba8bf23e3e59d8a36/cssselect-1.5.0-py3-none-any.whl",
+          "bytes": 20797,
+          "sha256": "1d1aded98e82bdde447ded990a191fd6916177c4f0c914fb62eccd58e2ffcdcc",
+          "package": "cssselect",
+          "version": "1.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/cssselect/1.5.0/json"
+        },
+        {
+          "path": "wheels/curl_cffi-0.16.3-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/72/01/2bbf141baa0fc3921d31a90de5465b7a94188845a8fe84dee86bf7bd90f1/curl_cffi-0.16.3-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+          "bytes": 13484311,
+          "sha256": "a875a661e2f9a949be29454880bbb9553307a487c4c08819738298cf5c1622e2",
+          "package": "curl_cffi",
+          "version": "0.16.3",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/curl_cffi/0.16.3/json"
+        },
+        {
+          "path": "wheels/greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/66/6a/1594f3869c57c149abdb380492529e04d4c0229b5e4d79572c5bd0aaa673/greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 621404,
+          "sha256": "975736b002ed080d124cf81a79cb7e05cb26d6b3f5c7a7b651c0fcce70353aa1",
+          "package": "greenlet",
+          "version": "3.5.6",
+          "licenseExpression": "MIT AND PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/greenlet/3.5.6/json"
+        },
+        {
+          "path": "wheels/idna-3.20-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+          "bytes": 69583,
+          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "package": "idna",
+          "version": "3.20",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/idna/3.20/json"
+        },
+        {
+          "path": "wheels/lxml-6.1.3-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/0a/20/e022dbc6b4753a9bc9fc5fb28a27163430c1731b9913997f6544c1b2518c/lxml-6.1.3-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 5244675,
+          "sha256": "909f4e927bb051f7740d6367285fc60cdcfdaf0258c2dba4ff5ba7eadadc250c",
+          "package": "lxml",
+          "version": "6.1.3",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/lxml/6.1.3/json"
+        },
+        {
+          "path": "wheels/msgspec-0.22.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/4a/cc/aa1a47f8c92280d37498a5ea56a2a36606d034383e3e6472d64cbb56cf85/msgspec-0.22.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 230377,
+          "sha256": "99c401861c5bb3a57f7d6423ea7ed4352cd57aa3f04f4fbe9f3e3e4564a10f08",
+          "package": "msgspec",
+          "version": "0.22.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/msgspec/0.22.0/json"
+        },
+        {
+          "path": "wheels/orjson-3.12.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/8c/57/80b986ebfecd9c6a177ddf1c2319717f0cd8feffb2b78946595a18a2fc88/orjson-3.12.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 131245,
+          "sha256": "1192a7021b6d071aaf909864f6e924d6a2675ca360485b972b8401749311750b",
+          "package": "orjson",
+          "version": "3.12.0",
+          "licenseExpression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+          "metadataSource": "https://pypi.org/pypi/orjson/3.12.0/json"
+        },
+        {
+          "path": "wheels/patchright-1.63.0-py3-none-manylinux1_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/f0/41/71d4fc9ca8ce35dc16e9f325ae1f6ae2a7e5ffa45bcea85af276473b1833/patchright-1.63.0-py3-none-manylinux1_x86_64.whl",
+          "bytes": 48209506,
+          "sha256": "1c08a30d0fbd4b76d27fc5b254687ec6311e3da65b6451f55eac1c8ebe81fc15",
+          "package": "patchright",
+          "version": "1.63.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/patchright/1.63.0/json"
+        },
+        {
+          "path": "wheels/pillow-12.3.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/84/21/a35af28dcc61f37ed850a2d64c65c701321dfbf25085e469d5559360cbbf/pillow-12.3.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+          "bytes": 6940830,
+          "sha256": "78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91",
+          "package": "pillow",
+          "version": "12.3.0",
+          "licenseExpression": "MIT-CMU",
+          "metadataSource": "https://pypi.org/pypi/pillow/12.3.0/json"
+        },
+        {
+          "path": "wheels/playwright-1.62.0-py3-none-manylinux1_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/43/6b/b24aebc2b04bffcb342bccf96e287c78b363e1615bed5cea97500cc0393a/playwright-1.62.0-py3-none-manylinux1_x86_64.whl",
+          "bytes": 47748926,
+          "sha256": "ba33bae6a13b3d9d354c751cb618af357d20fe1d57767cbcce52079bbef17ad3",
+          "package": "playwright",
+          "version": "1.62.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/playwright/1.62.0/json"
+        },
+        {
+          "path": "wheels/protego-0.7.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/c0/20/e4382a85e4cf4746d11746481f83360b990165725dd36ba73d55e029e6a9/protego-0.7.0-py3-none-any.whl",
+          "bytes": 13714,
+          "sha256": "944638aaee608f6c83fcad442695f3f9381a60be8d5007248f46b00f201fa5fc",
+          "package": "Protego",
+          "version": "0.7.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/Protego/0.7.0/json"
+        },
+        {
+          "path": "wheels/pycparser-3.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+          "bytes": 48172,
+          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+          "package": "pycparser",
+          "version": "3.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/pycparser/3.0/json"
+        },
+        {
+          "path": "wheels/pyee-13.0.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/a0/c4/b4d4827c93ef43c01f599ef31453ccc1c132b353284fc6c87d535c233129/pyee-13.0.1-py3-none-any.whl",
+          "bytes": 15659,
+          "sha256": "af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228",
+          "package": "pyee",
+          "version": "13.0.1",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pyee/13.0.1/json"
+        },
+        {
+          "path": "wheels/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/c8/e5/2e668bc1bc6fe22f9006694b5571a2dd2c9b874d6a21d16ee839c8f7f6ea/pypdfium2-5.15.2-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+          "bytes": 4020833,
+          "sha256": "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37",
+          "package": "pypdfium2",
+          "version": "5.15.2",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pypdfium2/5.15.2/json"
+        },
+        {
+          "path": "wheels/scrapling-0.4.15-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/87/68/bdccc7c459eb90d442cbc89a028c893381cf363165c7c58f024307b8d9ed/scrapling-0.4.15-py3-none-any.whl",
+          "bytes": 180463,
+          "sha256": "ae66bde9f63afb793ad6f93bd76b451e29f1631347465a553c4e7765c0ecc1f2",
+          "package": "scrapling",
+          "version": "0.4.15",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/scrapling/0.4.15/json"
+        },
+        {
+          "path": "wheels/tld-0.13.2-py2.py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/9e/90/39a85a4b63c84213e78b3c17d22e1bf45328acf8ebb33ef93be30d0a3911/tld-0.13.2-py2.py3-none-any.whl",
+          "bytes": 296743,
+          "sha256": "9b8fdbdb880e7ba65b216a4937f2c94c49a7226723783d5838fc958ac76f4e0c",
+          "package": "tld",
+          "version": "0.13.2",
+          "licenseExpression": "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
+          "metadataSource": "https://pypi.org/pypi/tld/0.13.2/json"
+        },
+        {
+          "path": "wheels/typing_extensions-4.16.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+          "bytes": 45571,
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "package": "typing_extensions",
+          "version": "4.16.0",
+          "licenseExpression": "PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/typing_extensions/4.16.0/json"
+        },
+        {
+          "path": "wheels/w3lib-2.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/99/bb/e977329315ba4e14f6f6ca0fee7de816a80d161c115a181405bbab92aecf/w3lib-2.5.0-py3-none-any.whl",
+          "bytes": 37047,
+          "sha256": "136fd5edfe64b53b8579838e2a7e803495bbbe6b69ddfaeed3c29a794b44f6ba",
+          "package": "w3lib",
+          "version": "2.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/w3lib/2.5.0/json"
+        }
+      ],
+      "nativeQualified": false
+    },
+    "mac-arm64": {
+      "python": "3.12",
+      "assets": [
+        {
+          "path": "wheels/anyio-4.15.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+          "bytes": 132079,
+          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+          "package": "anyio",
+          "version": "4.15.1",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/anyio/4.15.1/json"
+        },
+        {
+          "path": "wheels/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d9/05/14521197ae61dba29f01dd23264d7457aa402568b92bf3fb89fd12a5d6db/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "bytes": 761805,
+          "sha256": "fc9299b3136880f47b468897cd00ac622ad2c2a93e9cc9f972d10dbf5ed2b3aa",
+          "package": "apify_fingerprint_datapoints",
+          "version": "0.15.0",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/apify_fingerprint_datapoints/0.15.0/json"
+        },
+        {
+          "path": "wheels/browserforge-1.2.4-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/dd/35/ce962f738ae28ffce6293e7607b129075633e6bb185a5ab87e49246eedc2/browserforge-1.2.4-py3-none-any.whl",
+          "bytes": 37890,
+          "sha256": "fb1c14e62ac09de221dcfc73074200269f697596c642cb200ceaab1127a17542",
+          "package": "browserforge",
+          "version": "1.2.4",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/browserforge/1.2.4/json"
+        },
+        {
+          "path": "wheels/certifi-2026.7.22-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl",
+          "bytes": 136983,
+          "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+          "package": "certifi",
+          "version": "2026.7.22",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/certifi/2026.7.22/json"
+        },
+        {
+          "path": "wheels/cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/54/7d/16e5a096677b5e313ca80cd5e5170efa3ea44624a82bb111925522da64b1/cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl",
+          "bytes": 184719,
+          "sha256": "f81b3b8f3d4e343550fa4baa0e479bba9f2d29ce9c2e9b51d1ce1718d7442fcf",
+          "package": "cffi",
+          "version": "2.1.1",
+          "licenseExpression": "MIT-0",
+          "metadataSource": "https://pypi.org/pypi/cffi/2.1.1/json"
+        },
+        {
+          "path": "wheels/click-8.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+          "bytes": 125251,
+          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+          "package": "click",
+          "version": "8.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/click/8.5.0/json"
+        },
+        {
+          "path": "wheels/cssselect-1.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/60/e9/6734502f67533a752ea8b1c8f7f227c94eecf300252ba8bf23e3e59d8a36/cssselect-1.5.0-py3-none-any.whl",
+          "bytes": 20797,
+          "sha256": "1d1aded98e82bdde447ded990a191fd6916177c4f0c914fb62eccd58e2ffcdcc",
+          "package": "cssselect",
+          "version": "1.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/cssselect/1.5.0/json"
+        },
+        {
+          "path": "wheels/curl_cffi-0.16.3-cp310-abi3-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/4c/86/e21b8ed384db26401a4438f20f01c7bcd9c3a6f8ceede458344e2d62775c/curl_cffi-0.16.3-cp310-abi3-macosx_11_0_arm64.whl",
+          "bytes": 2784023,
+          "sha256": "f3b63da797912bc82911e34dfe449725514e4281527fb516931fc457087cfb44",
+          "package": "curl_cffi",
+          "version": "0.16.3",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/curl_cffi/0.16.3/json"
+        },
+        {
+          "path": "wheels/greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/72/18/3fc6d951466ae9a2a688edcddde3b2e388da0a8244e0caf7117bbeb0eb95/greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl",
+          "bytes": 295668,
+          "sha256": "a5876d0a60355af98d535c47f6cd6eb0f8a432396dab26845d380b92f8412422",
+          "package": "greenlet",
+          "version": "3.5.6",
+          "licenseExpression": "MIT AND PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/greenlet/3.5.6/json"
+        },
+        {
+          "path": "wheels/idna-3.20-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+          "bytes": 69583,
+          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "package": "idna",
+          "version": "3.20",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/idna/3.20/json"
+        },
+        {
+          "path": "wheels/lxml-6.1.3-cp312-cp312-macosx_10_13_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/dd/1f/a180b57d9eeabaab77f9d5aa30356898ea749c4795596a8f66d1eb6bef2e/lxml-6.1.3-cp312-cp312-macosx_10_13_universal2.whl",
+          "bytes": 8602094,
+          "sha256": "0c0710ac085a157b593c38fbcacd950f15c4afa8e2057527185875ab302752bc",
+          "package": "lxml",
+          "version": "6.1.3",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/lxml/6.1.3/json"
+        },
+        {
+          "path": "wheels/msgspec-0.22.0-cp312-cp312-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/fb/02/109165edaafb895668d87177972a32ade9126a54f3736123d8e44be9096d/msgspec-0.22.0-cp312-cp312-macosx_11_0_arm64.whl",
+          "bytes": 193044,
+          "sha256": "b60b43425a47eb9cfe987f6874e354ca7c760e58e295b4e2273ff03574df28a1",
+          "package": "msgspec",
+          "version": "0.22.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/msgspec/0.22.0/json"
+        },
+        {
+          "path": "wheels/orjson-3.12.0-cp312-cp312-macosx_10_15_x86_64.macosx_11_0_arm64.macosx_10_15_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/be/4a/295da39c651c2faac8bd351a2a346f0fdedd9d50b847ee9dfc27d2207ef6/orjson-3.12.0-cp312-cp312-macosx_10_15_x86_64.macosx_11_0_arm64.macosx_10_15_universal2.whl",
+          "bytes": 223427,
+          "sha256": "aa3e43a6846e91d7bde3d5a9c66090fcd8744f569a9b6cffc5e1ca38f6a461c0",
+          "package": "orjson",
+          "version": "3.12.0",
+          "licenseExpression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+          "metadataSource": "https://pypi.org/pypi/orjson/3.12.0/json"
+        },
+        {
+          "path": "wheels/patchright-1.63.0-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/f9/aa/5be5f58aff4abab91094f7aa29a2da67e05c3d7bf7eae50845bc79df4323/patchright-1.63.0-py3-none-macosx_11_0_arm64.whl",
+          "bytes": 42937029,
+          "sha256": "b1093a9788ea7e76cd9329619d04e10b7b97b89e4e6f6895489d6c7134f1ccc7",
+          "package": "patchright",
+          "version": "1.63.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/patchright/1.63.0/json"
+        },
+        {
+          "path": "wheels/pillow-12.3.0-cp312-cp312-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/d8/66/9a386a92561f402389a4fc70c18838bf6d35eb5eb5c6850b4b2dc64f5048/pillow-12.3.0-cp312-cp312-macosx_11_0_arm64.whl",
+          "bytes": 4780323,
+          "sha256": "ffd0c5368496f41b0944be820fcb7a838aa6e623d250b01acf2643939c3f99d7",
+          "package": "pillow",
+          "version": "12.3.0",
+          "licenseExpression": "MIT-CMU",
+          "metadataSource": "https://pypi.org/pypi/pillow/12.3.0/json"
+        },
+        {
+          "path": "wheels/playwright-1.62.0-py3-none-macosx_11_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/af/1a/0bfbe9904350961f4dbb713f04342e40d548c5fc26c8157bd13617c81492/playwright-1.62.0-py3-none-macosx_11_0_arm64.whl",
+          "bytes": 42510842,
+          "sha256": "db755ab27db21a04186f1fe8169888e42356086e439b1059b923ef417f0b6034",
+          "package": "playwright",
+          "version": "1.62.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/playwright/1.62.0/json"
+        },
+        {
+          "path": "wheels/protego-0.7.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/c0/20/e4382a85e4cf4746d11746481f83360b990165725dd36ba73d55e029e6a9/protego-0.7.0-py3-none-any.whl",
+          "bytes": 13714,
+          "sha256": "944638aaee608f6c83fcad442695f3f9381a60be8d5007248f46b00f201fa5fc",
+          "package": "Protego",
+          "version": "0.7.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/Protego/0.7.0/json"
+        },
+        {
+          "path": "wheels/pycparser-3.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+          "bytes": 48172,
+          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+          "package": "pycparser",
+          "version": "3.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/pycparser/3.0/json"
+        },
+        {
+          "path": "wheels/pyee-13.0.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/a0/c4/b4d4827c93ef43c01f599ef31453ccc1c132b353284fc6c87d535c233129/pyee-13.0.1-py3-none-any.whl",
+          "bytes": 15659,
+          "sha256": "af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228",
+          "package": "pyee",
+          "version": "13.0.1",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pyee/13.0.1/json"
+        },
+        {
+          "path": "wheels/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+          "url": "https://files.pythonhosted.org/packages/e7/bb/bf88a781a53c905022b25b2d1fb742c908f86b8076403471f626cc41a508/pypdfium2-5.15.2-py3-none-macosx_13_0_arm64.whl",
+          "bytes": 3710813,
+          "sha256": "e71fe832e94421ac3c28d6a6ed4a9e61f22417089652d339f391c4ffc2a44c35",
+          "package": "pypdfium2",
+          "version": "5.15.2",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pypdfium2/5.15.2/json"
+        },
+        {
+          "path": "wheels/scrapling-0.4.15-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/87/68/bdccc7c459eb90d442cbc89a028c893381cf363165c7c58f024307b8d9ed/scrapling-0.4.15-py3-none-any.whl",
+          "bytes": 180463,
+          "sha256": "ae66bde9f63afb793ad6f93bd76b451e29f1631347465a553c4e7765c0ecc1f2",
+          "package": "scrapling",
+          "version": "0.4.15",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/scrapling/0.4.15/json"
+        },
+        {
+          "path": "wheels/tld-0.13.2-py2.py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/9e/90/39a85a4b63c84213e78b3c17d22e1bf45328acf8ebb33ef93be30d0a3911/tld-0.13.2-py2.py3-none-any.whl",
+          "bytes": 296743,
+          "sha256": "9b8fdbdb880e7ba65b216a4937f2c94c49a7226723783d5838fc958ac76f4e0c",
+          "package": "tld",
+          "version": "0.13.2",
+          "licenseExpression": "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
+          "metadataSource": "https://pypi.org/pypi/tld/0.13.2/json"
+        },
+        {
+          "path": "wheels/typing_extensions-4.16.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+          "bytes": 45571,
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "package": "typing_extensions",
+          "version": "4.16.0",
+          "licenseExpression": "PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/typing_extensions/4.16.0/json"
+        },
+        {
+          "path": "wheels/w3lib-2.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/99/bb/e977329315ba4e14f6f6ca0fee7de816a80d161c115a181405bbab92aecf/w3lib-2.5.0-py3-none-any.whl",
+          "bytes": 37047,
+          "sha256": "136fd5edfe64b53b8579838e2a7e803495bbbe6b69ddfaeed3c29a794b44f6ba",
+          "package": "w3lib",
+          "version": "2.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/w3lib/2.5.0/json"
+        }
+      ],
+      "nativeQualified": false
+    },
+    "mac-x64": {
+      "python": "3.12",
+      "assets": [
+        {
+          "path": "wheels/anyio-4.15.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/12/b8/4bd346e22b28902df4d651910f5242c28d84e4a5c2435ca5c3f797ed7e2e/anyio-4.15.1-py3-none-any.whl",
+          "bytes": 132079,
+          "sha256": "6152fdbbf9a77fdec97731721bebf7c4c44f7c29b424b0065826173efc7ed101",
+          "package": "anyio",
+          "version": "4.15.1",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/anyio/4.15.1/json"
+        },
+        {
+          "path": "wheels/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/d9/05/14521197ae61dba29f01dd23264d7457aa402568b92bf3fb89fd12a5d6db/apify_fingerprint_datapoints-0.15.0-py3-none-any.whl",
+          "bytes": 761805,
+          "sha256": "fc9299b3136880f47b468897cd00ac622ad2c2a93e9cc9f972d10dbf5ed2b3aa",
+          "package": "apify_fingerprint_datapoints",
+          "version": "0.15.0",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/apify_fingerprint_datapoints/0.15.0/json"
+        },
+        {
+          "path": "wheels/browserforge-1.2.4-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/dd/35/ce962f738ae28ffce6293e7607b129075633e6bb185a5ab87e49246eedc2/browserforge-1.2.4-py3-none-any.whl",
+          "bytes": 37890,
+          "sha256": "fb1c14e62ac09de221dcfc73074200269f697596c642cb200ceaab1127a17542",
+          "package": "browserforge",
+          "version": "1.2.4",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/browserforge/1.2.4/json"
+        },
+        {
+          "path": "wheels/certifi-2026.7.22-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0b/a7/71ac2cff56fec219ed242bb11b8efb69fcc4bec75db06fb7bfe35de520e6/certifi-2026.7.22-py3-none-any.whl",
+          "bytes": 136983,
+          "sha256": "62f22742b58a1a33014a2b6b706588a8d7e2a88ae7bd1a6ebe8c992928483775",
+          "package": "certifi",
+          "version": "2026.7.22",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/certifi/2026.7.22/json"
+        },
+        {
+          "path": "wheels/cffi-2.1.1-cp312-cp312-macosx_10_15_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/10/69/43965eccfdead3b9220015fd1320e117be8c6ed01a62ffab76eeb752f5d5/cffi-2.1.1-cp312-cp312-macosx_10_15_x86_64.whl",
+          "bytes": 184821,
+          "sha256": "c8c69575568085ba0b1b10c0249d779a214aea6f6522e949a0fc9fb0fcb449d0",
+          "package": "cffi",
+          "version": "2.1.1",
+          "licenseExpression": "MIT-0",
+          "metadataSource": "https://pypi.org/pypi/cffi/2.1.1/json"
+        },
+        {
+          "path": "wheels/click-8.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/50/6c0d534c5f134586a8e1ba4e330569e32f057e33372ae556463212fb4cd3/click-8.5.0-py3-none-any.whl",
+          "bytes": 125251,
+          "sha256": "255bc9599cf7748b4b1a446ccc735421bd08a2ae529a8b88597d3de5664ee360",
+          "package": "click",
+          "version": "8.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/click/8.5.0/json"
+        },
+        {
+          "path": "wheels/cssselect-1.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/60/e9/6734502f67533a752ea8b1c8f7f227c94eecf300252ba8bf23e3e59d8a36/cssselect-1.5.0-py3-none-any.whl",
+          "bytes": 20797,
+          "sha256": "1d1aded98e82bdde447ded990a191fd6916177c4f0c914fb62eccd58e2ffcdcc",
+          "package": "cssselect",
+          "version": "1.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/cssselect/1.5.0/json"
+        },
+        {
+          "path": "wheels/curl_cffi-0.16.3-cp310-abi3-macosx_10_9_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/79/7a/ec08ef0665c4ef4ea76b47042eb1c043e4afb374d8b9218e00272c9e73a2/curl_cffi-0.16.3-cp310-abi3-macosx_10_9_x86_64.whl",
+          "bytes": 3025646,
+          "sha256": "0f1f6878863fba393801e4d59b2f2766d1983b5c9d9dfa11d4becfd6a74cc937",
+          "package": "curl_cffi",
+          "version": "0.16.3",
+          "licenseExpression": "MIT",
+          "metadataSource": "https://pypi.org/pypi/curl_cffi/0.16.3/json"
+        },
+        {
+          "path": "wheels/greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/72/18/3fc6d951466ae9a2a688edcddde3b2e388da0a8244e0caf7117bbeb0eb95/greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl",
+          "bytes": 295668,
+          "sha256": "a5876d0a60355af98d535c47f6cd6eb0f8a432396dab26845d380b92f8412422",
+          "package": "greenlet",
+          "version": "3.5.6",
+          "licenseExpression": "MIT AND PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/greenlet/3.5.6/json"
+        },
+        {
+          "path": "wheels/idna-3.20-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+          "bytes": 69583,
+          "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+          "package": "idna",
+          "version": "3.20",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/idna/3.20/json"
+        },
+        {
+          "path": "wheels/lxml-6.1.3-cp312-cp312-macosx_10_13_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/a8/25/070c92013a1c029a602b03560d68772313d918268667fa993da7961759c9/lxml-6.1.3-cp312-cp312-macosx_10_13_x86_64.whl",
+          "bytes": 4638308,
+          "sha256": "623c8799c17128753c65699f1c3aa32402657393a9ad6db09ed8b98ddf76611d",
+          "package": "lxml",
+          "version": "6.1.3",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/lxml/6.1.3/json"
+        },
+        {
+          "path": "wheels/msgspec-0.22.0-cp312-cp312-macosx_10_13_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/a4/87/3e017dca361d09ed1cd09dc981a6df21b32e830fbec3470f7486d38b6be5/msgspec-0.22.0-cp312-cp312-macosx_10_13_x86_64.whl",
+          "bytes": 201301,
+          "sha256": "ab1e9e7531e353653b906cdd12a0220cc288a1e8e3436aabc65f4508d91b14d9",
+          "package": "msgspec",
+          "version": "0.22.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/msgspec/0.22.0/json"
+        },
+        {
+          "path": "wheels/orjson-3.12.0-cp312-cp312-macosx_10_15_x86_64.macosx_11_0_arm64.macosx_10_15_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/be/4a/295da39c651c2faac8bd351a2a346f0fdedd9d50b847ee9dfc27d2207ef6/orjson-3.12.0-cp312-cp312-macosx_10_15_x86_64.macosx_11_0_arm64.macosx_10_15_universal2.whl",
+          "bytes": 223427,
+          "sha256": "aa3e43a6846e91d7bde3d5a9c66090fcd8744f569a9b6cffc5e1ca38f6a461c0",
+          "package": "orjson",
+          "version": "3.12.0",
+          "licenseExpression": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+          "metadataSource": "https://pypi.org/pypi/orjson/3.12.0/json"
+        },
+        {
+          "path": "wheels/patchright-1.63.0-py3-none-macosx_11_0_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/15/91/453d0acc3eb9353bb874b48367fef2673af87aea49235ebd93243bb5dfb6/patchright-1.63.0-py3-none-macosx_11_0_universal2.whl",
+          "bytes": 44270759,
+          "sha256": "b3d2b1baae00b22f93837b0429cad7b250c51b3b46a4de0e5db0db0c4d48edc0",
+          "package": "patchright",
+          "version": "1.63.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/patchright/1.63.0/json"
+        },
+        {
+          "path": "wheels/pillow-12.3.0-cp312-cp312-macosx_10_13_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/37/bf/fb3ebff8ddcb76aac5a01389251bbbb9519922a9b520d8247c1ca864a25d/pillow-12.3.0-cp312-cp312-macosx_10_13_x86_64.whl",
+          "bytes": 5345969,
+          "sha256": "ba09209fbe443b4acccebe845d8a138b89a8f4fbaeedd44953490b5315d5e965",
+          "package": "pillow",
+          "version": "12.3.0",
+          "licenseExpression": "MIT-CMU",
+          "metadataSource": "https://pypi.org/pypi/pillow/12.3.0/json"
+        },
+        {
+          "path": "wheels/playwright-1.62.0-py3-none-macosx_11_0_universal2.whl",
+          "url": "https://files.pythonhosted.org/packages/66/dc/c0486b407ad0699a250f6bbe3066fca95344009a99ca66e88ca175c69dc1/playwright-1.62.0-py3-none-macosx_11_0_universal2.whl",
+          "bytes": 43732093,
+          "sha256": "5108bd5b3e87169ddf269feee097da5893af7f8aea4634dfc840518d64c1f1da",
+          "package": "playwright",
+          "version": "1.62.0",
+          "licenseExpression": "Apache-2.0",
+          "metadataSource": "https://pypi.org/pypi/playwright/1.62.0/json"
+        },
+        {
+          "path": "wheels/protego-0.7.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/c0/20/e4382a85e4cf4746d11746481f83360b990165725dd36ba73d55e029e6a9/protego-0.7.0-py3-none-any.whl",
+          "bytes": 13714,
+          "sha256": "944638aaee608f6c83fcad442695f3f9381a60be8d5007248f46b00f201fa5fc",
+          "package": "Protego",
+          "version": "0.7.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/Protego/0.7.0/json"
+        },
+        {
+          "path": "wheels/pycparser-3.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/0c/c3/44f3fbbfa403ea2a7c779186dc20772604442dde72947e7d01069cbe98e3/pycparser-3.0-py3-none-any.whl",
+          "bytes": 48172,
+          "sha256": "b727414169a36b7d524c1c3e31839a521725078d7b2ff038656844266160a992",
+          "package": "pycparser",
+          "version": "3.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/pycparser/3.0/json"
+        },
+        {
+          "path": "wheels/pyee-13.0.1-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/a0/c4/b4d4827c93ef43c01f599ef31453ccc1c132b353284fc6c87d535c233129/pyee-13.0.1-py3-none-any.whl",
+          "bytes": 15659,
+          "sha256": "af2f8fede4171ef667dfded53f96e2ed0d6e6bd7ee3bb46437f77e3b57689228",
+          "package": "pyee",
+          "version": "13.0.1",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pyee/13.0.1/json"
+        },
+        {
+          "path": "wheels/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+          "url": "https://files.pythonhosted.org/packages/09/de/9e7eda3ee1c00228d72f7fc53a370d76eed51fe5fea25debc428ac684e35/pypdfium2-5.15.2-py3-none-macosx_13_0_x86_64.whl",
+          "bytes": 3940099,
+          "sha256": "7f296a298074d76fb7c3d1ecb80d7097a96778bf0ad9c5c48a0170e56e2c6821",
+          "package": "pypdfium2",
+          "version": "5.15.2",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/pypdfium2/5.15.2/json"
+        },
+        {
+          "path": "wheels/scrapling-0.4.15-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/87/68/bdccc7c459eb90d442cbc89a028c893381cf363165c7c58f024307b8d9ed/scrapling-0.4.15-py3-none-any.whl",
+          "bytes": 180463,
+          "sha256": "ae66bde9f63afb793ad6f93bd76b451e29f1631347465a553c4e7765c0ecc1f2",
+          "package": "scrapling",
+          "version": "0.4.15",
+          "licenseExpression": null,
+          "metadataSource": "https://pypi.org/pypi/scrapling/0.4.15/json"
+        },
+        {
+          "path": "wheels/tld-0.13.2-py2.py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/9e/90/39a85a4b63c84213e78b3c17d22e1bf45328acf8ebb33ef93be30d0a3911/tld-0.13.2-py2.py3-none-any.whl",
+          "bytes": 296743,
+          "sha256": "9b8fdbdb880e7ba65b216a4937f2c94c49a7226723783d5838fc958ac76f4e0c",
+          "package": "tld",
+          "version": "0.13.2",
+          "licenseExpression": "MPL-1.1 OR GPL-2.0-only OR LGPL-2.1-or-later",
+          "metadataSource": "https://pypi.org/pypi/tld/0.13.2/json"
+        },
+        {
+          "path": "wheels/typing_extensions-4.16.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+          "bytes": 45571,
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+          "package": "typing_extensions",
+          "version": "4.16.0",
+          "licenseExpression": "PSF-2.0",
+          "metadataSource": "https://pypi.org/pypi/typing_extensions/4.16.0/json"
+        },
+        {
+          "path": "wheels/w3lib-2.5.0-py3-none-any.whl",
+          "url": "https://files.pythonhosted.org/packages/99/bb/e977329315ba4e14f6f6ca0fee7de816a80d161c115a181405bbab92aecf/w3lib-2.5.0-py3-none-any.whl",
+          "bytes": 37047,
+          "sha256": "136fd5edfe64b53b8579838e2a7e803495bbbe6b69ddfaeed3c29a794b44f6ba",
+          "package": "w3lib",
+          "version": "2.5.0",
+          "licenseExpression": "BSD-3-Clause",
+          "metadataSource": "https://pypi.org/pypi/w3lib/2.5.0/json"
+        }
+      ],
+      "nativeQualified": false
+    }
+  }
+}

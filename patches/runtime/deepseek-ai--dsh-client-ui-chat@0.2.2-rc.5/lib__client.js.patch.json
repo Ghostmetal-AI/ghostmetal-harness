@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "eef53e82b8cd584d2f0e543a4a93395f9d90df3bba1218891bd99d07d788de5c",
+  "afterSha256": "ffad33452f40b02a9a022fb4f267ee7953b2067274368f270a4274631de94bae",
+  "edits": [
+    {
+      "offset": 126692,
+      "remove": "const processMember=routedNode!==void 0&&processWindowReady&&!replyRow&&!isAtOrOutside(routedNode,`turn`)",
+      "insert": "const processMember=routedNode!==void 0&&processWindowReady&&!replyRow&&!isStandaloneStatusCommand(routedNode)&&!isAtOrOutside(routedNode,`turn`)"
+    },
+    {
+      "offset": 295154,
+      "remove": "const GenericCommandCard=(0,react.memo)(function GenericCommandCard",
+      "insert": "function isStandaloneStatusCommand(node){return node?.kind===`command`&&node.data?.name===`quality-status`&&node.data.outcome?.kind===`success`&&typeof node.data.outcome.text===`string`&&node.data.outcome.text.trim()!==``}const GenericCommandCard=(0,react.memo)(function GenericCommandCard"
+    },
+    {
+      "offset": 297840,
+      "remove": "return(0,react_jsx_runtime.jsx)(`div`,{className:ChatView_module_css_default.callRow,children:renderSlot(`conversation.chat.commandview`,owner,{entryKey:command.name??``,fallback:(0,react_jsx_runtime.jsx)(GenericCommandCard,{...owner,t})})})",
+      "insert": "if(isStandaloneStatusCommand(node))return(0,react_jsx_runtime.jsx)(`div`,{className:AssistantMarkdown_module_css_default.root,\"data-command-answer\":`quality-status`,children:(0,react_jsx_runtime.jsx)(`div`,{className:AssistantMarkdown_module_css_default.body,style:{whiteSpace:`pre-wrap`},children:command.outcome.text})});return(0,react_jsx_runtime.jsx)(`div`,{className:ChatView_module_css_default.callRow,children:renderSlot(`conversation.chat.commandview`,owner,{entryKey:command.name??``,fallback:(0,react_jsx_runtime.jsx)(GenericCommandCard,{...owner,t})})})"
+    },
+    {
+      "offset": 348002,
+      "remove": "function finalNode(state,context){const final=state.final;if(final?.event.type===`assistant/message`){",
+      "insert": "function settleAttempt(state,match,event){let recovered=initialState(state.turn,state.step);for(const record of event.data.stream){if(record.type===`text-chunks`){let time=record.time0;for(let index=0;index<record.texts.length;index++){if(index>0)time+=record.dt[index-1];recovered=updateChunk(recovered,{type:`text-delta`,index:record.index,text:record.texts[index]},event.seq,time)}}else if(record.type===`chunk`){const chunk=record.chunk;if(chunk.type===`text-delta`||chunk.type===`block-start`&&chunk.blockType===`text`||chunk.type===`block-end`&&chunk.block.type===`text`)recovered=updateChunk(recovered,chunk,event.seq,record.time)}}return{...recovered,final:match}}function finalNode(state,context){const final=state.final;if(final?.event.type===`assistant/attempt`){const blocks=compactBlocks(state.blocks);if(!hasVisibleContent(blocks))return void 0;return{kind:`assistant`,seq:final.event.seq,time:final.event.time,turn:state.turn,step:state.step,blocks,interrupted:true}}if(final?.event.type===`assistant/message`){"
+    },
+    {
+      "offset": 349211,
+      "remove": "if(match.event.type===`assistant/message`){state??=initialState(match.event.data.turn,match.event.data.step);state=settleMessage(state,match,match.event);continue}",
+      "insert": "if(match.event.type===`assistant/attempt`){state??=initialState(match.event.data.turn,match.event.data.step);state=settleAttempt(state,match,match.event);continue}if(match.event.type===`assistant/message`){state??=initialState(match.event.data.turn,match.event.data.step);state=settleMessage(state,match,match.event);continue}"
+    },
+    {
+      "offset": 350608,
+      "remove": "if(event.type===`assistant/live-chunk`||event.type===`assistant/message`&&event.surfaceOp===`append`)return{id:`${event.data.turn}:${event.data.step}`,role:`update`};",
+      "insert": "if(event.type===`assistant/live-chunk`||event.type===`assistant/attempt`||event.type===`assistant/message`&&event.surfaceOp===`append`)return{id:`${event.data.turn}:${event.data.step}`,role:`update`};"
+    },
+    {
+      "offset": 351226,
+      "remove": "if(match.event.type===`assistant/message`)return settleMessage(context.state,match,match.event);",
+      "insert": "if(match.event.type===`assistant/attempt`)return settleAttempt(context.state,match,match.event);if(match.event.type===`assistant/message`)return settleMessage(context.state,match,match.event);"
+    },
+    {
+      "offset": 352669,
+      "remove": "ctx.uiConversation.events.register({...assistantDefinition,match:{\"step/start\":match,\"assistant/live-chunk\":match,\"assistant/message\":match,\"llm/retry\":match}})",
+      "insert": "ctx.uiConversation.events.register({...assistantDefinition,match:{\"step/start\":match,\"assistant/live-chunk\":match,\"assistant/attempt\":match,\"assistant/message\":match,\"llm/retry\":match}})"
+    },
+    {
+      "offset": 441776,
+      "remove": "reply(previous)!==reply(current)}function readNode",
+      "insert": "reply(previous)!==reply(current)||isStandaloneStatusCommand(previous)!==isStandaloneStatusCommand(current)}function readNode"
+    },
+    {
+      "offset": 444652,
+      "remove": "if(isAtOrOutside(node,`process`)){flush(true);emit(key,{kind:`node`,key})}",
+      "insert": "if(isAtOrOutside(node,`process`)||isStandaloneStatusCommand(node)){flush(true);emit(key,{kind:`node`,key,...isStandaloneStatusCommand(node)?{groupPart:`response`}:{}})}"
+    }
+  ]
+}

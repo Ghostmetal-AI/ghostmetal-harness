@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "name": "llvm-mingw",
+  "tag": "20261104",
+  "commit": "70bc9a60eec2410124a9e3fe1611929705cb6574",
+  "host": "win32-x64",
+  "target": "i686-w64-mingw32",
+  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "archive": {
+    "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261104/llvm-mingw-20261104-ucrt-x86_64.zip",
+    "bytes": 191037046,
+    "sha256": "552191b5754c49a5a20723276a6fc56541ea1922c4c50b7b669022333fc1b40f",
+    "root": "llvm-mingw-20261104-ucrt-x86_64"
+  },
+  "inventory": {
+    "file": "gm-toolchain-inventory.json",
+    "sha256": "c355d6f49a0dafc8de5ca254c8a56b4986a47b8c114a90475f72616cb3289489",
+    "files": 9070
+  },
+  "sources": [
+    {
+      "file": "installer/window-frame.cpp",
+      "sha256": "eb8a7141b4b155a64ee19dbf31bda8a88bb63f81346204db1614ef62cd65dda6"
+    },
+    {
+      "file": "installer/progress.h",
+      "sha256": "29e420e9b6574c40002dd22b9328d12017c685f64dd16eb64e8bf883da784a60"
+    },
+    {
+      "file": "installer/extract.h",
+      "sha256": "d00e0f4c64230ab40c7dbbfbebebd870fb92f9e07be4205518fe8440d65b3f82"
+    },
+    {
+      "file": "installer/extract-progress.h",
+      "sha256": "1293171c62b5bcce7b6dc43ef242f45b92381adadaf477eab2c74e8caec536bd"
+    },
+    {
+      "file": "installer/extract-report.h",
+      "sha256": "bdedf278e440ed4c7f432af5f5cd708d16837defc6b7b0ce5ac1ac7918358a73"
+    },
+    {
+      "file": "installer/directory-report.h",
+      "sha256": "16ec343d61f01058ceacacaae99c1b14f124447dffc5236be9b1eb6309e464f9"
+    },
+    {
+      "file": "installer/uninstall-data.h",
+      "sha256": "d490b93dfdc3cd5a54bf63a8db19d8055276f5f8a69dd6cc13cc31692899c996"
+    },
+    {
+      "file": "tests/windows-uninstall-data.cpp",
+      "sha256": "14fbfb2b2dd003f6e59826c34e8ef2d850e13cc52363a8000d2be92ab30d9fc5"
+    },
+    {
+      "file": "tests/windows-installer-progress.cpp",
+      "sha256": "95cce935f720f4e9a8230c64f479fe6c588727b8139a933669d31c3d6c36d195"
+    },
+    {
+      "file": "tests/windows-installer-presentation.cpp",
+      "sha256": "253e394597e1bec4864562429a708866319e01f105c0ba9277b13515ba5c5157"
+    },
+    {
+      "file": "tests/windows-installer-render.cpp",
+      "sha256": "1369349f4d37677cd357edc399ef8f48768560e794005976332f83d7cf9f5e46"
+    },
+    {
+      "file": "tests/windows-installer-extract-report.cpp",
+      "sha256": "66c702160fcbe814b1ab820410906c7c99dd6ed4bd9657673b72be59a471fcab"
+    }
+  ],
+  "exports": [
+    "InstallerApplyFrame",
+    "InstallerExtract",
+    "InstallerFindProcess",
+    "InstallerFinishProgress",
+    "InstallerPresentWelcome",
+    "InstallerReportDirectoryFailure",
+    "InstallerReportExtractFailure",
+    "InstallerShowProgress",
+    "UninstallRemoveData",
+    "UninstallRemoveEmptyParents"
+  ],
+  "licenseFiles": [
+    "LICENSE.TXT",
+    "i686-w64-mingw32/share/mingw32/COPYING",
+    "i686-w64-mingw32/share/mingw32/COPYING.MinGW-w64.txt",
+    "i686-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt",
+    "i686-w64-mingw32/share/mingw32/COPYING.winpthreads.txt",
+    "i686-w64-mingw32/share/mingw32/COPYING.winstorecompat.txt"
+  ],
+  "qualification": "Opt-in build tool only. Compile the pinned upstream C++ helper, all native fixtures and NSIS ABI test; no compiler/toolchain installation on the system. Does not qualify the complete product installer.",
+  "nsis": {
+    "version": "3.0.4.1",
+    "archiveUrl": "https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z",
+    "archiveSha256": "9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa",
+    "executable": "Bin/makensis.exe",
+    "executableSha256": "e277b7378931b74392015f5ad6b1d744dcd8a347baa4480350a75ebeab8d8e3d",
+    "inventory": {
+      "file": "gm-toolchain-inventory.json",
+      "sha256": "2fb5c15dd029d7a505f3d828811560ccca320788e3a0eb3e89b904e57d025389",
+      "files": 343
+    }
+  }
+}

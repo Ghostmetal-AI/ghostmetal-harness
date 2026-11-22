@@ -1,0 +1,8 @@
+{
+  "name": "gm-narb-toolchain",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "pnpm": "9.15.9"
+  }
+}

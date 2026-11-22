@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "source": "https://ghostmetal.io/",
+  "retrieved": "2026-11-11",
+  "authorization": "User requested the GhostMetal website branding for their GhostMetal distribution.",
+  "license": "GhostMetal brand asset; no open-source license inferred.",
+  "slogan": "Private AI. On hardware we own.",
+  "files": [
+    {"file":"gm-site-icon.svg","url":"https://ghostmetal.io/icon.svg?icon.2oshlhkoetylv.svg","sha256":"535980efc507236bfed1feae3b1314eca801ae96a18687299630c920277c8c77"},
+    {"file":"gm-site-apple-icon.png","url":"https://ghostmetal.io/apple-icon.png?apple-icon.208pdbd6lbd0b.png","sha256":"de899143c0dece65e1a479304fdbe1c79b88fbfaba87476b7754009a91994709"}
+  ]
+}

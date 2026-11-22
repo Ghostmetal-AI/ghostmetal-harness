@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "PreToolUse": [{"matcher": "pwsh|Bash|bash|PowerShell", "hooks": [
+      {"type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-no-verify.js\""}
+    ]}],
+    "PostToolUse": [{"matcher": "pwsh|Bash|bash|PowerShell", "hooks": [
+      {"type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/../gm-post-bash-command-log.cjs\" audit"}
+    ]}],
+    "Stop": [{"matcher": ".*", "hooks": [
+      {"type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/gm-stop-canvas-guard.js\"", "timeout": 30000}
+    ]}]
+  }
+}

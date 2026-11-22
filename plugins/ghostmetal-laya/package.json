@@ -1,0 +1,10 @@
+{
+  "name": "@ghostmetal/harness-laya",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Optional local advisory router; no authority over permissions or execution.",
+  "exports": {".":"./index.js","./client":"./client.js","./package.json":"./package.json"},
+  "peerDependencies": {"@deepseek-ai/dsh-typert-protocol":"0.2.2-rc.5"},
+  "dsh": {"bundle":{"patch":"./cordis.patch.yml"},"client":{"inject":["@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-connection"],"platform":"web"}}
+}

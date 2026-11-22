@@ -1,0 +1,6 @@
+{
+  "name": "@ghostmetal/desktop-build-tools",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": { "pnpm": "11.28.5" }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "scope": "Optional reuse for unpacked preview only; local Node and Electron tests still required",
+  "targets": {
+    "win-x64": {
+      "source": "https://github.com/dentalaart-bit/ghostmetal-harness/actions/runs/43057589482",
+      "files": {
+        "qualification.json": "b7b150b516eaf30170a8f134f645163041dbcadb71241f6c6b99fbf321961b7a",
+        "profile-test.log": "bb30c85b51afd2cd2854b19438bf0e943dd3d6cd52a0939cb4432bedb042f4f4",
+        "03-node-require-builtin.log": "5663701094bd46f455dd6e72939538a45c83f6cc468621c3695191e8ffffed2d",
+        "05-node-internal-loader.log": "743a407af15433f533da29437e0e165900e72464d062d77ba64f33c84ad91d63",
+        "07-electron-main.log": "1e62a8233a03faa4ba5d13cd1d7f9008be7283c3c947b0ccff2bfb040b3759f5"
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "4b3875e5ec18c5e2d06ce12409feb2554563fd2c392a5c1773af968b265e2bea",
+  "afterSha256": "f8bdcffe347148923c10da7a7e1f90535ef7c7d90c070e59047a685cae5cf621",
+  "edits": [
+    {
+      "offset": 95,
+      "remove": "import { formatProviderError, normalizeProviderError } from \"../utils/error-body.js\";\n",
+      "insert": "import { formatProviderError, normalizeProviderError, transportDiagnostic, transportRequestOutcome } from \"../utils/error-body.js\";\n"
+    },
+    {
+      "offset": 21951,
+      "remove": "",
+      "insert": "                            // Gemini OpenAI-compatible endpoints require this signature on replay.\n                            const geminiThoughtSignature = toolCall.extra_content?.google?.thought_signature;\n                            if (typeof geminiThoughtSignature === \"string\" && geminiThoughtSignature.length > 0) {\n                                block.thoughtSignature = geminiThoughtSignature;\n                            }\n"
+    },
+    {
+      "offset": 22237,
+      "remove": "                                block.arguments = parseStreamingJson(block.partialArgs);\n",
+      "insert": ""
+    },
+    {
+      "offset": 24568,
+      "remove": "",
+      "insert": "            output.transportDiagnostic = transportDiagnostic(error);\n            output.transportRequestOutcome = transportRequestOutcome(error);\n"
+    },
+    {
+      "offset": 49728,
+      "remove": "",
+      "insert": "                    const geminiThoughtSignature = tc.thoughtSignature && !parseLegacyEncryptedReasoningDetail(tc.thoughtSignature)\n                        ? tc.thoughtSignature\n                        : undefined;\n"
+    },
+    {
+      "offset": 50009,
+      "remove": "",
+      "insert": "                        ...(geminiThoughtSignature && { extra_content: { google: { thought_signature: geminiThoughtSignature } } }),\n"
+    }
+  ]
+}

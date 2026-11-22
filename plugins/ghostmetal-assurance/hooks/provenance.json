@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "source": "legacy deployment hooks/hooks.json (machine-specific path omitted)",
+  "sourceSha256": "2a435cccd064218a57ec401c79b2024e6685a92453335d37b40479eb9e131c56",
+  "target": "claude-code.windows.json",
+  "scope": "Source templates only; platform DSH hook bridge qualification and licensing review required before activation",
+  "commands": [
+    {
+      "event": "PreToolUse",
+      "before": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-no-verify.js\"",
+      "after": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/block-no-verify.js\"; exit $LASTEXITCODE"
+    },
+    {
+      "event": "PostToolUse",
+      "before": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/post-bash-command-log.js\" audit",
+      "after": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/post-bash-command-log.js\" audit; exit $LASTEXITCODE"
+    },
+    {
+      "event": "Stop",
+      "before": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/gm-stop-canvas-guard.js\"",
+      "after": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks/gm-stop-canvas-guard.js\"; exit $LASTEXITCODE"
+    }
+  ],
+  "reason": "PowerShell otherwise normalizes a Node exit 2 to shell exit 1, which DSH hook protocol treats as nonblocking. Explicit exit preserves the native hook status.",
+  "qualification": {
+    "status": "historical_pass_not_portable_qualification",
+    "receipt": "archived/work/phase0/integration-team/run-2026-10-31T06-33-00-093Z/receipt.json",
+    "receiptSha256": "e13cd951c434ff1f26de05cdb6808bf15f1d0213cc929c99982f730d6542a467",
+    "checks": 17,
+    "llmCalls": 0,
+    "mcpConfigured": false
+  },
+  "verifiedCurrentOriginalHookFiles": [
+    {
+      "relative": "hooks.json",
+      "sha256": "2a435cccd064218a57ec401c79b2024e6685a92453335d37b40479eb9e131c56"
+    },
+    {
+      "relative": "scripts/hooks/block-no-verify.js",
+      "sha256": "c4638e5ccd28b75f7a8ba3c9eab8351c8b11a914e59612edd635a50d6e8c1c9e"
+    },
+    {
+      "relative": "scripts/hooks/post-bash-command-log.js",
+      "sha256": "286bc8dc082ab9e23e228a744788b5bfce91fa3cb842dd2db3dfb96bd2eb464a"
+    },
+    {
+      "relative": "scripts/hooks/gm-stop-canvas-guard.js",
+      "sha256": "c272094cc3074c8b876b8dae231ed7f93b3d7cd26143151df7a5c6cbeda18568"
+    },
+    {
+      "relative": "scripts/hooks/plan-canvas-pending.js",
+      "sha256": "18feb739884b028791b432b8185888451fa27fe23f94adc96747c9b9c773f018"
+    },
+    {
+      "relative": "scripts/hooks/lib/shell-scan.js",
+      "sha256": "57783e1a29712524b14f603c2c8cf3c6e3adf85e0454ec39053ab15d0aaa2448"
+    }
+  ],
+  "originalFailureReceipt": "archived/work/phase0/integration-team/run-2026-10-31T06-31-52-513Z/receipt.json",
+  "historicalTargetSha256": "c40b9dc632c674b92baa7af4e1ca174fca6b452597be0ec58c1c0990743e5b9e",
+  "targetSha256": "0096087f1332652994c6dc3264457e0366d5afaf99e08dcdafcd6855c96bca41",
+  "activationStatus": "not_active_portable_profile",
+  "portableDependencies": [
+    {
+      "relative": "legacy/scripts/hooks/block-no-verify.js",
+      "sha256": "c4638e5ccd28b75f7a8ba3c9eab8351c8b11a914e59612edd635a50d6e8c1c9e"
+    },
+    {
+      "relative": "legacy/scripts/hooks/gm-stop-canvas-guard.js",
+      "sha256": "c272094cc3074c8b876b8dae231ed7f93b3d7cd26143151df7a5c6cbeda18568"
+    },
+    {
+      "relative": "legacy/scripts/hooks/lib/shell-scan.js",
+      "sha256": "57783e1a29712524b14f603c2c8cf3c6e3adf85e0454ec39053ab15d0aaa2448"
+    },
+    {
+      "relative": "legacy/scripts/hooks/plan-canvas-pending.js",
+      "sha256": "18feb739884b028791b432b8185888451fa27fe23f94adc96747c9b9c773f018"
+    }
+  ]
+}

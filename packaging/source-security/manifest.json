@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "upstreamCommit": "9c2670d3bce5275e0d1610272958121af87787bb",
+  "toolchain": "pnpm@11.28.5",
+  "reason": "Range-scoped same-major security overrides; exact resolved closure retained",
+  "overrides": {
+    "zod@>=4 <4.6.6": "4.6.7",
+    "undici@>=8 <8.12.4": "8.12.4",
+    "@modelcontextprotocol/client@>=2 <2.3.0": "2.3.0",
+    "fflate@>=0.8.0 <0.8.3": "0.8.3",
+    "fast-uri@>=3 <3.1.9": "3.1.9",
+    "dompurify@>=3 <3.4.17": "3.4.17",
+    "node-forge@>=1 <1.4.3": "1.4.3",
+    "electron@>=44 <44.9.1": "44.9.1"
+  },
+  "files": [
+    {
+      "file": "pnpm-workspace.yaml",
+      "beforeSha256": "0a7979fbaed244ccb2f35a97cffcae84c54925ac9699cdc4d667c2ac044869a9",
+      "afterSha256": "d61b8496cda9068b86057154d5faeecc77360a2bab141d620a43fba07aea5f6e"
+    },
+    {
+      "file": "pnpm-lock.yaml",
+      "beforeSha256": "c24a38565023f08480f3832a554a676ad7479d36c0868063c85ad66ba6d3e68a",
+      "afterSha256": "30e9d3a908ddd74b0f13508b2a4a34ef2d19124d9e2074cb4e1c8be381c98e08"
+    }
+  ],
+  "packageChanges": {
+    "removed": [
+      "@modelcontextprotocol/client@2.2.0",
+      "fflate@0.8.2",
+      "undici@8.10.2",
+      "undici@8.11.2",
+      "fast-uri@3.1.8",
+      "dompurify@3.4.16",
+      "node-forge@1.4.0",
+      "electron@44.7.0"
+    ],
+    "added": [
+      "@modelcontextprotocol/client@2.3.0",
+      "@modelcontextprotocol/core@2.3.0",
+      "undici@8.12.4",
+      "zod@4.6.7",
+      "fast-uri@3.1.9",
+      "dompurify@3.4.17",
+      "node-forge@1.4.3",
+      "electron@44.9.1"
+    ]
+  },
+  "publicReleaseQualified": false,
+  "auditLimits": {
+    "fullSourceWorkspaceClean": false,
+    "productionWorkspaceClean": false,
+    "reason": "Workspace contains development and excluded experimental closures; shipped native dependency review remains mandatory.",
+    "knownNativeBlocker": {
+      "package": "electron",
+      "previousVersion": "44.7.0",
+      "replacementVersion": "44.9.1",
+      "advisory": "GHSA-jr5w-w6x2-84p9",
+      "status": "REQUIRES_PER_TARGET_NATIVE_QUALIFICATION_AND_FULL_DESKTOP_SMOKE",
+      "nativeSourceLock": "packaging/narb-source.json",
+      "bypassFingerprintChecks": false
+    }
+  }
+}

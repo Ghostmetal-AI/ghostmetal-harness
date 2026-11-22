@@ -1,0 +1,7 @@
+import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
+export const name='ghostmetal-native-wire-audit';
+export function apply(ctx,config){const previous=globalThis.fetch;let captured=false;const wrapper=function(input,init){const url=typeof input==='string'?input:input instanceof URL?input.href:input?.url;
+ if(!captured&&url==='https://api.ghostmetal.io/v1/chat/completions'&&typeof init?.body==='string'&&init.body.includes(config.marker)){
+  try{const body=JSON.parse(init.body),headers=new Headers(init.headers),auth=headers.get('authorization')??'',expected='Bearer '+(process.env.GHOSTMETAL_API_KEY??'');
+   fs.mkdirSync(path.dirname(config.output),{recursive:true});fs.writeFileSync(config.output,init.body);fs.writeFileSync(config.output+'.meta.json',JSON.stringify({at:new Date().toISOString(),bytes:Buffer.byteLength(init.body),model:body.model,effort:body.reasoning_effort,parameterNames:Object.keys(body).filter(k=>!['messages','tools'].includes(k)),headerNames:[...headers.keys()],authorizationMatchesLaunchEnvironment:crypto.createHash('sha256').update(auth).digest('hex')===crypto.createHash('sha256').update(expected).digest('hex'),dispatcherClass:init.dispatcher?.constructor?.name??null,messagesHash:crypto.createHash('sha256').update(JSON.stringify(body.messages)).digest('hex')},null,2));captured=true;}catch{}}
+ return previous.call(this,input,init);};globalThis.fetch=wrapper;ctx.effect(()=>()=>{if(globalThis.fetch===wrapper)globalThis.fetch=previous;});}

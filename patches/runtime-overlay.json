@@ -1,0 +1,480 @@
+{
+  "schema": 1,
+  "base": "@deepseek-ai/dsh@0.2.2-rc.5",
+  "origin": "guard-verified-local-runtime",
+  "guardManifestSha256": "e41f3bf56edf0fc5f2f2ca742228bd23d95bdc99d509697564c1d52f64cef38c",
+  "guardRuntimePaths": [
+    "runtime/node_modules/@deepseek-ai/dsh-agent-loop/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-api-session-controller/lib/client.js",
+    "runtime/node_modules/@deepseek-ai/dsh-api-session-controller/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-client-ui-chat/lib/client.js",
+    "runtime/node_modules/@deepseek-ai/dsh-client-ui-conversation/lib/client.js",
+    "runtime/node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js",
+    "runtime/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/LICENSE.DOMPurify",
+    "runtime/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/client.js",
+    "runtime/node_modules/@deepseek-ai/dsh-llm-pi-ai/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-llm-retry/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-llm/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-pwsh-local/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-token-meter/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-token-meter/lib/types/usage-projection.js",
+    "runtime/node_modules/@deepseek-ai/dsh-tool-fs/lib/index.js",
+    "runtime/node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js",
+    "runtime/node_modules/@earendil-works/pi-ai/dist/utils/error-body.js",
+    "runtime/node_modules/openai/client.js",
+    "runtime/node_modules/openai/client.mjs"
+  ],
+  "sourceParity": "UNVERIFIED",
+  "description": "Exact public npm preimages for @deepseek-ai/dsh@0.2.2-rc.5 and GhostMetal runtime postimages. Security overlays (DOMPurify 3.4.17) and transport/preservation adaptations are hash-verified per file; upstream fixes previously backported from rc.2 (8706daa, d27dc275, d1711894) are now native in 0.2.2-rc.5.",
+  "packages": [
+    {
+      "name": "@earendil-works/pi-ai",
+      "version": "1.3.0",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.3.0.tgz",
+      "integrity": "sha512-KaBI8x7q7sPoFUXICNGD9efHzDG+oRNwVvkA9jdIsSQWH1RjFssOlEGsbLtewUPPgCrvmz0l2KTgSLXTyj3acw==",
+      "tarballSha256": "5343e1639bf343bdc3344df3ad6c31c05a50b68bad07ac6bce10890d4b6b8a61",
+      "reason": "Preserve transport cause details and replay semantics.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/earendil-works--pi-ai@1.3.0/LICENSE.upstream",
+          "sha256": "0457f5bcec3b3b211605dfb5d1a49042fd638f3686a410fe099c24a25af13c48",
+          "sourceUrl": "https://raw.githubusercontent.com/earendil-works/pi/71023aec1546d6d677a65669c5665c0927ce0dd0/LICENSE",
+          "origin": "pinned-source-license-not-present-in-npm-tarball"
+        }
+      ],
+      "files": [
+        {
+          "path": "dist/api/openai-completions.js",
+          "beforeSha256": "4b3875e5ec18c5e2d06ce12409feb2554563fd2c392a5c1773af968b265e2bea",
+          "afterSha256": "f8bdcffe347148923c10da7a7e1f90535ef7c7d90c070e59047a685cae5cf621",
+          "guardVerified": false,
+          "patch": "runtime/earendil-works--pi-ai@1.3.0/dist__api__openai-completions.js.patch.json",
+          "patchSha256": "fbe7122be2c30f75e7871c575d7ad9b7efea1f837bac606f3e1b3a52762e5246",
+          "localTransportSafety": {
+            "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
+            "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
+            "test": "tests/runtime/transport-recovery.test.mjs"
+          }
+        },
+        {
+          "path": "dist/utils/error-body.js",
+          "beforeSha256": "3fbe4d7fdaa35ef2a65bd8d84f83317d774ad49db9403b00ef663a09ce1d454b",
+          "afterSha256": "3fca92e6f0296ba512862895fb8203400dc6431bb9032669cad757556dccdbac",
+          "guardVerified": false,
+          "patch": "runtime/earendil-works--pi-ai@1.3.0/dist__utils__error-body.js.patch.json",
+          "patchSha256": "dc4af401e4dbbba96e1682c4199d1b44ef94693bd639de8059dd178d940b7e12",
+          "localTransportSafety": {
+            "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
+            "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
+            "test": "tests/runtime/transport-recovery.test.mjs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-token-meter",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-token-meter/-/dsh-token-meter-0.2.2-rc.5.tgz",
+      "integrity": "sha512-brd4YSstMPXYtpjgO4qpu2cZhP6CKeZeHjoT83z5oqeEID7ksqf5mL8pgyBFbG3w/PTJ2HRGTDqq6BU9EyNXJw==",
+      "tarballSha256": "4ab684879b11ce9cf81312a9ae4e13eb8c46f20c5cbec15593638738041ca087",
+      "reason": "Preserve observed token/cache usage accounting.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-token-meter@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "0f27f128e12aaecdf360de1f2c974d5d759bc1002c5a3de560322669d200cb9a",
+          "afterSha256": "3fa8795c90607fd1461d7fe2ea6ced3530af431729891d3ba4e082dba35dadde",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-token-meter@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "f4bee5b2cf2d7e4a3ed97eae0095eaa6e2ba3431cdb9e4fc0fc35b1f0a2e8f86"
+        },
+        {
+          "path": "lib/types/usage-projection.js",
+          "beforeSha256": "a91e1aa1c8f96bf5008380d477c523b2d0885509035505adf769796424ae2fdd",
+          "afterSha256": "1744910d812b83c74fb40a080fa55ab747c168746708a4ca8b53b55078a1e6ca",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-token-meter@0.2.2-rc.5/lib__types__usage-projection.js.patch.json",
+          "patchSha256": "ad71e0dea02e65f018151f8d3c95bede6a856320705566f211f92588c6341c6c"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-pi-ai",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm-pi-ai/-/dsh-llm-pi-ai-0.2.2-rc.5.tgz",
+      "integrity": "sha512-ZlogoAxvaKT2UJsFsNZEQU9/JZbpE7KK+/bmIM+QaGrGVoSjVbaA10VHijJuux5/phxFUariv0NCoznHrTpyNg==",
+      "tarballSha256": "cf0077ccbcddce4331d48b2cd85d0224e18028ae9ee9c594c44f4613a6cd286b",
+      "reason": "Preserve image/history context and stable replay; reject over-budget requests without silently dropping images.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-llm-pi-ai@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
+          "afterSha256": "7c994b988d0854f92be2df082a009105492ee340acfe7d14d4692f36e6ae1353",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-llm-pi-ai@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "51b1801754d6c60242f2550d23854371bc445d980a21f84bc570bc25c97182fa",
+          "localTransportSafety": {
+            "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
+            "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
+            "test": "tests/runtime/transport-recovery.test.mjs"
+          }
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-loop",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-agent-loop/-/dsh-agent-loop-0.2.2-rc.5.tgz",
+      "integrity": "sha512-k/WGOe8J81AlqTaG0t+p3AGB+TnQg8TZTEaBRC5eG6F6/zsszDVxycHprqGCwHsn0echFjZtS7V1ft4c1B6kbQ==",
+      "tarballSha256": "fed8f2e347b20cfb070ef892c46bf0f00329afa26bc4be8de4dd32788174457a",
+      "reason": "Recover interrupted inputs and retain accepted user messages across turn recovery.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-agent-loop@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "f09f60814d4e96a880f41b9fc3832f33c56a28f954f48810d8439ce83ad6ffa8",
+          "afterSha256": "99f73d4f3259f1239b91b752451a32c6f62e8deabea2fe0d7c892cd45124e428",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-agent-loop@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "27382af94902c6208f0a5098c326eb54699d659c42ccccebc40a25ede5aac658",
+          "compatibilityReviewed": true,
+          "compatibilityNote": "Interrupted child input recovery excludes inherited commitments while retaining the full inbox reconstruction. Complements fork-aware prompt acceptance; no session format change."
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-api-session-controller/-/dsh-api-session-controller-0.2.2-rc.5.tgz",
+      "integrity": "sha512-LFCjaLsKMXnbnc4Rkdgu6bBS+vaFZ+kmPr1xMYw3OyHCoraA9x35ahHmurwHOnEi9KDh/nfdlrBDGButxdMhBQ==",
+      "tarballSha256": "c711f0666aa20e3121d238088b503f5bf589832d2c457005aee860494986a8ab",
+      "reason": "Retain ingress request identity and avoid lost/duplicate user inputs.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-api-session-controller@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "c6ce8f8014d943c8f2dceaf7a9b184a56b2de757de6097938646549d2d2a9087",
+          "afterSha256": "726645f0f3d107c48e355b78400e5d87f697d21e4a100c6c8e09be16d47ad7d1",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-api-session-controller@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "52ec3bf9167fe1ee8c1a568e9a7a874f621b95d77c4de96c942ed47b67ecceb2"
+        },
+        {
+          "path": "lib/client.js",
+          "beforeSha256": "e9af25a01168a8405730c107471cbd6befccfab3294e793b10e1467c57255852",
+          "afterSha256": "28a7aac8ef8d249aec9d6f8ca7d8ccec25b69858429fee71ab98b475d125dcc2",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-api-session-controller@0.2.2-rc.5/lib__client.js.patch.json",
+          "patchSha256": "e004f39707e52a56b44f46c75ce6ad3d5e70e95edf34d80de6c4eb3522ed2608"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-chat",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-chat/-/dsh-client-ui-chat-0.2.2-rc.5.tgz",
+      "integrity": "sha512-ZEw+3zt3+ENW7OpfnHBoEoU7jRCT9js8UZSe9gEYoRvVgAxO8/JKhNAXf1NCL0HLFD3fgkD0v4OkRZ2JXybSXw==",
+      "tarballSha256": "a67edf4040a9f36abb4343bd6b2c85f6eff4378dcccfc7df5861fd2ec4a010c0",
+      "reason": "Render partial responses and standalone status replies.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-client-ui-chat@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/client.js",
+          "beforeSha256": "eef53e82b8cd584d2f0e543a4a93395f9d90df3bba1218891bd99d07d788de5c",
+          "afterSha256": "ffad33452f40b02a9a022fb4f267ee7953b2067274368f270a4274631de94bae",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-client-ui-chat@0.2.2-rc.5/lib__client.js.patch.json",
+          "patchSha256": "6d3481c5ffe897d95f36e73e9ae5cd1afb0e39de94579b3d4fd51c36cb370cff"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-conversation",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-conversation/-/dsh-client-ui-conversation-0.2.2-rc.5.tgz",
+      "integrity": "sha512-WDmtmnpdsoleopdilRi6P7N5VjCaH+Hs2s2xRqr6OG+wYDp2FyWSNPV8zIA6I9iyPVnv8WoPc8Xr9V9Xb/BsiA==",
+      "tarballSha256": "1893c83c219041c5c23c6fec1c7f90287d9057d437deb0ae6ffc4de6c0479e54",
+      "reason": "Retain drafts and quoted text across UI lifecycle.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-client-ui-conversation@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/client.js",
+          "beforeSha256": "3d166eab312749bf8c528dd7d26d95340df75a27fec668b3510e4558fe9b343b",
+          "afterSha256": "67aa2155088a2670af5a87acd23fe89cdf753cdfd635e22cd2fcb3e4c4be0034",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-client-ui-conversation@0.2.2-rc.5/lib__client.js.patch.json",
+          "patchSha256": "5c67902f714f6e871bb0a6def7e0ad48595f54daff0b152a101f9e4734e113c9"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-fs",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-tool-fs/-/dsh-tool-fs-0.2.2-rc.5.tgz",
+      "integrity": "sha512-Tx/kK7+GfFy7C7P7Knv9zwaPk/oN0fpE35o9LUyVAUp/1mbWJCmW/upH94wtlkMlz2XCqEDDUbsxdhO8aokk1g==",
+      "tarballSha256": "2d96feff5076c8cbe1a79d936e349117d00e1c1d7cf1e86ca0aa4878d764dca7",
+      "reason": "Resolve attached artifact reads in the active session.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-tool-fs@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "f27783bf0d89391ed775b65df47acb6b52adf526f4b9d849a0eeb3937a80d6c1",
+          "afterSha256": "d6466a9297a3815313b78c0463ce73e0803186d157d20ddd984426034fbbf8c9",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-tool-fs@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "23360bbb885656a0fad27879fca747c861219b11ae2f8bceceb7469d7558fe7f"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm/-/dsh-llm-0.2.2-rc.5.tgz",
+      "integrity": "sha512-zT/KCq/lQ5H/wqOaZH8sa6Uq+9x8du1w4MvbbCgdsK3JA2kxh0T5GEcWcvIvU5s7h0L43tnOV7Df5hZNZ+Sj0A==",
+      "tarballSha256": "3ec97fce9c4f53404277cedcc192c8dc0205c94fcb4d8a87672f44f1b56e13f7",
+      "reason": "Preserve request/response metadata and transport failure evidence.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-llm@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "1ed664800193b1ee9906fdb6fb79971a5a2817c20b939d151bc0ec596c5827d2",
+          "afterSha256": "7b75d2f8598697ccb0b0283dae1d3836b2b10e2f29c0a9995c6e0a5259e4ec8c",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-llm@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "31d4a466976f13348c179e4465435522968e2dcfa7e3fa81dcd4a32704ac3518"
+        }
+      ]
+    },
+    {
+      "name": "openai",
+      "version": "7.19.0",
+      "license": "Apache-2.0",
+      "tarball": "https://registry.npmjs.org/openai/-/openai-7.19.0.tgz",
+      "integrity": "sha512-MX2s3u2L5racTO0CC/SWpCOasJQBCJrqLKXK+l82cAhdeF8mPMBEe/gxMm0ZFa2xpKpOFLRjxv5afYEZbBXmbQ==",
+      "tarballSha256": "597532dcb9051ee8aa5edadedb57b798b42add68cc5aec1d67e994d0cfad07f1",
+      "reason": "Keep exact SDK baseline; upstream already preserves transport causes.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/openai@7.19.0/LICENSE",
+          "sha256": "636eb7d79da9bb6d515a4b3fd417aa26679eb3cf16396ddab4bc55fa74e616e4"
+        }
+      ],
+      "files": [
+        {
+          "path": "client.mjs",
+          "beforeSha256": "fc5b25a2e1a7a3a0f67e2cf1c21b4bd768d778aaeb877cbc3789088e3e1eca02",
+          "afterSha256": "fc5b25a2e1a7a3a0f67e2cf1c21b4bd768d778aaeb877cbc3789088e3e1eca02",
+          "guardVerified": true
+        },
+        {
+          "path": "client.js",
+          "beforeSha256": "4e04a73923f7186de9179b705b431ef79265db4e4acf89372cd4589b12a7dd89",
+          "afterSha256": "4e04a73923f7186de9179b705b431ef79265db4e4acf89372cd4589b12a7dd89",
+          "guardVerified": true
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-pwsh-local",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-pwsh-local/-/dsh-pwsh-local-0.2.2-rc.5.tgz",
+      "integrity": "sha512-J1/LFkB4yzulRvoe54GQ7jHzZIkDRw3UvYB47KS3aNiPSEkF2Wlswvj7yfMHYwt//65IMW5bHfOxmJYEQPIFyw==",
+      "tarballSha256": "dca8b9ad06545d61e069daeee4f54135e3643234fb66617f0b2f40f789bbb61c",
+      "reason": "Preserve tested local PowerShell invocation behavior.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-pwsh-local@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "8b7b57eb7f6c597caa5ee72e4dfd88cec7b5ac51e450ed3521b6b6b29306b88e",
+          "afterSha256": "7e6658a9cd94faa1c542589bc045d10e166fd9028c70be86cf375eae928896e8",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-pwsh-local@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "5ce8cc6083cc0ae756cc7544b1ff0ad0e296a1c35cbd1e561aed9e5e51a5cc4d"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-layout",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-layout/-/dsh-client-ui-layout-0.2.2-rc.5.tgz",
+      "integrity": "sha512-BMLa9hsbhx6Jf6gYIvAyrtdt75yFETQP7WVTtHbDmvJ6S1KvhzHnowpchoJYV3VQHW4ZRJ3It45bjccSPVvWqw==",
+      "tarballSha256": "98149341d9a0c2eb65bad74dd4ce5994ea86186b6d861a919bd7c76f8a7c8d99",
+      "reason": "GhostMetal product title.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-client-ui-layout@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/client.js",
+          "beforeSha256": "dfbc793b4147fd695fdb2a57c0982d73c668e57493f609945d5d04fb36fdd48e",
+          "afterSha256": "af754c57f95e3bc2a4c10c3e40734d0c2fe0c70962cd1b4cd83f0647546547fc",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-client-ui-layout@0.2.2-rc.5/lib__client.js.patch.json",
+          "patchSha256": "b275ed77bbfbb90f37e9fe491299755e13d159c506c69ea9f59608d54241305d"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/-/dsh-client-ui-sidebar-documentpreview-0.2.2-rc.5.tgz",
+      "integrity": "sha512-BQQrAOJgGwqD25pmJbSDBzvj11gnP5VhQShdUlIc6OJ+W66sBjmz0nqZ92CNTtwZVYm9gZl7LIgnSbPtL/2WPA==",
+      "tarballSha256": "85926efdbba4a4b016800a711f5591e22a71305159984e75c9b21100f4499098",
+      "reason": "Replace only the embedded DOMPurify module with the complete official 3.4.17 distribution; preserve the document-preview client outside that module.",
+      "review": "PINNED_UPSTREAM_SECURITY_UPDATE",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-client-ui-sidebar-documentpreview@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be",
+          "sourceUrl": "https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/9c2670d3bce5275e0d1610272958121af87787bb/LICENSE"
+        },
+        {
+          "path": "runtime/deepseek-ai--dsh-client-ui-sidebar-documentpreview@0.2.2-rc.5/LICENSE.DOMPurify",
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ],
+      "embeddedDependencies": [
+        {
+          "name": "dompurify",
+          "version": "3.4.17",
+          "tarball": "https://registry.npmjs.org/dompurify/-/dompurify-3.4.17.tgz",
+          "integrity": "sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w==",
+          "tarballSha256": "056cbdae276897208b88c21d1d779adfa09ad7be488a2f510a28e900d3bbffe7",
+          "path": "dist/purify.es.mjs",
+          "sourceSha256": "60c5d5ccbb466de3de3ba863461a92bf134f8c156cef7992da43e0f659bc5cbd",
+          "license": "Apache-2.0 OR MPL-2.0",
+          "transformation": "Wrap complete official ESM distribution in an IIFE; replace its sole default export with return; remove unavailable sourcemap directive. No sanitizer code edits.",
+          "advisories": [
+            "GHSA-cg2g-xh64-v4q7",
+            "GHSA-mrv2-3pqr-j5jr",
+            "GHSA-c6gr-qvv4-5v3f"
+          ]
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/client.js",
+          "beforeSha256": "f4c84ba525e3593c3f9ad1fc19f821fce3ff381320f9e27746fc441d12ce25fd",
+          "afterSha256": "d2a8be5c7dec87b5b6f68e8401d42c30367860a85ebd7bf89811c85390e88729",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-client-ui-sidebar-documentpreview@0.2.2-rc.5/lib__client.js.patch.json",
+          "patchSha256": "66c8a53c4a92a686e9f6b00810d420ee75600ce5b469696202ba23594973b092",
+          "securityReviewed": true
+        },
+        {
+          "path": "LICENSE.DOMPurify",
+          "beforeSha256": null,
+          "afterSha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+          "guardVerified": false,
+          "securityReviewed": true,
+          "patch": "runtime/deepseek-ai--dsh-client-ui-sidebar-documentpreview@0.2.2-rc.5/LICENSE.DOMPurify.patch.json",
+          "patchSha256": "faf183bfedfb1e6ff56c45d0913ed529f964b26dc8ea9f8313c6e5b327f4d29c"
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-retry",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-llm-retry/-/dsh-llm-retry-0.2.2-rc.5.tgz",
+      "integrity": "sha512-bnXHBktMmMC1kJ74C/8gylxdabhjOC3FRg8sKV1yC75yL7Rad7fpUjRlIgHE3z09CZ8g3KSM3dIojVz+XlEhxA==",
+      "tarballSha256": "d0a903c13101c1d3a5e4dd567098a4d65b96346bb7f1519c70cc45742bfdd896",
+      "reason": "Never automatically repeat an uncertain paid transport outcome, including always retry policy.",
+      "review": "LOCAL_TRANSPORT_SAFETY_ADAPTATION",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-llm-retry@0.2.2-rc.5/LICENSE.upstream",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/index.js",
+          "beforeSha256": "7420d436d6f4d3c8cf61e8d783ea1962c371c5c8d8116d1655a1be0d095e0b66",
+          "afterSha256": "06bbc037565c0bc5a2bcadd0dfdaad7ff9f97b596ba5bdf3bed52495ee145d8a",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-llm-retry@0.2.2-rc.5/lib__index.js.patch.json",
+          "patchSha256": "74d21f321ee391aa20567a082eb2ed4c6f11c406a357e8053867c1f0ed577fc7",
+          "localTransportSafety": {
+            "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
+            "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
+            "test": "tests/runtime/transport-recovery.test.mjs"
+          }
+        }
+      ]
+    }
+  ]
+}

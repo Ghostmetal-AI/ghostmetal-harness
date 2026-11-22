@@ -1,0 +1,148 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+import os from 'node:os';
+import {patchMandatoryStatus} from './mandatory-status.mjs';
+import {patchInstallerPages} from './installer-pages.mjs';
+import {patchInstallerRetention,patchInstallerConfiguration,patchInstallerEntry,patchInstallerLocale} from './installer-retention.mjs';
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+const hash=b=>createHash('sha256').update(b).digest('hex');
+function once(text,before,after){
+  if(text.split(before).length!==2)throw Error('UPSTREAM_PATCH_CONTEXT_MISMATCH: '+before.slice(0,80));
+  return text.replace(before,after);
+}
+const edits={
+ 'apps/desktop/scripts/desktop-build-paths.mjs':s=>{
+   s=s.replaceAll("'mac-arm64' | 'mac-x64' | 'win-x64'","'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'");
+   s=once(s,"new Set(['mac-arm64', 'mac-x64', 'win-x64'])","new Set(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'])");
+   return once(s,"'win-x64': { platform: 'win32', arch: 'x64' },","'win-x64': { platform: 'win32', arch: 'x64' },\n    'linux-x64': { platform: 'linux', arch: 'x64' },");
+ },
+ 'apps/desktop/scripts/desktop-build-paths.d.mts':s=>{
+   s=once(s,"import type { DesktopAutoUpdateTarget } from './desktop-auto-update-environment.mjs'","type DesktopAutoUpdateTarget = import('./desktop-auto-update-environment.mjs').DesktopAutoUpdateTarget | 'linux-x64'");
+   s=s.replaceAll("'darwin' | 'win32'","'darwin' | 'win32' | 'linux'");
+   return once(s,'export function desktopTargetPlatform(target: DesktopAutoUpdateTarget): {',`export function desktopTargetPlatform(target: import('./desktop-auto-update-environment.mjs').DesktopAutoUpdateTarget): {
+  readonly platform: 'darwin' | 'win32'
+  readonly arch: 'arm64' | 'x64'
+}
+export function desktopTargetPlatform(target: DesktopAutoUpdateTarget): {`);
+ },
+ 'apps/desktop/scripts/dev.ts':s=>{
+   s=once(s,'  prepareDevelopmentProject({',"  const gmDevTarget = resolveDesktopBuildTarget()\n  if (gmDevTarget === 'linux-x64') throw new Error('Use the GM Desktop build driver for Linux previews')\n  prepareDevelopmentProject({");
+   return once(s,'target: resolveDesktopBuildTarget(),','target: gmDevTarget,');
+ },
+ 'apps/desktop/scripts/retain-desktop-ci.ts':s=>{
+   const guard="  if (target === 'linux-x64') throw new Error('GM Linux previews use their own private artifact workflow; upstream publication is disabled')";
+   s=once(s,'export function resolveDesktopRetentionRunner(env: NodeJS.ProcessEnv): string {\n  const target = resolveDesktopBuildTarget(env)','export function resolveDesktopRetentionRunner(env: NodeJS.ProcessEnv): string {\n  const target = resolveDesktopBuildTarget(env)\n'+guard);
+   return once(s,'export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(import.meta.dirname, \'..\')): Promise<string> {\n  const target = resolveDesktopBuildTarget(env)','export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(import.meta.dirname, \'..\')): Promise<string> {\n  const target = resolveDesktopBuildTarget(env)\n'+guard);
+ },
+ 'apps/desktop/scripts/prepare-cli.ts':s=>s.replaceAll("'darwin' | 'win32'","'darwin' | 'win32' | 'linux'").replace("if (platform === 'darwin') chmodSync","if (platform !== 'win32') chmodSync"),
+ 'apps/desktop/cli/dsh.cmd':s=>once(s,'DeepSeek Harness.exe','GhostMetal Preview.exe'),
+ 'apps/desktop/cli/dsh':s=>once(s,'ELECTRON_RUN_AS_NODE=1 exec "$resources/../MacOS/DeepSeek Harness"',`case "$(uname -s)" in
+  Darwin) executable="$resources/../MacOS/GhostMetal Preview" ;;
+  Linux) executable="$resources/../ghostmetal-preview" ;;
+  *) echo 'Unsupported GhostMetal platform' >&2; exit 1 ;;
+esac
+ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
+ 'apps/desktop/scripts/prepare-runtime.ts':s=>once(s,"platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'","platform === 'win32' ? 'electron.exe' : platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron'"),
+ 'apps/desktop/scripts/prepare-dsh.ts':s=>once(s,"process.platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'","process.platform === 'win32' ? 'electron.exe' : process.platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron'"),
+ 'apps/desktop/scripts/electron-builder-config.mjs':s=>{
+   s=patchInstallerConfiguration(s);
+   s=once(s,"      if (resolvedPlatform !== 'win32') return true","      // Directory previews do not contain or execute the NSIS installer helper.\n      if (resolvedPlatform !== 'win32' || env.GM_DESKTOP_PACKAGE_MODE === 'directory') return true");
+   s=once(s,"const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)","const policy = unsigned ? undefined : resolveDesktopPolicyEnvironment(env)");
+   s=once(s,"protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],","protocols: [{ name: 'GhostMetal Preview', schemes: ['ghostmetal-preview'] }],");
+   s=once(s,"productName: 'DeepSeek Harness',","productName: 'GhostMetal Preview',");
+   s=once(s,"NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',","NSMicrophoneUsageDescription: 'GhostMetal uses your microphone to transcribe speech into message drafts.',");
+   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal-preview',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
+   s=once(s,'    asarUnpack: unpack,',"    // External Python processes cannot read ASAR; keep public plugin workers/assets physical.\n    asarUnpack: [...unpack, '**/dsh/plugins/**/*'],");
+   s=once(s,"artifactName: `deepseek-harness-","artifactName: `ghostmetal-preview-");
+   s=once(s,"linux: {\n      category: 'Development',\n      target: ['AppImage'],","deb: { packageName: 'ghostmetal-preview' },\n    linux: {\n      executableName: 'ghostmetal-preview',\n      maintainer: 'GhostMetal',\n      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),\n      category: 'Development',\n      target: ['AppImage', 'deb'],");
+   return s;
+ },
+ 'apps/desktop/src/main.ts':s=>{
+   s=patchMandatoryStatus(s);
+   s=once(s,"applicationName: 'DeepSeek Harness',","applicationName: 'GhostMetal Preview',");
+   s=once(s,"import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'","import type { WelcomeNotice } from './welcome-api.ts'");
+   for(const line of ['  let openedAttempt: string | undefined\n','  let returnedAttempt: string | undefined\n','  let previousAccountStatus: string | undefined\n','  let stopAccount: (() => void) | undefined\n'])s=once(s,line,'');
+   const accountStart=s.indexOf('        stopAccount?.()\n        const accountBackend = welcomeBackend.account');
+   const accountEnd=s.indexOf('        }, (enabled) => { analyticsEnabled = enabled })',accountStart);
+   if(accountStart<0||accountEnd<0)throw Error('GM_NATIVE_ACCOUNT_PATCH_CONTEXT_MISMATCH');
+   s=s.slice(0,accountStart)+'        // GM authentication is owned by the workspace GM account service.\n'+s.slice(accountEnd+'        }, (enabled) => { analyticsEnabled = enabled })\n'.length);
+   s=s.replaceAll('        stopAccount?.()\n','').replaceAll('    stopAccount?.()\n','');
+   s=once(s,`    if (!enteredWorkspace && needsWelcome({ loggedIn: state.loggedIn, hasApiKey: state.hasApiKey })) {
+      // A later login must retain its own activation policy instead of replaying startup focus.
+      raiseAfterUpdate = false
+      await showWelcome()
+    } else {
+      await enterWorkspace()
+    }`,`    // The native shell opens the full workspace even before a GM key is saved.
+    // Existing GM account UI owns onboarding; a DeepSeek account is never required.
+    await enterWorkspace()`);
+   s=once(s,"let focusPrimaryWindow = (): void => {}",`// A preview must never inherit the installed DSH/GM user's profile.
+app.setName('GhostMetal Preview')
+process.env.DSH_HOME = process.env.GM_PREVIEW_HOME || join(app.getPath('userData'), 'harness')
+process.env.DSH_TELEMETRY_DISABLED = '1'
+let focusPrimaryWindow = (): void => {}`);
+   s=once(s,"app.setAsDefaultProtocolClient('dsh')","app.setAsDefaultProtocolClient('ghostmetal-preview')");
+   return once(s,"url === 'dsh://open' || url === 'dsh://open/'","url === 'ghostmetal-preview://open' || url === 'ghostmetal-preview://open/'");
+ },
+ 'apps/desktop/src/welcome-backend.ts':s=>{
+   s=once(s,"loggedIn: (await account.state()).status === 'credential-stored',","loggedIn: false, // GhostMetal does not authenticate through DeepSeek accounts.");
+   return once(s,`      const enabled = await invoke({ namespace: 'productAnalytics', method: 'enabled', args: {} }, AbortSignal.timeout(1000))
+      if (typeof enabled !== 'boolean') throw new Error('desktop analytics: invalid collection policy')
+      return enabled`,`      return false // Public GhostMetal builds do not enable upstream telemetry.`);
+ },
+ 'apps/desktop/src/locale.ts':s=>{
+   if([...s.matchAll(/^  welcomeDescription: .+,$/gm)].length!==8)throw Error('GM_NATIVE_LOCALE_COUNT_MISMATCH');
+   return s.replaceAll('DeepSeek Harness','GhostMetal Preview').replace(/^  welcomeDescription: .+,$/gm,"  welcomeDescription: 'Private AI. On hardware we own.',");
+ },
+ 'apps/desktop/installer/extract-report.h':s=>once(s,'DeepSeek Harness installer: extraction failed','GhostMetal Preview installer: extraction failed'),
+ 'apps/desktop/installer/pages.nsh':s=>patchInstallerPages(s),
+ 'apps/desktop/installer/uninstall.nsh':patchInstallerRetention,
+ 'apps/desktop/scripts/installer.nsh':patchInstallerEntry,
+ 'apps/desktop/src/project-manager.ts':s=>{
+   s=once(s,"import { join } from 'node:path'","import { join, dirname } from 'node:path'\nimport { pathToFileURL } from 'node:url'");
+   s=once(s,"async applyRelease(): Promise<void> {\n    await this.withLock(() => {","async applyRelease(): Promise<void> {\n    await this.withLock(async () => {");
+   return once(s,"createPluginProfile(this.paths.profile)\n      removeLinkProjections",`createPluginProfile(this.paths.profile)
+      const gmBootstrap = pathToFileURL(join(this.runtime.dsh, 'gm', 'distribution.mjs')).href
+      const { prepareDesktopProfile } = await import(gmBootstrap)
+      await prepareDesktopProfile({ runtimeRoot: this.runtime.dsh, home: dirname(dirname(this.paths.profile)), profileDir: this.paths.profile })
+      removeLinkProjections`);
+ },
+};
+for(const locale of ['de_DE','en_US','es_ES','fr_FR','ja_JP','pt_BR','ru_RU','zh_CN']){
+ edits['apps/desktop/installer/locales/'+locale+'.json']=s=>patchInstallerLocale(s,locale);
+}
+export async function patchSource(source){
+ const base=await fs.realpath(path.join(ROOT,'.build/upstream'));
+ source=await fs.realpath(path.resolve(source));
+ const temporary=path.dirname(source);
+ const temporaryBuild=path.basename(source)==='source'&&path.basename(temporary).startsWith('gm-desktop-')&&path.dirname(temporary)===await fs.realpath(os.tmpdir());
+ if(!source.startsWith(base+path.sep)&&!temporaryBuild)throw Error('DESKTOP_SOURCE_OUTSIDE_BUILD');
+ const lock=JSON.parse(await fs.readFile(path.join(ROOT,'upstream.lock.json'),'utf8'));
+ const extraction=JSON.parse(await fs.readFile(path.join(source,'gm-source-extraction.json'),'utf8'));
+ if(extraction.upstreamCommit!==lock.commit||extraction.archiveSha256!==lock.archive.sha256)throw Error('DESKTOP_SOURCE_PROVENANCE_MISMATCH');
+ const expected=JSON.parse(await fs.readFile(path.join(ROOT,'packaging/upstream-source-files.json'),'utf8'));
+ const changes=[];
+ for(const [name,edit] of Object.entries(edits)){
+   const before=await fs.readFile(path.join(source,name));
+   if(hash(before)!==expected.files[name])throw Error('DESKTOP_SOURCE_PREIMAGE_MISMATCH: '+name);
+   const after=Buffer.from(edit(before.toString('utf8').replaceAll('\r\n','\n')));
+   changes.push({name,beforeSha256:hash(before),afterSha256:hash(after),after});
+ }
+ const security=JSON.parse(await fs.readFile(path.join(ROOT,'packaging/source-security/manifest.json'),'utf8'));
+ if(security.upstreamCommit!==lock.commit)throw Error('DESKTOP_SECURITY_SOURCE_MISMATCH');
+ for(const row of security.files){
+   if(!['pnpm-workspace.yaml','pnpm-lock.yaml'].includes(row.file))throw Error('DESKTOP_SECURITY_FILE_NOT_ALLOWED');
+   const before=await fs.readFile(path.join(source,row.file)),after=await fs.readFile(path.join(ROOT,'packaging/source-security',row.file));
+   if(hash(before)!==row.beforeSha256||hash(after)!==row.afterSha256)throw Error('DESKTOP_SECURITY_LOCK_MISMATCH: '+row.file);
+   changes.push({name:row.file,beforeSha256:row.beforeSha256,afterSha256:row.afterSha256,after});
+ }
+ for(const change of changes)await fs.writeFile(path.join(source,change.name),change.after);
+ const receipt={schema:1,upstreamCommit:lock.commit,changes:changes.map(({after,...row})=>row),status:'GM_DESKTOP_SOURCE_PATCHED',releaseQualified:false};
+ await fs.writeFile(path.join(source,'gm-source-patches.json'),JSON.stringify(receipt,null,2)+'\n');
+ return receipt;
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href){
+ try{console.log(JSON.stringify(await patchSource(process.argv[2]),null,2));}catch(error){console.error(error.message);process.exitCode=1;}
+}

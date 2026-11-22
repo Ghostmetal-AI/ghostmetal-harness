@@ -1,0 +1,5 @@
+- id: ui-brand-official
+  disabled: true
+- insert:
+    - id: ghostmetal-brand
+      name: dsh-plugin-ghostmetal-brand

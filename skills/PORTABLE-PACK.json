@@ -1,0 +1,685 @@
+{
+  "schema": 1,
+  "scope": "private-authorized-portable-source-candidate",
+  "publicDistributionQualified": false,
+  "licensing": "Upstream notices retained; public licensing for GM adaptations remains pending.",
+  "skills": [
+    {
+      "name": "change-impact",
+      "path": "skills/change-impact",
+      "skillSha256": "738c6dd7c9f469b1c4cae71a2b0ee52004cce25aa0d9f4df0a1e18cfc4b71f79",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "tdd-workflow",
+      "path": "skills/tdd-workflow",
+      "skillSha256": "35568a1aab1265cd87708ba2f12c277c20e9da3e2eb25a8b6faa2c843f35855f",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "security-review",
+      "path": "skills/security-review",
+      "skillSha256": "7b53eb943a8153c477e9b5791ead069dcc4e4809949c1777bef523d427aad5c6",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "mcp-dependency-review",
+      "path": "skills/mcp-dependency-review",
+      "skillSha256": "77b0b58e1adc1817d0c135b31030e0855bac7798909d6125f7d36f29335a3247",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "mcp-server-patterns",
+      "path": "skills/mcp-server-patterns",
+      "skillSha256": "f40d36f38eac894b1a4c201068e19f23d1f6769db2c214d78d928bc3a37e660b",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "systematic-debugging",
+      "path": "skills/systematic-debugging",
+      "skillSha256": "762898f8133bd998fc114280c286af5eba151b62615ed785fa1be1f2c99ef526",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "verification-before-completion",
+      "path": "skills/verification-before-completion",
+      "skillSha256": "17c70ab8c288d6c0f9e526fc8ba3ce9bea62925587576035acc779367b4b17b9",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "team-ledger",
+      "path": "skills/team-ledger",
+      "skillSha256": "1a1f4eab88922b98c26155847e0af28116d8fa42e4ab7255f15ec740f524eedc",
+      "provenance": "PROVENANCE.json"
+    },
+    {
+      "name": "ecc-agents",
+      "path": "skills/ecc-agents",
+      "skillSha256": "634460b40f65bfce40d283b8d5ea22bd1fd5a804e5cb0a2d351d14877eafe37a",
+      "sourceKind": "generated-GM-registry",
+      "publicLicense": "pending"
+    }
+  ],
+  "personas": [
+    {
+      "name": "architect",
+      "path": "agents/architect.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/architect.md",
+        "license": "MIT",
+        "originalSha256": "7d1a93c85df81af7f75ecdc711d0677743cd36520960bff8bbd824b9c93e489e"
+      },
+      "importedSourceSha256": "7d1a93c85df81af7f75ecdc711d0677743cd36520960bff8bbd824b9c93e489e",
+      "sha256": "a632f819856619854896ab7c0d410db483e4893261a65bdb9d1228cd6348a1c3",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "build-error-resolver",
+      "path": "agents/build-error-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/build-error-resolver.md",
+        "license": "MIT",
+        "originalSha256": "efdd73b2413efedb896d3c5d3fe7eb7db0a347f4e26d99b18ab480418b613647"
+      },
+      "importedSourceSha256": "efdd73b2413efedb896d3c5d3fe7eb7db0a347f4e26d99b18ab480418b613647",
+      "sha256": "319aabb2e6ca935416acea6eb2bdaef7fa2aca5689f00d0f272901623a075d8e",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "chief-of-staff",
+      "path": "agents/chief-of-staff.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/chief-of-staff.md",
+        "license": "MIT",
+        "originalSha256": "595ffbdbd34f0c5a4868feaad7a1cdcfb6347d55ccfb778150aafcf2a123ff70"
+      },
+      "importedSourceSha256": "595ffbdbd34f0c5a4868feaad7a1cdcfb6347d55ccfb778150aafcf2a123ff70",
+      "sha256": "91aba0c511c2d9c34491eed9dc735342156b40482c674c2f8c7f179945e0c603",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance",
+        "correct unsupported claim that prompt rules cannot be ignored"
+      ]
+    },
+    {
+      "name": "code-reviewer",
+      "path": "agents/code-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/code-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "d454138768cddea85ed66ac135e28eb4582f9a9339aeee314a38c61ff127814a"
+      },
+      "importedSourceSha256": "d454138768cddea85ed66ac135e28eb4582f9a9339aeee314a38c61ff127814a",
+      "sha256": "668d1110c3db58862f5fc3e862c8ef8fb2a878868c316b0c96918eee30d2fb81",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance",
+        "inert placeholder for credential example"
+      ]
+    },
+    {
+      "name": "cpp-build-resolver",
+      "path": "agents/cpp-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/cpp-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "e7c4488de59631945b43de3002a03bfbf63dffa52d3de1cc18a48433e0a74fb9"
+      },
+      "importedSourceSha256": "e7c4488de59631945b43de3002a03bfbf63dffa52d3de1cc18a48433e0a74fb9",
+      "sha256": "ad668c3a6663234f32bdc82a40b14c6f597998dca26591c8e1f7da267cc255dd",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "cpp-reviewer",
+      "path": "agents/cpp-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/cpp-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "3b83dc208091bc6317a1a84437936a326abe65c83fe305ec1d63d625ad500890"
+      },
+      "importedSourceSha256": "3b83dc208091bc6317a1a84437936a326abe65c83fe305ec1d63d625ad500890",
+      "sha256": "8c2bddb540a7b43352a49da2910baabeb444e38f8a3c735c5963675c4b39ae33",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "database-reviewer",
+      "path": "agents/database-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/database-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "63ef6e84cde1abd87a4dfc32aac90e9aab38f7b76c30a0a5f1ea35d87652f584"
+      },
+      "importedSourceSha256": "63ef6e84cde1abd87a4dfc32aac90e9aab38f7b76c30a0a5f1ea35d87652f584",
+      "sha256": "9513d8a39aaa037b6231ef2ee7f419ff2fbfbf305e92e3c94f30852336a41f32",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "django-reviewer",
+      "path": "agents/django-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/django-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "432c7899e5476bd694ceb6cfa6596ad54e32929d8e218cb3748c065c7467e851"
+      },
+      "importedSourceSha256": "432c7899e5476bd694ceb6cfa6596ad54e32929d8e218cb3748c065c7467e851",
+      "sha256": "718dea7bdc2d083909bc0c3d0cbad8d68621a814a9cde4670c00262a5857cada",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "doc-updater",
+      "path": "agents/doc-updater.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/doc-updater.md",
+        "license": "MIT",
+        "originalSha256": "566a07b396348593ae643e1d33f54743f8f7e0f525978a881b47be5fb6a63404"
+      },
+      "importedSourceSha256": "566a07b396348593ae643e1d33f54743f8f7e0f525978a881b47be5fb6a63404",
+      "sha256": "8d294a1da9a95169b8c0a04c46173956ad195619a9abd6057b1ed373283c3d5d",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "e2e-runner",
+      "path": "agents/e2e-runner.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/e2e-runner.md",
+        "license": "MIT",
+        "originalSha256": "d718e3ae859fdd4806904a5385ee4597f8680af6f4139d49e10f1c050dad84c5"
+      },
+      "importedSourceSha256": "d718e3ae859fdd4806904a5385ee4597f8680af6f4139d49e10f1c050dad84c5",
+      "sha256": "30dce367d4277b4697f52b074fcf17e0b8e200fbe24f2a527981480918f27cc5",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "fsharp-reviewer",
+      "path": "agents/fsharp-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/fsharp-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "5852f8e9beb1a77d9b9bcbf691b4c456dde90379d7a200bc70dc563a587987cc"
+      },
+      "importedSourceSha256": "5852f8e9beb1a77d9b9bcbf691b4c456dde90379d7a200bc70dc563a587987cc",
+      "sha256": "fbfee69896bfb50d67518797baf44ea16149f326309fd970bfd97f2738596eba",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "go-build-resolver",
+      "path": "agents/go-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/go-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "e85d2baa1e6d51edf61e869167dc975b0bbb4ac8e7d1ec5876707ade7477a53b"
+      },
+      "importedSourceSha256": "e85d2baa1e6d51edf61e869167dc975b0bbb4ac8e7d1ec5876707ade7477a53b",
+      "sha256": "f4c1a0378d568f1bb2204ac94c0743a7ee52a3d7bda81d123ed8dba03b572e6c",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "go-reviewer",
+      "path": "agents/go-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/go-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "7be5c00357f15b0ca821d5df52febce645d6452d4da1e09b3056efae637aa947"
+      },
+      "importedSourceSha256": "7be5c00357f15b0ca821d5df52febce645d6452d4da1e09b3056efae637aa947",
+      "sha256": "cac80951b0d3d91edc8b2ed9284bd09a5d28c8c649d73e022563db95c8543002",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "harness-optimizer",
+      "path": "agents/harness-optimizer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/harness-optimizer.md",
+        "license": "MIT",
+        "originalSha256": "4f93d025ee77bf9d0a68f33d014598c586d93c351f7d5dd2f2fb17311425d2d9"
+      },
+      "importedSourceSha256": "418cfee71aac69bc0f3e1e3cc48b6e55424ea90318c5648a9fe39994fdfe1eca",
+      "sha256": "d839c2aa7b2cfba28ee59f7e2bebf89b4a2585f08ee93a82e1abc1ad0a44a813",
+      "localSourceModified": true,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance",
+        "preserve reviewed local optimizer; generalize platform-compatibility wording"
+      ]
+    },
+    {
+      "name": "java-build-resolver",
+      "path": "agents/java-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/java-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "00b4313d0e197a0f023d04f082b32101e76e6a741f0571c545e6161c5244f0b0"
+      },
+      "importedSourceSha256": "00b4313d0e197a0f023d04f082b32101e76e6a741f0571c545e6161c5244f0b0",
+      "sha256": "e95747147ff6e4e28263f19a70e8e89c0f19602dea6139413289d3d9f4c34dc8",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "java-reviewer",
+      "path": "agents/java-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/java-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "2ab0cd10d063c17b58d551c4ab42cecf53d8d12e240d7f69d376c8a31df0ca42"
+      },
+      "importedSourceSha256": "2ab0cd10d063c17b58d551c4ab42cecf53d8d12e240d7f69d376c8a31df0ca42",
+      "sha256": "9766cfe0bc0b80b40784a95425d9e8419e4c3dd47199ab72bb1822e9109d25c5",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "kotlin-build-resolver",
+      "path": "agents/kotlin-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/kotlin-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "7f716c7854388ede00ddf9ca250b3c67d8f4287e15a6f5caec42b1082379c2d9"
+      },
+      "importedSourceSha256": "7f716c7854388ede00ddf9ca250b3c67d8f4287e15a6f5caec42b1082379c2d9",
+      "sha256": "7fdaf1036e1b6e61ef2298db8bf1ee0ee25d5089580cd98c65ef89476f2b9f1c",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "kotlin-reviewer",
+      "path": "agents/kotlin-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/kotlin-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "a580d4f9bd2a9283e1cc1122c55f47003ab66c1e977180bf763679e084b7932f"
+      },
+      "importedSourceSha256": "a580d4f9bd2a9283e1cc1122c55f47003ab66c1e977180bf763679e084b7932f",
+      "sha256": "f6d9270efc323bb3e4baef5f5fc46b1d38d82fc26bb2549feb6a1afb0df92774",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "loop-operator",
+      "path": "agents/loop-operator.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/loop-operator.md",
+        "license": "MIT",
+        "originalSha256": "37df24bfa25b5d1ed012ae5aa19f9c1bc7c171abdef339d87b857c734cfa9e4f"
+      },
+      "importedSourceSha256": "37df24bfa25b5d1ed012ae5aa19f9c1bc7c171abdef339d87b857c734cfa9e4f",
+      "sha256": "f876094dfbbb084c96e731d43c372f6e36d5f3da8eab8aabeb2c54d6b895532e",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "mle-reviewer",
+      "path": "agents/mle-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/mle-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "54e44c4261dcc202a19ed5757ada00e02f1d704bbce7a9e95287920f751477b2"
+      },
+      "importedSourceSha256": "54e44c4261dcc202a19ed5757ada00e02f1d704bbce7a9e95287920f751477b2",
+      "sha256": "d2d913d666136a38c9d80340a9a716b4918c4aee84dfc0de10ddb4a047d0e167",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "performance-optimizer",
+      "path": "agents/performance-optimizer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/performance-optimizer.md",
+        "license": "MIT",
+        "originalSha256": "ecd7172e0719b6f3c80086eff4214247ad754b300eb37d811dcd9670c9da2608"
+      },
+      "importedSourceSha256": "ecd7172e0719b6f3c80086eff4214247ad754b300eb37d811dcd9670c9da2608",
+      "sha256": "bb771aabca92543c84479f944f57b8a481fc48970d1df59e80c3e8aadb1ad5c4",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "planner",
+      "path": "agents/planner.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/planner.md",
+        "license": "MIT",
+        "originalSha256": "8d0ba2f07e08fd92f6a8bb9271cd9b573ab28c739c5f4a2793668f4f5f2c5db6"
+      },
+      "importedSourceSha256": "8d0ba2f07e08fd92f6a8bb9271cd9b573ab28c739c5f4a2793668f4f5f2c5db6",
+      "sha256": "79d3ccce7a3554c91134f07522e65e3e7d6de9a8331ff4468869d39c7d6b1183",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "python-reviewer",
+      "path": "agents/python-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/python-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "d50ee94dff51c80602f17c1a12a1d0946a2e053f905c121ca7cda4e07838a649"
+      },
+      "importedSourceSha256": "d50ee94dff51c80602f17c1a12a1d0946a2e053f905c121ca7cda4e07838a649",
+      "sha256": "0d5bdd68b651c4b094cc7ed4fa8c8c3c3a2d5dc40338a793dc9ae0dc572f56dc",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "pytorch-build-resolver",
+      "path": "agents/pytorch-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/pytorch-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "e02843f9bf662167e2c256dd81b6129a5b3696a106097bd2c9b888bfc1b85e89"
+      },
+      "importedSourceSha256": "e02843f9bf662167e2c256dd81b6129a5b3696a106097bd2c9b888bfc1b85e89",
+      "sha256": "c1311b8a13e4dfa004135558c526782170ef6aa2737917952f311cb4d37f54c6",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "react-build-resolver",
+      "path": "agents/react-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/react-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "fc61ec3f134c9290209e0c71e5466ed5db55b3cff40e3958ad63205e99e911e0"
+      },
+      "importedSourceSha256": "fc61ec3f134c9290209e0c71e5466ed5db55b3cff40e3958ad63205e99e911e0",
+      "sha256": "ad3a0acf7cde0f0c096b174a610ffeab189ba3be38749d65c90ca7695c12da3e",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "react-reviewer",
+      "path": "agents/react-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/react-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "d1c43ed931ce7e04b5bc436c00c641146d8d7e90e8d089c7baaea03cbb1ea6e9"
+      },
+      "importedSourceSha256": "d1c43ed931ce7e04b5bc436c00c641146d8d7e90e8d089c7baaea03cbb1ea6e9",
+      "sha256": "7d267c0ed9153f434b8248a7d593c7ec7ca11d2433cbfdeda7ec2bad908e6342",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "refactor-cleaner",
+      "path": "agents/refactor-cleaner.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/refactor-cleaner.md",
+        "license": "MIT",
+        "originalSha256": "99c8c57efd6607c96ff8aaa41cc8a5d1e4b7b0d48992c71e3671b79d83515c15"
+      },
+      "importedSourceSha256": "99c8c57efd6607c96ff8aaa41cc8a5d1e4b7b0d48992c71e3671b79d83515c15",
+      "sha256": "cea82689c375a06f966f23baf6c12e2d1ac532d48ffc57fe66fae72136349fc2",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "rust-build-resolver",
+      "path": "agents/rust-build-resolver.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/rust-build-resolver.md",
+        "license": "MIT",
+        "originalSha256": "cf6d38c4863f2254b5955fdddf6a37d5e92d4a009833cd554cf5992b380bfa0a"
+      },
+      "importedSourceSha256": "cf6d38c4863f2254b5955fdddf6a37d5e92d4a009833cd554cf5992b380bfa0a",
+      "sha256": "331096d82993d23aa23482ac587c0a50e409cde5c6bd7a8261f0a612ac0b457c",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "rust-reviewer",
+      "path": "agents/rust-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/rust-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "a05ab135e47b866ce49d8fa8fe4dd0ca62944b7cd7631bc07e1d04b9e18f038e"
+      },
+      "importedSourceSha256": "a05ab135e47b866ce49d8fa8fe4dd0ca62944b7cd7631bc07e1d04b9e18f038e",
+      "sha256": "1d3af6406126f19a2ef8eef81ab1cb6dc0dcf59a8fa8c70cef9081778f021067",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "security-reviewer",
+      "path": "agents/security-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/security-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "acb3fee8ccec72d1ca7467bf8e181dcfc55eb2b3315002dd1d94401644737811"
+      },
+      "importedSourceSha256": "acb3fee8ccec72d1ca7467bf8e181dcfc55eb2b3315002dd1d94401644737811",
+      "sha256": "d0569f2adc743a23a2fdd7478d9630c69f84e4fad594e757bdc3687256a764b5",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "swift-reviewer",
+      "path": "agents/swift-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/swift-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "7c6db656fa2aa93ba000648e8d56005ef43fd0718beebe53b7f4e41a734a60ca"
+      },
+      "importedSourceSha256": "7c6db656fa2aa93ba000648e8d56005ef43fd0718beebe53b7f4e41a734a60ca",
+      "sha256": "250a45257d01faa230693db64f5b1e5854d7a98c982a7d03f6612f2012991711",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "tdd-guide",
+      "path": "agents/tdd-guide.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/tdd-guide.md",
+        "license": "MIT",
+        "originalSha256": "5bb13b0013c8f41363f6b0dcf67df94134fce9b0e911e39a121edefee8ae87b1"
+      },
+      "importedSourceSha256": "5bb13b0013c8f41363f6b0dcf67df94134fce9b0e911e39a121edefee8ae87b1",
+      "sha256": "f73f36326f6e9e02a9ab0df353151d295c04c3f8eaa96f1c8f26e66f1e274399",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    },
+    {
+      "name": "typescript-reviewer",
+      "path": "agents/typescript-reviewer.md",
+      "upstream": {
+        "repository": "affaan-m/ECC",
+        "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+        "path": "agents/typescript-reviewer.md",
+        "license": "MIT",
+        "originalSha256": "2cc76d5bbae4f1829fb9656fd9675925d777a181531259d902256aed90884e58"
+      },
+      "importedSourceSha256": "2cc76d5bbae4f1829fb9656fd9675925d777a181531259d902256aed90884e58",
+      "sha256": "c386d1e255ed28ad3c72a874c4bec0ab1d0a4bdf56b43d7fa29aa810d97938c7",
+      "localSourceModified": false,
+      "publicLicenseForGmAdaptations": "pending",
+      "adaptations": [
+        "platform-neutral tool and authorization guidance"
+      ]
+    }
+  ],
+  "deferred": [
+    {
+      "name": "find-skills",
+      "reason": "Installer/quarantine helper portability and source execution policy require separate review."
+    },
+    {
+      "name": "plan-canvas",
+      "reason": "Canvas runtime and IPC lifecycle are not included in this source-only pack."
+    },
+    {
+      "name": "vercel-composition-patterns",
+      "reason": "Pinned snapshot has a license notice but no standalone upstream license text; separate attribution review pending."
+    },
+    {
+      "name": "vercel-react-best-practices",
+      "reason": "Pinned snapshot has a license notice but no standalone upstream license text; separate attribution review pending."
+    },
+    {
+      "name": "web-design-guidelines",
+      "reason": "External rule fetching and attribution review pending."
+    }
+  ],
+  "semanticQualification": "Role prompts remain on-demand guidance, not automatic routing or permission policy. Full task evaluation has not been run for this portable pack."
+}

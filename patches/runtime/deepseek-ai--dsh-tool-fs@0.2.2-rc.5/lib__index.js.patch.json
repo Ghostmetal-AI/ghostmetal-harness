@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "f27783bf0d89391ed775b65df47acb6b52adf526f4b9d849a0eeb3937a80d6c1",
+  "afterSha256": "d6466a9297a3815313b78c0463ce73e0803186d157d20ddd984426034fbbf8c9",
+  "edits": [
+    {
+      "offset": 8838,
+      "remove": "",
+      "insert": "/** Resolve a read-only attachment handle from this session's durable uploaded file refs. */\nfunction attachedReadPath(ctx, exec, requestedPath) {\n\tif (!/^attachment:/i.test(requestedPath)) return requestedPath;\n\tconst selector = requestedPath.slice(11);\n\tif (!selector || /[\\\\/\\u0000-\\u001f]/.test(selector)) throw new FsError(\"Invalid attachment handle; use attachment:<exact-name> or attachment:sha256:<64-hex-id>\", \"FS_NOT_FOUND\");\n\tconst byId = /^sha256:[a-f0-9]{64}$/.test(selector);\n\tif (selector.startsWith(\"sha256:\") && !byId) throw new FsError(\"Invalid attachment digest\", \"FS_NOT_FOUND\");\n\tconst session = exec.agent?.session;\n\tif (!session || typeof session.snapshotEvents !== \"function\") throw new FsError(\"Attachment handles require an owning session\", \"FS_NOT_FOUND\");\n\tconst matches = new Map();\n\tfor (const event of session.snapshotEvents()) {\n\t\tif (event.type !== \"user/message\") continue;\n\t\tfor (const block of event.data.content ?? []) {\n\t\t\tif (block.type !== \"file\") continue;\n\t\t\tconst ref = block.attachment;\n\t\t\tif (ref && (byId ? ref.attachmentId === selector : ref.name === selector)) matches.set(ref.attachmentId, ref);\n\t\t}\n\t}\n\tif (matches.size === 0) throw new FsError(\"No uploaded file in this session matches \" + requestedPath, \"FS_NOT_FOUND\");\n\tif (matches.size !== 1) throw new FsError(\"Ambiguous attachment name; use the exact attachment:sha256:<64-hex-id> handle\", \"FS_NOT_FOUND\");\n\tconst ref = matches.values().next().value;\n\tconst hostPath = ctx.get(\"attachments\")?.fileHostPath(ref);\n\tconst executionPath = hostPath === void 0 ? void 0 : ctx.fs.processPathFromHostPath(hostPath);\n\tif (executionPath === void 0) throw new FsError(\"The current execution environment cannot read this attachment\", \"FS_NOT_FOUND\");\n\treturn executionPath;\n}\n"
+    },
+    {
+      "offset": 8906,
+      "remove": "\tconst target = await ctx.fs.resolve(requestedPath, await sessionResolveOptions(ctx, exec));\n",
+      "insert": "\tconst target = await ctx.fs.resolve(attachedReadPath(ctx, exec, requestedPath), await sessionResolveOptions(ctx, exec));\n"
+    },
+    {
+      "offset": 11498,
+      "remove": "\t\ttext: ({ scope }) => ctx.tools.get(\"read\", scope) === void 0 ? \"\" : \"Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Use offset and limit to read a line range or continue a large file.\"\n",
+      "insert": "\t\ttext: ({ scope }) => ctx.tools.get(\"read\", scope) === void 0 ? \"\" : \"Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. For uploaded files, prefer the exact attachment:<name> handle; use attachment:sha256:<64-hex-id> if the name is ambiguous. Do not reconstruct their storage paths. Use offset and limit to read a line range or continue a large file.\"\n"
+    },
+    {
+      "offset": 11932,
+      "remove": "\t\t\t\tdescription: \"Path to read, resolved by the filesystem backend.\"\n",
+      "insert": "\t\t\t\tdescription: \"Path to read, or a read-only attachment:<exact-name> / attachment:sha256:<64-hex-id> handle from this session.\"\n"
+    },
+    {
+      "offset": 20833,
+      "remove": "",
+      "insert": "\tif (/^attachment:/i.test(args.file_path)) throw new Error(\"Attachment handles are read-only; write a separate output path\");\n"
+    },
+    {
+      "offset": 53643,
+      "remove": "",
+      "insert": "\tif (/^attachment:/i.test(args.file_path)) throw new Error(\"Attachment handles are read-only; edit a separate output path\");\n"
+    }
+  ]
+}

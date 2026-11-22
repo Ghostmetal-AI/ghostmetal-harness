@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "e9af25a01168a8405730c107471cbd6befccfab3294e793b10e1467c57255852",
+  "afterSha256": "28a7aac8ef8d249aec9d6f8ca7d8ccec25b69858429fee71ab98b475d125dcc2",
+  "edits": [
+    {
+      "offset": 56210,
+      "remove": "if(projections!==void 0){for(const[requestId,{receipt}]of this.submissionSettlements)if(receipt!==void 0&&receipt.seq<=projections.asOfSeq)this.scheduleObservedRetirement(requestId,receipt.attachments)}for(const entry of visible)this.observeSubmissionEvent(entry.event);",
+      "insert": "for(const entry of visible)this.observeSubmissionEvent(entry.event);if(projections!==void 0){const lastLoadedTurn=visible.findLast(entry=>entry.event.type===`turn/start`||entry.event.type===`turn/end`);const terminalBaseline=!this.running&&lastLoadedTurn?.event.type===`turn/end`;for(const[requestId,settlement]of this.submissionSettlements){const{receipt,placement,admitted}=settlement;const stillQueued=[`next-turn`,`next-step`].some(target=>(projections.values.inbox?.[target]??[]).some(message=>message.source?.kind===`user`&&message.source.rpcId===requestId));if(placement===`queued`&&receipt!==void 0&&receipt.seq<=projections.asOfSeq&&!stillQueued&&receipt.index!==null)settlement.receipt={...receipt,index:null};if(receipt!==void 0&&receipt.seq<=projections.asOfSeq&&(placement!==`queued`||admitted!==void 0||receipt.seq<this.baseSeq&&!stillQueued&&terminalBaseline))this.scheduleObservedRetirement(requestId,receipt.attachments)}}"
+    },
+    {
+      "offset": 60069,
+      "remove": "if(!admitted){if(settlement.placement===`queued`&&retireQueued)this.scheduleObservedRetirement(source.rpcId,attachmentRefsIn(message.content));return}",
+      "insert": "if(!admitted)return;"
+    }
+  ]
+}

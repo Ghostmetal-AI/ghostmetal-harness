@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "obra/superpowers",
+    "commit": "8ca22dba9a94f28898bbce59f2537ff4d87c747d",
+    "path": "skills/systematic-debugging",
+    "url": "https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/systematic-debugging",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/obra/superpowers/blob/8ca22dba9a94f28898bbce59f2537ff4d87c747d/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "808fc5717aa88ad65efff312b11c186294d3e6ee301afb584e2f86599b137787",
+  "importedSkillSha256": "a34d7d5adaff78c0062d2eb7d1729f1bf5732636264b3f58b45f95117785675b",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "a34d7d5adaff78c0062d2eb7d1729f1bf5732636264b3f58b45f95117785675b",
+      "sha256": "762898f8133bd998fc114280c286af5eba151b62615ed785fa1be1f2c99ef526"
+    },
+    {
+      "path": "root-cause-tracing.md",
+      "sourceSha256": "75b933b6a8c40bdb2031b10f21654395b56ec6ab6bc7b018c18d3fe57aeb7fb8",
+      "sha256": "e68102f62038288fa7b8abdf45b524e36e0e4ebde93a17cc121bb0d113cf1184"
+    },
+    {
+      "path": "defense-in-depth.md",
+      "sourceSha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7",
+      "sha256": "1e175fb86fc357e58c6aebf5441e481e1b7868b4380c0456b63a17eefbd18ba7"
+    },
+    {
+      "path": "condition-based-waiting.md",
+      "sourceSha256": "e89fec8400d6cd50f43407cec9fab50976ba4d55d0ec2eb51c0bd68036b54c26",
+      "sha256": "e83e89da7f0c38d36c8201cf3951b748fbe8d58147975edb2ec82877c6a2bf0f"
+    }
+  ],
+  "licenseSha256": "a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately",
+    "remove unsupported numerical claim"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

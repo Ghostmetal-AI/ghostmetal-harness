@@ -1,0 +1,11 @@
+[
+  {
+    "insert": [
+      {
+        "id": "ghostmetal-workbench",
+        "name": "@ghostmetal/harness-workbench",
+        "config": {}
+      }
+    ]
+  }
+]

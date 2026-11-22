@@ -1,0 +1,8 @@
+{
+  "name": "gm-electron-candidate",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "electron": "44.9.1"
+  }
+}

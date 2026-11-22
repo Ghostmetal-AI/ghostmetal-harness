@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "sourceKind": "existing-authorized-GM-candidate",
+  "source": "plugins/ghostmetal-assurance/skills/team-ledger/SKILL.md",
+  "sourceSha256": "1a1f4eab88922b98c26155847e0af28116d8fa42e4ab7255f15ec740f524eedc",
+  "sha256": "1a1f4eab88922b98c26155847e0af28116d8fa42e4ab7255f15ec740f524eedc",
+  "publicLicense": "pending",
+  "upstreamImplementationCopied": false
+}

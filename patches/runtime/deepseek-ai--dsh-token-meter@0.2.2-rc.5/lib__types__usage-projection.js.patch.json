@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "a91e1aa1c8f96bf5008380d477c523b2d0885509035505adf769796424ae2fdd",
+  "afterSha256": "1744910d812b83c74fb40a080fa55ab747c168746708a4ca8b53b55078a1e6ca",
+  "edits": [
+    {
+      "offset": 6527,
+      "remove": "",
+      "insert": "/** Failed requests may report unknown usage as zero; do not erase known occupancy. */\nfunction isFailedZeroPressureSample(event, usage) {\n    if (pressureFrom(usage) !== 0) return false;\n    if (event.type !== \"assistant/attempt\" && event.type !== \"assistant/message\") return false;\n    const kind = lastAssistantStreamChunk(event.data.stream, \"finish\")?.reason?.kind;\n    return kind === \"error\" || kind === \"aborted\";\n}\n"
+    },
+    {
+      "offset": 6608,
+      "remove": "    stateVersion: 5,\n",
+      "insert": "    stateVersion: 6,\n"
+    },
+    {
+      "offset": 7363,
+      "remove": "        if (usage !== undefined) {\n",
+      "insert": "        if (usage !== undefined && !isFailedZeroPressureSample(event, usage)) {\n"
+    }
+  ]
+}

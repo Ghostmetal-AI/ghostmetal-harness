@@ -1,0 +1,11 @@
+{
+  "name": "@ghostmetal/harness-images",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generate and edit persistent images with the GhostMetal Image API.",
+  "exports": { ".": "./index.js", "./client": "./client.js", "./package.json": "./package.json", "./locale/*.json": "./locale/*.json" },
+  "peerDependencies": {"@deepseek-ai/dsh-typert-protocol":"0.2.2-rc.5"},
+  "dependencies":{"zod":"4.6.7"},
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" }, "client": {"inject":["@deepseek-ai/dsh-client-ui-renderer","@deepseek-ai/dsh-client-ui-conversation","@deepseek-ai/dsh-client-connection"],"platform":"web"} }
+}

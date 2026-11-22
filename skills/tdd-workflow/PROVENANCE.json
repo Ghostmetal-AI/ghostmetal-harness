@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "upstream": {
+    "repository": "affaan-m/ECC",
+    "commit": "b92f181b3b748d1abbc2afd94af6aa7d8c8fca29",
+    "path": ".agents/skills/tdd-workflow",
+    "url": "https://github.com/affaan-m/ECC/tree/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/.agents/skills/tdd-workflow",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/affaan-m/ECC/blob/b92f181b3b748d1abbc2afd94af6aa7d8c8fca29/LICENSE"
+  },
+  "sourceKind": "verified-local-snapshot",
+  "originalSkillSha256": "e9507695657b05f26dd62127f1d6ff58e4015d624df65dd4d7e07f6470317393",
+  "importedSkillSha256": "e9507695657b05f26dd62127f1d6ff58e4015d624df65dd4d7e07f6470317393",
+  "files": [
+    {
+      "path": "SKILL.md",
+      "sourceSha256": "e9507695657b05f26dd62127f1d6ff58e4015d624df65dd4d7e07f6470317393",
+      "sha256": "35568a1aab1265cd87708ba2f12c277c20e9da3e2eb25a8b6faa2c843f35855f"
+    }
+  ],
+  "licenseSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2",
+  "adaptations": [
+    "platform-neutral available-tool guidance",
+    "preserve user and project authorization",
+    "private GM adaptation licensing recorded separately",
+    "remove unbundled package-manager helper and universal coverage quota"
+  ],
+  "publicLicenseForGmAdaptations": "pending"
+}

@@ -1,0 +1,58 @@
+name: Optional Terraphim native qualification
+on:
+  push:
+    paths:
+      - 'plugins/ghostmetal-assurance/**'
+      - 'plugins/ghostmetal-laya/**'
+      - 'plugins/ghostmetal-workbench/**'
+      - 'package*.json'
+      - '.github/workflows/terraphim-native.yml'
+  pull_request:
+    paths:
+      - 'plugins/ghostmetal-assurance/**'
+      - 'plugins/ghostmetal-laya/**'
+      - 'plugins/ghostmetal-workbench/**'
+      - 'package*.json'
+      - '.github/workflows/terraphim-native.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  terraphim:
+    name: Terraphim (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: win-x64, runner: windows-2022, platform: win32, arch: x64}
+          - {target: linux-x64, runner: ubuntu-24.04, platform: linux, arch: x64}
+          - {target: mac-x64, runner: macos-15-intel, platform: darwin, arch: x64}
+          - {target: mac-arm64, runner: macos-15, platform: darwin, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13.17'
+          architecture: ${{ matrix.arch }}
+      - name: Verify actual target
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1)"
+      - run: npm ci --ignore-scripts
+      - name: Install exact upstream binary and exercise synthetic native retrieval
+        run: node plugins/ghostmetal-assurance/tests/terraphim-native.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: terraphim-${{ matrix.target }}
+          path: .build/terraphim-native-*/receipt.json
+          include-hidden-files: true
+          if-no-files-found: error

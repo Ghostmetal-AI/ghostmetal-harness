@@ -1,0 +1,3 @@
+# Exact bytes are part of runtime overlay and provenance identities.
+# Do not change line endings when checking out on another operating system.
+* -text

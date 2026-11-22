@@ -1,0 +1,22 @@
+{
+  "name": "@ghostmetal/harness-memory",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Automatic local cross-session memory with a separate GhostMetal model.",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "0.2.2-rc.5"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
