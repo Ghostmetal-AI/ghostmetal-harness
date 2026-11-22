@@ -25,6 +25,12 @@ node scripts/desktop/build.mjs win-x64 unique-build-id
 
 The private `desktop-preview.yml` workflow dispatches the same driver across four native runners. Source extraction and compilation use a fresh short temporary directory; receipts, logs and completed artifacts go to `.build/desktop/<id>`. It does not publish or sign. Preview identity, protocol and profile are independent of installed DSH/GM; never point `GM_PREVIEW_HOME` at a user's existing home for a clean-profile test.
 
+### Windows: Electron and integrity labels
+
+The Windows NARB qualification stages the pinned Electron distribution into the build's fresh temporary tree by creating new files and checking every file's SHA-256 against its source. This avoids inheriting a low integrity label from the checkout while leaving Chromium's sandbox and all native checks enabled. The temporary directory must itself permit a normal medium-integrity executable; the build fails if the real Electron tests cannot run. Do not replace this staging with a symlink, hardlink, or a copy operation that retains the source security label.
+
+On a Windows 11 26H2 machine with a low-integrity checkout, Electron 44.9.1 exited immediately with `0x80000003`, including for `--version`. A debugger and the matching official Electron symbols identified `sandbox::policy::Sandbox::Initialize`: `CreateAlternateDesktop` returned `SBOX_ERROR_CANNOT_CREATE_WINSTATION` (12), after `CreateWindowStationW` returned `ERROR_ACCESS_DENIED` (5). The Electron process had low integrity. A byte-identical distribution created as new files under the normal temporary directory started with the sandbox enabled, and both real Electron NARB product tests subsequently passed. The failure occurred before application JavaScript; it does not establish that every similar breakpoint has this cause. Merely moving a build or changing filesystem ACLs is not an equivalent diagnosis, and `--no-sandbox` is not a build or product fix.
+
 The GM driver patches the pinned source target declarations and platform handling and supplies its own Linux packaging dispatch. Linux targets AppImage and deb; Windows targets an exe installer; macOS targets dmg. These are implemented paths awaiting successful per-target receipts, not proof that all packages install or run.
 
 Before compilation, all four generated configurations are checked against the installed electron-builder schema and real ASAR file matchers. The Debian package identity is set with `deb.packageName`; `linux.packageName` is invalid and is retained only as a rejection fixture.

@@ -8,6 +8,7 @@ import {nativeTarget,runDesktopStep} from './build.mjs';
 import {buildEnvironment} from '../runtime/npm.mjs';
 import {stageVerifiedNarbReuse} from './reuse-narb.mjs';
 import {narbCompilerPathMap,verifyNarbPathMapping,patchNarbBuildForPathMap} from './narb-path-map.mjs';
+import {stageElectronDirectory} from './stage-electron.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const target=nativeTarget(process.env.BUILD_TARGET);
 const source=path.resolve(process.env.GM_NARB_SOURCE??path.join(root,'.build/narb-source'));
@@ -61,7 +62,13 @@ try{
  // Run that stage explicitly so a stalled GET has its own bounded deadline.
  await runDesktopStep(process.execPath,[path.join(electronPackage,'install.js')],{cwd:source,env,
   log:path.join(output,'00-electron-install.log'),timeoutMs:300000});
- env.ELECTRON_EXECUTABLE=electronRequire('electron');
+ const executable=electronRequire('electron');
+ // An inherited low integrity label on a checkout prevents Chromium from
+ // creating its sandbox window station. Stage new, hash-checked files in the
+ // build's native temporary tree; keep the sandbox and Electron tests intact.
+ env.ELECTRON_EXECUTABLE=target.platform==='win32'
+  ?await stageElectronDirectory(path.dirname(executable),path.join(path.dirname(source),'qualification-electron'))
+  :executable;
  const reuse=process.env.GM_NARB_REUSE_DIRECTORY;
  if(reuse){
   if(process.env.GM_DESKTOP_PACKAGE_MODE!=='directory'||!path.isAbsolute(reuse))throw Error('NARB_REUSE_REQUIRES_EXPLICIT_UNPACKED_PREVIEW');
