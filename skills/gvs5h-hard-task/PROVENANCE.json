@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "sourceKind": "first-party-GM",
+  "source": "plugins/ghostmetal-assurance/skills/gvs5h-hard-task/SKILL.md",
+  "sourceSha256": "4c2b2cbdd0e53addbcabf909d39ec326c1b636d4f11dd7b8f0d698861b76f2e2",
+  "sha256": "4c2b2cbdd0e53addbcabf909d39ec326c1b636d4f11dd7b8f0d698861b76f2e2",
+  "license": "MIT",
+  "upstreamImplementationCopied": false
+}

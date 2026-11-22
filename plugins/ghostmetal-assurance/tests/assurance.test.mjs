@@ -186,3 +186,38 @@ test('dead lock can be recovered explicitly; live lock is never stolen', async t
   assert.ok(recovered.quarantine.includes('recovered-lock-'));
   assert.equal((await l.state()).events.at(-1).type, 'lock_recovered');
 });
+
+test('lessons support optional INV/DOM kind filtering and zero-mutation summary counts', async t => {
+  const f = await lessonFixture(t);
+  const eventsDir = path.join(f.root, 'lessons', 'events');
+  const emptySummary = await f.store.summary();
+  assert.deepEqual(emptySummary, { total: 0, candidate: 0, validated: 0, deprecated: 0, byDomain: {}, byKind: { INV: 0, DOM: 0, unclassified: 0 } });
+  assert.equal(await fs.stat(eventsDir).catch(() => null), null);
+
+  await assert.rejects(f.store.propose({ ...f.input, kind: 'UNKNOWN' }), rejectCode('INVALID_INPUT'));
+  const inv = await f.store.propose({ ...f.input, roundId: 'round-inv', kind: 'INV', cue: 'Таблицы сбоя', lesson: 'Проверять код возврата перед выходом.' });
+  const dom = await f.store.propose({ ...f.input, roundId: 'round-dom', kind: 'DOM', cue: 'Таблицы отчёта', lesson: 'Сохранять порядок колонок отчёта.' });
+  assert.equal(inv.kind, 'INV'); assert.equal(dom.kind, 'DOM');
+
+  const pendingSummary = await f.store.summary();
+  assert.equal(pendingSummary.total, 2);
+  assert.equal(pendingSummary.candidate, 2);
+  assert.equal(pendingSummary.validated, 0);
+  assert.deepEqual(pendingSummary.byKind, { INV: 1, DOM: 1, unclassified: 0 });
+  assert.equal(pendingSummary.byDomain.documents.candidate, 2);
+
+  await f.store.validate({ id: inv.id, expectedVersion: 1, ...await f.receipt(inv) });
+  await f.store.validate({ id: dom.id, expectedVersion: 1, ...await f.receipt(dom) });
+
+  const all = await f.store.retrieve({ domain: 'documents', query: 'Таблицы' });
+  assert.equal(all.lessons.length, 2);
+  const onlyInv = await f.store.retrieve({ domain: 'documents', query: 'Таблицы', kind: 'INV' });
+  assert.equal(onlyInv.lessons.length, 1); assert.equal(onlyInv.lessons[0].id, inv.id); assert.equal(onlyInv.lessons[0].kind, 'INV');
+  const onlyDom = await f.store.retrieve({ domain: 'documents', query: 'Таблицы', kind: 'DOM' });
+  assert.equal(onlyDom.lessons.length, 1); assert.equal(onlyDom.lessons[0].id, dom.id); assert.equal(onlyDom.lessons[0].kind, 'DOM');
+  await assert.rejects(f.store.retrieve({ domain: 'documents', query: 'Таблицы', kind: 'BAD' }), rejectCode('INVALID_INPUT'));
+
+  const indexText = await fs.readFile(path.join(f.root, 'lessons', 'INDEX.md'), 'utf8');
+  assert.match(indexText, /\| documents \| INV \| validated \|/);
+  assert.match(indexText, /\| documents \| DOM \| validated \|/);
+});

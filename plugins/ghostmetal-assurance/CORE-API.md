@@ -42,13 +42,14 @@ All mutation methods accept `task: {teamId, taskId, revision}` and `owner`:
 
 Keep `validationRoot` inaccessible to the solver/optimizer. It is trusted evaluator output. A JSON receipt written by the same unrestricted model is not independent verification.
 
-- `propose({domain,roundId,cue,lesson,component,evidence,confidence,expiresAt})`: one candidate per domain/round.
+- `propose({domain,roundId,kind,cue,lesson,component,evidence,confidence,expiresAt})`: one candidate per domain/round. Optional `kind` tags `'INV'` (repeatable execution/tooling invariant) or `'DOM'` (domain/methodology invariant).
 - `noEntry({domain,roundId,reason})`: explicit alternative; that round cannot also propose a lesson.
 - Evidence entries: `{runId,taskKey,role:'baseline'|'candidate'|'check',relativePath,sha256}` under `evidenceRoot`.
 - `validate({id,expectedVersion,receiptPath,receiptHash})`: hashes all evidence, requires matched baseline/candidate task keys and different run IDs, and a trusted receipt covering every reference.
 - `revise({id,expectedVersion,reason,...lessonFields})`: new candidate version; validation is removed; old state remains in events.
 - `deprecate({id,expectedVersion,reason,supersededBy:null})`: removes it from retrieval. A replacement must already be validated in the same domain.
-- `retrieve({domain,query,limit:3,maxChars:6000,now:new Date()})`: same-domain validated, nonexpired, cue-matching lessons only; current evidence and receipt hashes are rechecked. Missing/changed evidence is excluded. Bounds count serialized returned lessons. Confidence does not affect rank or acceptance.
+- `retrieve({domain,query,kind:null,limit:3,maxChars:6000,now:new Date()})`: same-domain validated, nonexpired, cue-matching lessons only (optionally filtered by `kind: 'INV' | 'DOM'`); current evidence and receipt hashes are rechecked. Missing/changed evidence is excluded. Bounds count serialized returned lessons. Confidence does not affect rank or acceptance.
+- `summary()`: read-only metadata counts (`total`, `candidate`, `validated`, `deprecated`, `byDomain`, `byKind`) without mutating an uninitialized store or exposing candidate text.
 - `state()` and `recoverDeadLock(...)` as above.
 
 Validation receipt (all fields required):
@@ -86,7 +87,7 @@ node operator.mjs --state-dir STATE --evidence-root EVIDENCE --validation-root V
 node operator.mjs --state-dir STATE --evidence-root EVIDENCE --validation-root VALIDATION retire ID VERSION --reason "reason"
 ```
 
-Revision JSON accepts only cue, lesson, component, evidence, confidence, and expiresAt. A revision returns to candidate state and cannot reuse an old-version receipt. The CLI emits JSON on success; errors emit JSON to stderr and exit 1. Help requires no state directories. Calling this an operator interface does not establish OS permission separation: the deployment layer must protect this program, trusted receipts, and state from an unrestricted solver shell.
+Revision JSON accepts only kind, cue, lesson, component, evidence, confidence, and expiresAt. A revision returns to candidate state and cannot reuse an old-version receipt. The CLI emits JSON on success; errors emit JSON to stderr and exit 1. Help requires no state directories. Calling this an operator interface does not establish OS permission separation: the deployment layer must protect this program, trusted receipts, and state from an unrestricted solver shell.
 
 ## Executed checks
 

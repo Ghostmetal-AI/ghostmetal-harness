@@ -49,10 +49,16 @@ test('operator CLI promotes only a checked receipt, revises to candidate, and re
   await fs.writeFile(path.join(validationRoot, 'receipt.json'), receiptText);
   const promoted = await run(process.execPath, [cli, ...options, 'promote', record.id, '1', 'receipt.json', sha256(receiptText)]);
   assert.equal(JSON.parse(promoted.stdout).result.status, 'validated');
-  const editFile = path.join(root, 'edit.json'); await fs.writeFile(editFile, JSON.stringify({ lesson: 'Preserve missing CSV cells without coercing them to zero.' }));
+  const editFile = path.join(root, 'edit.json'); await fs.writeFile(editFile, JSON.stringify({ kind: 'DOM', lesson: 'Preserve missing CSV cells without coercing them to zero.' }));
   const revised = await run(process.execPath, [cli, ...options, 'revise', record.id, '1', '--input-file', editFile, '--reason', 'Narrow procedure']);
   assert.equal(JSON.parse(revised.stdout).result.status, 'candidate');
+  assert.equal(JSON.parse(revised.stdout).result.kind, 'DOM');
   assert.equal(JSON.parse(revised.stdout).result.version, 2);
+  const listStatus = JSON.parse((await run(process.execPath, [cli, ...options, 'status'])).stdout).result;
+  assert.equal(listStatus.counts.candidate, 1);
+  assert.equal(listStatus.counts.byKind.DOM, 1);
+  assert.equal(listStatus.lessons[0].kind, 'DOM');
+  assert.equal(listStatus.lessons[0].roundId, 'test-round');
   const retired = await run(process.execPath, [cli, ...options, 'retire', record.id, '2', '--reason', 'Test lifecycle complete']);
   assert.equal(JSON.parse(retired.stdout).result.status, 'deprecated');
   const status = await run(process.execPath, [cli, ...options, 'status', record.id]);

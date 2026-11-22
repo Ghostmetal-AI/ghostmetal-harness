@@ -14,7 +14,7 @@ Usage:
   node operator.mjs --state-dir DIR --evidence-root DIR --validation-root DIR revise ID VERSION --input-file JSON --reason TEXT
 
 RECEIPT_PATH is relative to validation-root. Revised lesson fields are read from JSON.
-Only cue, lesson, component, evidence, confidence, expiresAt may be revised.
+Only kind, cue, lesson, component, evidence, confidence, expiresAt may be revised.
 Promotion requires the existing trusted validation receipt and matching evidence hashes.
 This CLI is an operator interface only; filesystem/OS permissions must enforce separation.
 `;
@@ -58,7 +58,8 @@ export async function runOperator(args, { stdout = text => process.stdout.write(
       result = state.lessons[rest[0]];
       if (!result) throw new AssuranceError('LESSON_NOT_FOUND', `No lesson ${rest[0]}`);
     } else {
-      result = { schemaVersion: state.schemaVersion, eventCount: state.events.length, lessons: Object.values(state.lessons).map(({ id, version, status, domain, component, validation, supersededBy }) => ({ id, version, status, domain, component, validation, supersededBy })) };
+      const counts = await store.summary();
+      result = { schemaVersion: state.schemaVersion, eventCount: state.events.length, counts, lessons: Object.values(state.lessons).map(({ id, version, status, domain, roundId, kind, component, cue, validation, supersededBy }) => ({ id, version, status, domain, roundId, kind: kind ?? null, component, cue, validation, supersededBy })) };
     }
   } else if (command === 'promote') {
     result = await store.validate({ id: rest[0], expectedVersion: version(rest[1]), receiptPath: rest[2], receiptHash: rest[3] });
@@ -67,7 +68,7 @@ export async function runOperator(args, { stdout = text => process.stdout.write(
   } else {
     const payload = JSON.parse(await fs.readFile(values['input-file'], 'utf8'));
     if (!payload || Array.isArray(payload) || typeof payload !== 'object') invalid('Revision JSON must be an object');
-    const allowed = new Set(['cue', 'lesson', 'component', 'evidence', 'confidence', 'expiresAt']);
+    const allowed = new Set(['kind', 'cue', 'lesson', 'component', 'evidence', 'confidence', 'expiresAt']);
     for (const key of Object.keys(payload)) if (!allowed.has(key)) invalid(`Revision field ${key} is not supported`);
     if (!Object.keys(payload).length) invalid('Revision JSON must change at least one supported field');
     result = await store.revise({ ...payload, id: rest[0], expectedVersion: version(rest[1]), reason: values.reason });

@@ -9,7 +9,7 @@
 
 **GhostMetal Harness** is the official open-source Desktop client and agentic workstation built for **[GhostMetal](https://ghostmetal.io)** (`api.ghostmetal.io/v1`).
 
-While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` core, **GhostMetal Harness is far more than a rebrand**: it adds **21 first-party plugins**, **37+ native agent tools**, **14 deep runtime reliability & security patches**, **33 verified specialist roles**, **10 curated engineering skills**, **bundled isolated Python document/web workers**, and **native Linux x64 packaging** — turning stock DSH into a hardened, privacy-first local AI workstation.
+While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` core, **GhostMetal Harness is far more than a rebrand**: it adds **21 first-party plugins**, **37+ native agent tools**, **14 deep runtime reliability & security patches**, **33 verified specialist roles**, **12 curated engineering & orchestration skills** (including **GVS5H hard-task orchestration** and **Harness² 6-stage blind deliverable select**), **bundled isolated Python document/web workers**, and **native Linux x64 packaging** — turning stock DSH into a hardened, privacy-first local AI workstation.
 
 ---
 
@@ -40,8 +40,8 @@ While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://git
 | **Image Generation & Editing** | Not included | **Built-in Image Studio (`ghostmetal-images`):** 5 tools (`generate_image`, `edit_image`, `image_models`, `image_quote`, `recover_image`) + shared Auto/Manual dock picker for chat & presentations |
 | **Long-Term Memory** | Session history only | **Local SQLite Memory (`ghostmetal-memory`):** 5 tools (`memory_remember`, `memory_search`, `memory_list`, `memory_forget`, `memory_status`) with automatic extraction via `qwen-3.8-next` |
 | **Document & Web Workbench** | Basic web fetch + Office render | **Integrated Workbench (`ghostmetal-workbench`):** 8 tools (`document_extract`, `document_audit`, `web_read_page`, `web_search_local`, `research_verify`, `workspace_index`, `workspace_search`, `workspace_status`) + bundled isolated Python PDF/DOCX/XLSX/PPTX/HTTP workers + sidebar panel |
-| **Multi-Agent Specialists** | Generic `subagent` / `agent-team` | **33 SHA-256-verified ECC specialist roles** (`specialist_roles`, `spawn_specialist`) + **10 curated skills** (`tdd-workflow`, `security-review`, `systematic-debugging`, `team-ledger`, etc.) |
-| **Assurance & Quality Gates** | Basic tool approvals | **12 Assurance tools + 6 Quality tools + Native Shell Guard:** hash-chained secret-redacted traces, `ownerId`-enforced task artifact ledger (`artifact_bind` → `stage` → `publish` → `handoff`), validated lessons store, presentation/artifact quality audits, anti-bypass `--no-verify` guard |
+| **Multi-Agent Specialists & Orchestration** | Generic `subagent` / `agent-team` | **33 SHA-256-verified ECC specialist roles** (`specialist_roles`, `spawn_specialist`) + **12 curated skills** including **`gvs5h-hard-task`** (fresh prose ideation + deterministic test ground truth) and **`deliverable-select`** (6-stage blind critic) |
+| **Assurance & Quality Gates** | Basic tool approvals | **12 Assurance tools + 6 Quality tools + Native Shell Guard:** hash-chained secret-redacted traces, `ownerId`-enforced task artifact ledger (`artifact_bind` → `stage` → `publish` → `handoff`), operator-validated `INV`/`DOM` lessons store, presentation/artifact quality audits, anti-bypass `--no-verify` guard |
 | **Next-Prompt Suggestions** | Not included | **Context-aware draft suggestions (`ghostmetal-next-prompt`):** one-click draft insertion via fast `qwen-3.8-next` (never auto-submits) |
 | **MCP Management** | Manual config editing | **Owner-only MCP Connectors UI (`ghostmetal-connectors`):** curated presets (Context7, GitHub read-only, DeepSeek, custom HTTPS/stdio) with explicit local-command review & OS-vault secrets |
 | **Optional Local AI Modules** | Not included | **Opt-in Laya** (`local_route_advice` System-1 classifier/router) & **opt-in Terraphim** local knowledge graph (`workspace_search_secondary`) — zero downloads until enabled |
@@ -57,10 +57,14 @@ While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://git
 - One persistent **Auto / Manual** image model picker in the composer dock and Settings shared across both chat and presentation generation (`presentation-skill`).
 - Live capability checks distinguish generation vs. editing; manual selection is authoritative (explains incompatibility instead of silently substituting), and `recover_image` recovers an already-completed image without billing twice.
 
-### 2. Multi-Agent Teams, 33 Verified Specialist Roles & 10 Curated Skills (`ghostmetal-specialists`, `skills/PORTABLE-PACK.json`)
+### 2. Multi-Agent Teams, 33 Verified Specialist Roles & 12 Curated Skills (`ghostmetal-specialists`, `skills/PORTABLE-PACK.json`)
 - Runs natively on `dsh 0.2.2-rc.5` `agent-team` and unified `ctx.subagents` (`subagent` / `subagent_fork`) with strict Lead checks, reserved-name enforcement, and full native tool-guard propagation.
 - **33 SHA-256-verified specialist personas** (`architect`, `planner`, `code-reviewer`, `security-reviewer`, `tdd-guide`, `build-error-resolver`, `rust-reviewer`, `rust-build-resolver`, `python-reviewer`, `typescript-reviewer`, `react-reviewer`, `go-reviewer`, `cpp-reviewer`, `database-reviewer`, `performance-optimizer`, `refactor-cleaner`, `e2e-runner`, `harness-optimizer`, and more).
-- **10 curated skills:** `tdd-workflow`, `security-review`, `systematic-debugging`, `verification-before-completion`, `change-impact`, `mcp-dependency-review`, `mcp-server-patterns`, `team-ledger`, `ecc-agents`, and `presentation-skill`.
+- **12 curated skills:** `gvs5h-hard-task`, `deliverable-select`, `team-ledger`, `ecc-agents`, `tdd-workflow`, `security-review`, `systematic-debugging`, `verification-before-completion`, `change-impact`, `mcp-dependency-review`, `mcp-server-patterns`, and `presentation-skill`.
+- **Three-tier execution ladder (GVS5H + Harness² discipline):**
+  1. **Fast path:** simple localized requests execute directly in a single turn with zero subagent overhead.
+  2. **Hard-task escalation (`gvs5h-hard-task`):** triggered on hard algorithmic/multi-constraint tasks or after 2+ consecutive test/build failures — runs fresh-context **prose-only ideation** before code edits, coordinates shared files through the native `agent-team` board + `ArtifactLedger`, and enforces **deterministic executable tests/audits** as ground truth (failing checks override `done` back to `continue`).
+  3. **Blind 6-stage critic (`deliverable-select`) + operator-gated Experience Library:** spawns a fresh-context blind reviewer (without author reasoning) across `DELIVERY` -> `CONFORMANCE` -> `FIDELITY` -> `INTERNAL CONSISTENCY` -> `OPERATIONAL FITNESS` -> `FINISH` for single-deliverable gating or multi-candidate selection, followed by at most one evidence-backed `lessons_propose` (`kind: "INV"` or `"DOM"`) or `lessons_no_entry` per round. Promotion stays strictly operator-gated via `plugins/ghostmetal-assurance/operator.mjs` and verified receipts — never unvalidated auto-self-training.
 
 ### 3. Workbench, Document Engine & Persistent Project Memory (`ghostmetal-workbench`, `ghostmetal-memory`)
 - **8 Workbench tools:** `document_extract`, `document_audit`, `web_read_page`, `web_search_local`, `research_verify`, `workspace_index`, `workspace_search`, `workspace_status`.
@@ -70,7 +74,7 @@ While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://git
 ### 4. Engineering Assurance, Artifact Ledger & Quality Gates (`ghostmetal-assurance`, `ghostmetal-quality`)
 - **12 Assurance tools:**
   - Multi-agent atomic file workflow: `artifact_bind`, `artifact_stage`, `artifact_publish`, `artifact_handoff`, `artifact_release`, `artifact_recover`, `artifact_status` — bound to the native `agent-team` task `ownerId` and revision so stale or conflicting edits are rejected before touching workspace files.
-  - Independently validated lessons: `lessons_search`, `lessons_propose`, `lessons_no_entry` (no unverified self-promotion).
+  - Independently validated `INV`/`DOM` lessons: `lessons_search` (with optional `kind` filter), `lessons_propose`, `lessons_no_entry`, plus read-only lesson counts in `assurance_status` (no unverified self-promotion).
   - Status & secondary knowledge-graph search: `assurance_status`, `workspace_search_secondary`.
 - **Native Shell Guard (`native-guards.mjs`):** Final `ToolGuard` running after ordinary middleware to block unsafe bypasses (such as `git commit --no-verify`) before shell execution.
 - **Hash-chained execution trace:** Append-only SHA-256 event chain with automatic secret redaction and private reasoning stripping.

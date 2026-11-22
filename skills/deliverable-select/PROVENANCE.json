@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "sourceKind": "first-party-GM",
+  "source": "plugins/ghostmetal-assurance/skills/deliverable-select/SKILL.md",
+  "sourceSha256": "33d6a40683d70edfacb20db5945925d2dbcf2499c73c808f2a58be876c1b08e2",
+  "sha256": "33d6a40683d70edfacb20db5945925d2dbcf2499c73c808f2a58be876c1b08e2",
+  "license": "MIT",
+  "upstreamImplementationCopied": false
+}

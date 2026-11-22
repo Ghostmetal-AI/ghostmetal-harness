@@ -87,7 +87,12 @@ test('active tools use actual native Team owner and revision, with no duplicate 
   const f=await fixture(t,'active');
   assert.ok(f.tools.has('artifact_bind'));assert.ok(f.sections.length===1);
   assert.equal(f.tools.has('workspace_search_secondary'),true);
-  assert.deepEqual((await f.call('assurance_status')).team,{id:'team-1',name:'worker-name',role:'teammate'});
+  const health=await f.call('assurance_status');
+  assert.deepEqual(health.team,{id:'team-1',name:'worker-name',role:'teammate'});
+  assert.deepEqual(health.lessons,{total:0,candidate:0,validated:0,deprecated:0,byDomain:{},byKind:{INV:0,DOM:0,unclassified:0}});
+  assert.equal(await fs.stat(path.join(f.config.stateDir,'lessons','events')).catch(()=>null),null);
+  assert.match(f.sections[0].text,/gvs5h-hard-task/);
+  assert.match(f.sections[0].text,/deliverable-select/);
   for(const name of f.tools.keys()) assert.ok(!/promot|validat|reassign|create_task/.test(name));
   await fs.writeFile(path.join(f.workspace,'artifact.txt'),'base');
   const task={teamId:'team-1',taskId:'task-1',revision:1};
@@ -164,6 +169,12 @@ test('all published schemas pass the installed DSH parser; bounds are still enfo
     assert.doesNotThrow(()=>assertSupportedJsonSchema(tool.output.schema),tool.name+' outputs');
   }
   await assert.rejects(f.call('lessons_search',{domain:'science',query:'x',limit:100}),e=>e.code==='INVALID_ARGS');
+  await assert.rejects(f.call('lessons_search',{domain:'science',query:'x',kind:'OTHER'}),e=>e.code==='INVALID_ARGS');
+  await assert.rejects(f.call('lessons_propose',{domain:'code',roundId:'r1',kind:'OTHER',cue:'c',lesson:'l',component:'x',evidence:[{runId:'r',taskKey:'k',role:'check',relativePath:'a.txt',sha256:hash('a')}]}),e=>e.code==='INVALID_ARGS');
+  const proposed=await f.call('lessons_propose',{domain:'code',roundId:'r1',kind:'INV',cue:'build check',lesson:'Run unit tests before claiming done.',component:'tests',evidence:[{runId:'r',taskKey:'k',role:'check',relativePath:'a.txt',sha256:hash('a')}]});
+  assert.equal(proposed.kind,'INV');assert.equal(proposed.status,'candidate');
+  const afterPropose=await f.call('assurance_status');
+  assert.equal(afterPropose.lessons.candidate,1);assert.equal(afterPropose.lessons.byKind.INV,1);
   await assert.rejects(f.call('artifact_bind',{task:{teamId:'team-1',taskId:'task-1',revision:1},relativePath:'file',expectedHash:'bad'}),e=>e.code==='INVALID_ARGS');
 });
 

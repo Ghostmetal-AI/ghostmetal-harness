@@ -19,10 +19,17 @@ function evidenceInput(evidence) {
     sha256: requireHash(e.sha256, 'evidence.sha256'),
   }));
 }
+const LESSON_KINDS = ['INV', 'DOM'];
+function optionalKind(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !LESSON_KINDS.includes(value)) throw new AssuranceError('INVALID_INPUT', 'kind must be INV, DOM, or null');
+  return value;
+}
 function lessonInput(input) {
   const clean = {
     domain: requireString(input.domain, 'domain', 120),
     roundId: requireString(input.roundId, 'roundId', 200),
+    kind: optionalKind(input.kind),
     cue: requireString(input.cue, 'cue', 1200),
     lesson: requireString(input.lesson, 'lesson', 4000),
     component: requireString(input.component, 'component', 120),
@@ -58,9 +65,25 @@ export class LessonStore {
     const { lessons } = await this.state();
     const rows = ['# Lesson index', '', 'Generated projection. Immutable events are the source of truth.', 'Confidence is descriptive metadata and does not establish correctness.', ''];
     for (const record of Object.values(lessons).sort((a, b) => a.domain.localeCompare(b.domain) || a.id.localeCompare(b.id))) {
-      rows.push(`- ${record.id} v${record.version} | ${record.domain} | ${record.status} | ${record.cue.replace(/[\r\n]/g, ' ')}`);
+      const kindTag = record.kind ? ` | ${record.kind}` : '';
+      rows.push(`- ${record.id} v${record.version} | ${record.domain}${kindTag} | ${record.status} | ${record.cue.replace(/[\r\n]/g, ' ')}`);
     }
     await atomicWrite(path.join(this.journal.root, 'INDEX.md'), rows.join('\n') + '\n');
+  }
+  async summary() {
+    const empty = { total: 0, candidate: 0, validated: 0, deprecated: 0, byDomain: {}, byKind: { INV: 0, DOM: 0, unclassified: 0 } };
+    try { await fs.access(this.journal.eventsDir); } catch (error) { if (error.code === 'ENOENT') return empty; throw error; }
+    const { lessons } = await this.state();
+    const result = { total: 0, candidate: 0, validated: 0, deprecated: 0, byDomain: {}, byKind: { INV: 0, DOM: 0, unclassified: 0 } };
+    for (const record of Object.values(lessons)) {
+      result.total++;
+      if (record.status === 'candidate' || record.status === 'validated' || record.status === 'deprecated') result[record.status]++;
+      const bucket = result.byDomain[record.domain] ??= { candidate: 0, validated: 0, deprecated: 0 };
+      if (Object.hasOwn(bucket, record.status)) bucket[record.status]++;
+      if (record.kind === 'INV' || record.kind === 'DOM') result.byKind[record.kind]++;
+      else result.byKind.unclassified++;
+    }
+    return result;
   }
   async propose(input) {
     const clean = lessonInput(input);
@@ -122,11 +145,12 @@ export class LessonStore {
       await this.journal.append('lesson_deprecated', { record: deprecated, reason }); await this.index(); return deprecated;
     });
   }
-  async retrieve({ domain, query, limit = 3, maxChars = 6000, now = new Date() }) {
+  async retrieve({ domain, query, kind = null, limit = 3, maxChars = 6000, now = new Date() }) {
     requireString(domain, 'domain', 120); requireString(query, 'query', 8000);
+    const kindFilter = optionalKind(kind);
     if (!Number.isInteger(limit) || limit < 1 || limit > 10 || !Number.isInteger(maxChars) || maxChars < 1 || maxChars > 16000) throw new AssuranceError('INVALID_INPUT', 'Retrieval bounds are limit 1–10 and maxChars 1–16000');
     const terms = tokenize(query); const state = await this.state();
-    const candidates = Object.values(state.lessons).filter(r => r.domain === domain && r.status === 'validated' && (!r.expiresAt || Date.parse(r.expiresAt) > +now)).map(record => ({ record, overlap: [...tokenize(record.cue)].filter(t => terms.has(t)).length })).filter(x => x.overlap > 0).sort((a, b) => b.overlap - a.overlap || a.record.id.localeCompare(b.record.id));
+    const candidates = Object.values(state.lessons).filter(r => r.domain === domain && r.status === 'validated' && (!kindFilter || (r.kind ?? null) === kindFilter) && (!r.expiresAt || Date.parse(r.expiresAt) > +now)).map(record => ({ record, overlap: [...tokenize(record.cue)].filter(t => terms.has(t)).length })).filter(x => x.overlap > 0).sort((a, b) => b.overlap - a.overlap || a.record.id.localeCompare(b.record.id));
     const result = []; const excluded = []; let used = 0;
     for (const { record } of candidates) {
       try {
@@ -137,7 +161,7 @@ export class LessonStore {
           if (await fileHash(filename) !== evidence.sha256) throw new AssuranceError('EVIDENCE_CHANGED', 'Evidence changed');
         }
       } catch (error) { excluded.push({ id: record.id, reason: error.code ?? 'EVIDENCE_UNAVAILABLE' }); continue; }
-      const item = { id: record.id, version: record.version, domain, cue: record.cue, lesson: record.lesson, component: record.component, evidence: record.evidence, validation: record.validation };
+      const item = { id: record.id, version: record.version, domain, kind: record.kind ?? null, cue: record.cue, lesson: record.lesson, component: record.component, evidence: record.evidence, validation: record.validation };
       const size = JSON.stringify(item).length;
       if (used + size > maxChars) continue;
       result.push(item);
