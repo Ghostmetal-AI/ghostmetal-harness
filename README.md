@@ -7,62 +7,86 @@
 [![Engine: dsh 0.2.2-rc.5](https://img.shields.io/badge/Engine-dsh%200.2.2--rc.5-111111)](upstream.lock.json)
 [![Electron 44.9.1](https://img.shields.io/badge/Electron-44.9.1-47848F)](packaging/office-asar-compat.json)
 
-**GhostMetal Harness** is the open-source Desktop application and agentic workspace built for **[GhostMetal](https://ghostmetal.io)** (`api.ghostmetal.io/v1`). Built on top of [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` and extended with **21 first-party plugins**, it turns raw LLM inference into a full local engineering, research, document, and image-creation workbench — with **zero upstream telemetry**, **OS-encrypted secrets**, and **lossless long-context history**.
+**GhostMetal Harness** is the official open-source Desktop client and agentic workstation built for **[GhostMetal](https://ghostmetal.io)** (`api.ghostmetal.io/v1`).
+
+While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` core, **GhostMetal Harness is far more than a rebrand**: it adds **21 first-party plugins**, **37+ native agent tools**, **14 deep runtime reliability & security patches**, **33 verified specialist roles**, **10 curated engineering skills**, **bundled isolated Python document/web workers**, and **native Linux x64 packaging** — turning stock DSH into a hardened, privacy-first local AI workstation.
 
 ---
 
-## How GhostMetal Harness Connects to [GhostMetal](https://ghostmetal.io)
+## Built for [GhostMetal](https://ghostmetal.io) — Private AI on Owned Hardware
 
-[GhostMetal](https://ghostmetal.io) provides private, high-context AI inference running on owned bare-metal hardware — without ad-tech tracking or third-party data brokering. **GhostMetal Harness** is the native client engineered specifically to unlock that stack out of the box:
+[GhostMetal](https://ghostmetal.io) runs frontier open-weight text and image models on owned bare-metal infrastructure (`https://api.ghostmetal.io/v1`) without third-party data brokering or ad-tech tracking. **GhostMetal Harness** unlocks that infrastructure natively:
 
-- **One-key onboarding, no DeepSeek account required:** Paste your GhostMetal API key in the built-in Account panel (`ghostmetal-account`). Keys are stored exclusively in your OS credential vault (Windows DPAPI / macOS Keychain / Linux Secret Service) — never in plaintext.
-- **First-class GhostMetal model lineup:** Pre-wired for `https://api.ghostmetal.io/v1` with live automatic catalog sync (`ghostmetal-model-catalog`):
-  - **`glm-5.3-long`** — 1,048,576-token context window, 32K output, text + vision, `low` / `medium` / `high` / `max` reasoning
-  - **`glm-5.3`** — 262,144-token context window, 16K output, text + vision, `low` / `medium` / `high` reasoning
-  - **`qwen-3.8-next`** — 524,288-token context window, 32K output, text + vision, `low` / `medium` / `xhigh` reasoning
-  - Plus automatic discovery of newly published GhostMetal text and image models without restarting or losing your active turn.
-- **Cache-affinity & direct-route optimization:** `ghostmetal-cache-affinity` and `ghostmetal-network-route` preserve conversation prefix stability across turns and restarts and keep direct low-latency routing to `api.ghostmetal.io`, maximizing KV-cache reuse on long sessions.
+- **One-key onboarding, zero DeepSeek account lock-in:** Enter your GhostMetal API key in the sidebar Account dialog (`ghostmetal-account`). No DeepSeek account is ever required or created; legacy DeepSeek login/account/telemetry modules are disabled.
+- **Pre-wired GhostMetal flagship models + live catalog sync (`ghostmetal-model-catalog`):**
+  - **`glm-5.3-long`** — **1M context window** (`1,048,576` tokens), 32K output, text + vision, `low` / `medium` / `high` / `max` reasoning
+  - **`glm-5.3`** — **262K context window**, 16K output, text + vision, `low` / `medium` / `high` reasoning
+  - **`qwen-3.8-next`** — **524K context window**, 32K output, text + vision, `low` / `medium` / `xhigh` reasoning
+  - Automatically syncs new GhostMetal text and image models in the background, deferring text-route updates until your current turn finishes.
+- **KV-cache affinity & direct-route engineering:** `ghostmetal-cache-affinity` keeps prompt prefixes and lossless image references stable across turns and app restarts, while `ghostmetal-network-route` monitors and prefers direct routing to `api.ghostmetal.io` — built to keep 1M-context sessions fast and economical.
 
 ---
 
-## Why Use GhostMetal Harness?
+## Stock DeepSeek Harness (`dsh`) vs. GhostMetal Harness
 
-Most AI clients force a trade-off between a basic web chat, opaque closed-source desktop wrappers, or fragile CLI scripts that truncate your history and leak telemetry. GhostMetal Harness gives you the full power of an autonomous agent workspace while keeping you in complete control:
-
-| Capability | Typical Web Chat / Stock Wrapper | GhostMetal Harness |
+| Area | Stock `dsh 0.2.2-rc.5` | GhostMetal Harness |
 |---|---|---|
-| **Telemetry & Analytics** | Product analytics / OTel enabled by default | **Explicitly disabled** (`otel`, `desktop-product-telemetry`, `product-analytics`, `session-log-deepseek`) |
-| **Long-Chat History & Images** | Early compaction, silent tool-output & image pruning | **Lossless by default** — late 80% compaction threshold, tool-result pruning & new image offload disabled, lossless replay |
-| **API Keys & MCP Secrets** | Plaintext `.env` / JSON config files | **OS-native encryption only** (Windows DPAPI / macOS Keychain / Linux Secret Service) |
-| **Multi-Agent Delegation** | Single-threaded chat or ad-hoc prompts | Native `AgentTeam` / `subagents` (`subagent` & `subagent_fork`) + **33 hash-verified specialist roles** |
-| **Image Generation & Editing** | Separate apps or silent model fallback | **Unified Auto/Manual picker** shared by chat & presentations; manual choice is authoritative, zero blind paid retries |
-| **Documents, Memory & Research** | Manual copy-paste | Built-in **Workbench** (DOCX/XLSX/PPTX/PDF + web reader), local SQLite **Memory**, and isolated Python workers |
-| **Extensibility & Local AI** | Hardcoded tools | Owner-only **MCP Connectors** + opt-in **Laya** local System-1 router & **Terraphim** knowledge graph |
-| **Supply-Chain & Integrity** | Unverified auto-updates | Pinned Electron `44.9.1`, `DOMPurify 3.4.17`, `0` prod audit vulns, **Ed25519-signed** releases & `SHA256SUMS` |
+| **Provider & Auth** | DeepSeek account welcome flow + DeepSeek official provider | Direct **[GhostMetal](https://ghostmetal.io)** API key login (`gmAccount` UI), DeepSeek account/welcome bypassed |
+| **Telemetry & Analytics** | `otel`, `desktop-product-telemetry`, `product-analytics`, `session-log-deepseek` active on Desktop | **All upstream telemetry & analytics explicitly disabled** |
+| **Credential Storage** | Managed credential file + env fallback | **OS-native encryption only** (Windows DPAPI / macOS Keychain / Linux Secret Service), no plaintext fallback |
+| **Long Chat & Images** | Early output headroom reservation (65K on small models), `tool-result-pruner` & `image-offload` active | **Lossless history by default:** 80% late compaction, tool-result pruning & new image offload disabled, historical image replay (`ghostmetal-image-replay`) |
+| **Billing & Retry Safety** | Can retry uncertain transport failures under retry policies | **Never auto-repeats an uncertain paid request** (`dsh-llm-retry` patch) + `recover_image` to recover already-billed completed images |
+| **Crash / Drop Recovery** | Partial replies, drafts, or interrupted inputs can be lost | **14 runtime patches:** recovers interrupted inputs, retains drafts & quotes, renders partial streamed replies, preserves transport error causes, reads session attachments directly in `tool-fs` |
+| **Image Generation & Editing** | Not included | **Built-in Image Studio (`ghostmetal-images`):** 5 tools (`generate_image`, `edit_image`, `image_models`, `image_quote`, `recover_image`) + shared Auto/Manual dock picker for chat & presentations |
+| **Long-Term Memory** | Session history only | **Local SQLite Memory (`ghostmetal-memory`):** 5 tools (`memory_remember`, `memory_search`, `memory_list`, `memory_forget`, `memory_status`) with automatic extraction via `qwen-3.8-next` |
+| **Document & Web Workbench** | Basic web fetch + Office render | **Integrated Workbench (`ghostmetal-workbench`):** 8 tools (`document_extract`, `document_audit`, `web_read_page`, `web_search_local`, `research_verify`, `workspace_index`, `workspace_search`, `workspace_status`) + bundled isolated Python PDF/DOCX/XLSX/PPTX/HTTP workers + sidebar panel |
+| **Multi-Agent Specialists** | Generic `subagent` / `agent-team` | **33 SHA-256-verified ECC specialist roles** (`specialist_roles`, `spawn_specialist`) + **10 curated skills** (`tdd-workflow`, `security-review`, `systematic-debugging`, `team-ledger`, etc.) |
+| **Assurance & Quality Gates** | Basic tool approvals | **12 Assurance tools + 6 Quality tools + Native Shell Guard:** hash-chained secret-redacted traces, `ownerId`-enforced task artifact ledger (`artifact_bind` → `stage` → `publish` → `handoff`), validated lessons store, presentation/artifact quality audits, anti-bypass `--no-verify` guard |
+| **Next-Prompt Suggestions** | Not included | **Context-aware draft suggestions (`ghostmetal-next-prompt`):** one-click draft insertion via fast `qwen-3.8-next` (never auto-submits) |
+| **MCP Management** | Manual config editing | **Owner-only MCP Connectors UI (`ghostmetal-connectors`):** curated presets (Context7, GitHub read-only, DeepSeek, custom HTTPS/stdio) with explicit local-command review & OS-vault secrets |
+| **Optional Local AI Modules** | Not included | **Opt-in Laya** (`local_route_advice` System-1 classifier/router) & **opt-in Terraphim** local knowledge graph (`workspace_search_secondary`) — zero downloads until enabled |
+| **Security & Linux Packaging** | Electron `44.7.0` (`GHSA-jr5w-w6x2-84p9`), bundled `DOMPurify 3.4.16`, Linux ASAR `libreoffice-kit` + `dsh-office-kit` `null`-probe crash, no Linux AppImage/deb driver | **Electron `44.9.1`** + exact-fingerprint NARB, **DOMPurify `3.4.17`**, **`0` prod audit vulns**, strict `ENOENT` ASAR fix for both `libreoffice-kit@0.2.3` & `dsh-office-kit@0.2.2-rc.5`, full **Linux x64 `AppImage` + `.deb`** pipeline, non-destructive Windows uninstaller, **Ed25519-signed** releases |
+| **Localization & UX** | Default branding | Native light/dark theme verified at pixel level + full **English & Russian UI** (`ghostmetal-russian-language`) |
 
-### Built-In Features (21 First-Party Plugins)
+---
 
-1. **Lossless Long-Context Engine (`ghostmetal-cache-affinity`, `ghostmetal-image-replay`, `ghostmetal-request-policy`, `ghostmetal-latency-telemetry`):**
-   - Preserves every user message, attachment, and historical image across restarts.
-   - Prevents accidental silent reasoning-effort escalation and distinguishes real cancellations/network drops from clean SSE completion.
-2. **Multi-Agent Teams & 33 Verified Specialist Roles (`ghostmetal-specialists`, `skills/PORTABLE-PACK.json`):**
-   - Built on `dsh 0.2.2-rc.5` unified `agent-team` and `ctx.subagents` (`subagent` / `subagent_fork`).
-   - Ships with **33 SHA-256-verified ECC specialist briefs** (`architect`, `planner`, `code-reviewer`, `security-reviewer`, `tdd-guide`, `build-error-resolver`, `rust-reviewer`, `python-reviewer`, `typescript-reviewer`, `database-reviewer`, `performance-optimizer`, `e2e-runner`, `harness-optimizer`, etc.) and curated engineering skills (`tdd-workflow`, `security-review`, `systematic-debugging`, `verification-before-completion`, `change-impact`, `team-ledger`).
-3. **Engineering Assurance & Safe Task Artifacts (`ghostmetal-assurance`, `ghostmetal-quality`):**
-   - Native shell/tool guards prevent unsafe bypasses before execution.
-   - Hash-chained execution tracing (with automatic secret redaction), task-owned artifact ledger (`artifact_bind` / `stage` / `publish` / `handoff` tied to authoritative `ownerId`), and independently validated lesson memory.
-   - Task-scoped quality checks for coding, documents, and presentations.
-4. **Integrated Workbench & Persistent Project Memory (`ghostmetal-workbench`, `ghostmetal-memory`):**
-   - Sidebar **Workbench** for indexing project documents, extracting PDF/DOCX/XLSX/PPTX text via bundled isolated Python workers (zero system-Python conflicts), and structured web research.
-   - Local SQLite **Memory** (`memory.sqlite` in your user profile, never committed to Git) for cross-session project recall.
-5. **Unified Image Studio & Next-Prompt Assistance (`ghostmetal-images`, `ghostmetal-next-prompt`):**
-   - One image-model selector shared between main chat and presentation generation (`Auto` checks live generation vs. editing capabilities; manual picks are never silently overridden; unknown billed outcomes are never auto-replayed).
-   - Fast, non-intrusive next-prompt suggestions powered by `qwen-3.8-next` — inserts into your draft on click without ever auto-submitting.
-6. **Owner-Only MCP Connectors & Opt-In Local AI (`ghostmetal-connectors`, `ghostmetal-laya`, Terraphim):**
-   - Curated MCP presets (Context7, GitHub read-only, DeepSeek, custom HTTPS & local stdio servers) with explicit command review before launch and OS-encrypted secret storage.
-   - **Opt-in Laya** local System-1 advisory classifier/router and **opt-in Terraphim** local knowledge graph — nothing downloads or runs until you explicitly enable it in Settings.
-7. **Polished Native UX (`ghostmetal-brand`, `ghostmetal-russian-language`, `ghostmetal-startup-ready`):**
-   - Full light/dark native theme parity verified by pixel-level Electron rendering tests, plus complete **English & Russian UI** support.
+## Complete Feature Breakdown
+
+### 1. Image Studio & Shared Visual Routing (`ghostmetal-images`)
+- **5 native tools:** `generate_image`, `edit_image`, `image_models`, `image_quote`, `recover_image`.
+- One persistent **Auto / Manual** image model picker in the composer dock and Settings shared across both chat and presentation generation (`presentation-skill`).
+- Live capability checks distinguish generation vs. editing; manual selection is authoritative (explains incompatibility instead of silently substituting), and `recover_image` recovers an already-completed image without billing twice.
+
+### 2. Multi-Agent Teams, 33 Verified Specialist Roles & 10 Curated Skills (`ghostmetal-specialists`, `skills/PORTABLE-PACK.json`)
+- Runs natively on `dsh 0.2.2-rc.5` `agent-team` and unified `ctx.subagents` (`subagent` / `subagent_fork`) with strict Lead checks, reserved-name enforcement, and full native tool-guard propagation.
+- **33 SHA-256-verified specialist personas** (`architect`, `planner`, `code-reviewer`, `security-reviewer`, `tdd-guide`, `build-error-resolver`, `rust-reviewer`, `rust-build-resolver`, `python-reviewer`, `typescript-reviewer`, `react-reviewer`, `go-reviewer`, `cpp-reviewer`, `database-reviewer`, `performance-optimizer`, `refactor-cleaner`, `e2e-runner`, `harness-optimizer`, and more).
+- **10 curated skills:** `tdd-workflow`, `security-review`, `systematic-debugging`, `verification-before-completion`, `change-impact`, `mcp-dependency-review`, `mcp-server-patterns`, `team-ledger`, `ecc-agents`, and `presentation-skill`.
+
+### 3. Workbench, Document Engine & Persistent Project Memory (`ghostmetal-workbench`, `ghostmetal-memory`)
+- **8 Workbench tools:** `document_extract`, `document_audit`, `web_read_page`, `web_search_local`, `research_verify`, `workspace_index`, `workspace_search`, `workspace_status`.
+- Ships with an isolated, hash-verified Python worker layer (`runtime/gm-python-workers`) for PDF (`pypdfium2`), DOCX, XLSX, PPTX, and HTTP extraction without relying on system `PATH` Python.
+- **5 Memory tools (`ghostmetal-memory`):** `memory_remember`, `memory_search`, `memory_list`, `memory_forget`, `memory_status` backed by a local SQLite database (`memory.sqlite`) stored outside the application payload and excluded from Git.
+
+### 4. Engineering Assurance, Artifact Ledger & Quality Gates (`ghostmetal-assurance`, `ghostmetal-quality`)
+- **12 Assurance tools:**
+  - Multi-agent atomic file workflow: `artifact_bind`, `artifact_stage`, `artifact_publish`, `artifact_handoff`, `artifact_release`, `artifact_recover`, `artifact_status` — bound to the native `agent-team` task `ownerId` and revision so stale or conflicting edits are rejected before touching workspace files.
+  - Independently validated lessons: `lessons_search`, `lessons_propose`, `lessons_no_entry` (no unverified self-promotion).
+  - Status & secondary knowledge-graph search: `assurance_status`, `workspace_search_secondary`.
+- **Native Shell Guard (`native-guards.mjs`):** Final `ToolGuard` running after ordinary middleware to block unsafe bypasses (such as `git commit --no-verify`) before shell execution.
+- **Hash-chained execution trace:** Append-only SHA-256 event chain with automatic secret redaction and private reasoning stripping.
+- **6 Quality tools (`ghostmetal-quality`):** `quality_runtime`, `artifact_contract`, `artifact_check`, `presentation_audit`, `presentation_review`, `presentation_accept` — task-scoped checks for documents, decks, and deliverables.
+
+### 5. MCP Connectors, Opt-In Local AI & Productivity (`ghostmetal-connectors`, `ghostmetal-laya`, `ghostmetal-next-prompt`)
+- **MCP Connectors:** Curated presets (Context7, GitHub read-only, DeepSeek, custom HTTPS, custom local stdio) with explicit command review, owner-only RPC, and OS credential storage.
+- **Opt-In Laya (`local_route_advice`):** Local non-autoregressive System-1 decision/routing engine with first-run card and Settings controls for cache directory and compute device ([`plugins/ghostmetal-laya/README.md`](plugins/ghostmetal-laya/README.md)). Zero weights downloaded until you click Install.
+- **Opt-In Terraphim:** Local Rust knowledge-graph search integrated into Settings and `workspace_search_secondary`.
+- **Next-Prompt (`ghostmetal-next-prompt`):** Contextual follow-up draft suggestions in the composer dock; inserts on click without auto-sending.
+
+### 6. Core Runtime Reliability & Security Hardening (14 Pinned Overlays)
+Every runtime patch in [`patches/runtime-overlay.json`](patches/runtime-overlay.json) is SHA-256 preimage/postimage pinned:
+- **Zero silent data loss:** Retains accepted user messages across interrupted turns (`dsh-agent-loop`), preserves ingress request identity (`dsh-api-session-controller`), retains drafts & quoted text across UI transitions (`dsh-client-ui-conversation`), renders partial replies & status nodes (`dsh-client-ui-chat`), and resolves active-session attached files directly (`dsh-tool-fs`).
+- **Zero silent billing or image drops:** Never auto-repeats uncertain paid transport outcomes (`dsh-llm-retry`), preserves transport failure causes (`@earendil-works/pi-ai`, `dsh-llm`), rejects over-budget requests instead of silently dropping images (`dsh-llm-pi-ai`), and preserves exact token/cache accounting (`dsh-token-meter`).
+- **Hardened Electron & Office ASAR:** Electron `44.9.1` (resolving `GHSA-jr5w-w6x2-84p9`) with exact-fingerprint NARB rebuild, `DOMPurify 3.4.17` in document preview, and strict `ENOENT`-only ASAR probes for both `@deepseek-ai/libreoffice-kit@0.2.3` and `@deepseek-ai/dsh-office-kit@0.2.2-rc.5` so Linux WASM Office conversion works reliably inside packaged `app.asar`.
 
 ---
 
@@ -80,7 +104,7 @@ Most AI clients force a trade-off between a basic web chat, opaque closed-source
 ### Quick Start & Signature Verification
 
 1. Download your platform archive together with `SHA256SUMS`, `SHA256SUMS.sig`, and `allowed_signers` from [`v0.2.2-rc.5`](https://github.com/dentalaart-bit/ghostmetal-harness/releases/tag/v0.2.2-rc.5).
-2. Verify the Ed25519 signature (`SHA256:K8kp3hOssRwG5b/Flrd5SGqU0YsHwEHBKQXnvqeUAiE`) and SHA-256 hash:
+2. Verify the Ed25519 signature (`SHA256:K8kp3hOssRwG5b/Flrd5SGqU0YsHwEHBKQXnvqeUAiE`) and SHA-256 checksum:
 
 ```bash
 # Linux / macOS
@@ -97,26 +121,7 @@ Get-FileHash .\ghostmetal-preview-0.2.2-rc.5-win-x64-unpacked.zip -Algorithm SHA
 3. **Launch:**
    - **Windows x64:** Extract the ZIP into a short directory (e.g. `C:\GMPreview`) and run `GhostMetal Preview\GhostMetal Preview.exe`. See [docs/windows-preview.md](docs/windows-preview.md).
    - **Linux x64:** `chmod +x ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage && ./ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage --appimage-extract-and-run` (requires a running Secret Service and Chromium user namespaces).
-4. Open the **GhostMetal Account** button in the sidebar and enter your [GhostMetal](https://ghostmetal.io) API key.
-
----
-
-## Repository Structure
-
-```text
-plugins/     21 GhostMetal plugins (account, assurance, brand, cache-affinity, connectors,
-             images, image-replay, latency-telemetry, laya, memory, model-catalog,
-             network-route, next-prompt, quality, request-policy, russian-language,
-             specialists, startup-ready, workbench, batch-guidance, semantic-process)
-patches/     Hash-pinned runtime compatibility overlays & dependency lock for dsh 0.2.2-rc.5
-scripts/     Runtime staging/audit/smoke (scripts/runtime/), native Desktop build & UI render
-             drivers (scripts/desktop/), Python worker staging, source-policy audit
-packaging/   Locked toolchains, source-security overrides, NARB & Office ASAR compatibility pins
-skills/      Curated portable skills + SHA-256 manifest (skills/PORTABLE-PACK.json)
-agents/      33 hash-verified ECC specialist personas with upstream MIT license
-evals/       Controlled Python quality & budget evaluation suites
-tests/       Component, runtime, UI render, release-gate, and source-policy test suites
-```
+4. Open the **GhostMetal Account** button in the sidebar and paste your [GhostMetal](https://ghostmetal.io) API key.
 
 ---
 
