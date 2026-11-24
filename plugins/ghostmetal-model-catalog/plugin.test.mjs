@@ -6,7 +6,7 @@ import {TypertRegistry} from '@deepseek-ai/dsh-typert-registry';
 import * as plugin from './index.mjs';
 import {normalizeCatalog,CATALOG_URL} from './catalog.mjs';
 
-const data=[{id:'synthetic-chat',architecture:{input_modalities:['text'],output_modalities:['text']},context_length:64000,top_provider:{max_completion_tokens:8000},supported_parameters:['tools'],availability:{state:'available'}}];
+const data=[{id:'synthetic-chat',architecture:{input_modalities:['text'],output_modalities:['text']},context_length:64000,top_provider:{max_completion_tokens:8000},supported_parameters:['tools','reasoning_effort'],reasoning:{supported_efforts:['low','high','max']},availability:{state:'available'}}];
 async function eventually(fn){for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,5));}assert.fail('Lifecycle did not settle');}
 test('actual Cordis lifecycle and SRC RPC register without UI, update only native models and preserve selection',async()=>{
   const ctx=new Context();let active=true,changes=0,modelEvents=0;
@@ -29,6 +29,7 @@ test('actual Cordis lifecycle and SRC RPC register without UI, update only nativ
     active=false;await controller.sync();assert.equal(changes,1);assert.equal(modelEvents,1);
     assert.deepEqual(config.providers.ghostmetal.models.map(m=>m.id),['historical-choice','synthetic-chat']);
     assert.equal(controller.available('historical-choice'),false);assert.equal(controller.available('synthetic-chat'),true);
+    assert.deepEqual(config.providers.ghostmetal.models.find(m=>m.id==='synthetic-chat').reasoningEfforts,{high:'high',low:'low',max:'max'});
     await ctx.plugin(TypertRegistry);await ctx.plugin(TypertGatewayService,{});await eventually(()=>!!ctx.get('gmModelCatalog'));
     const peer={id:'catalog-test',ctx,principal:{kind:'owner'},interactions:'none',signal:new AbortController().signal};
     const result=await ctx.typertGateway.invoke({namespace:'gmModelCatalog',method:'status',args:{},peer});

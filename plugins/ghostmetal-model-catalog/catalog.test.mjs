@@ -90,3 +90,31 @@ test('oversized response and tampered cache fail closed without destroying last 
   const corrupted=JSON.parse(bytes);corrupted.models[0].context_length=12345;await fs.writeFile(filename,JSON.stringify(corrupted));
   await assert.rejects(readCatalog(filename),/CATALOG_CACHE_INVALID/);await catalog.close();
 });
+
+test('catalog sync enables only explicitly advertised reasoning levels on new and auto-disabled routes',()=>{
+  const source={...fixture.data[0],id:'deepseek-4.1',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','high','max','none','unrecognised','low'],default_effort:'high'}};
+  const catalog=normalizeCatalog({data:[source]});
+  assert.deepEqual(catalog[0].reasoning.supported_efforts,['high','low','max']);
+  assert.deepEqual(normalizeCatalog({data:catalog}),catalog);
+  const expected={high:'high',low:'low',max:'max'};
+  assert.deepEqual(mergeNativeModels([],catalog)[0].reasoningEfforts,expected);
+  assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:false}],catalog)[0].reasoningEfforts,expected);
+  const manual={low:'custom-low'};
+  assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:manual}],catalog)[0].reasoningEfforts,manual);
+  const missing=normalizeCatalog({data:[{...source,reasoning:undefined}]});
+  assert.equal(mergeNativeModels([],missing)[0].reasoningEfforts,false);
+  const denied=normalizeCatalog({data:[{...source,supported_parameters:['tools']}]});
+  assert.equal(mergeNativeModels([{id:source.id,reasoningEfforts:manual}],denied)[0].reasoningEfforts,false);
+});
+
+test('explicit reasoning metadata survives catalog cache reload',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'gm-reasoning-cache-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const filename=path.join(directory,'catalog.json');
+  const response={data:[{...fixture.data[0],supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','high','max']}}]};
+  const catalog=new Catalog({filename,fetchImpl:async()=>Response.json(response)});
+  await catalog.refresh(); await catalog.close();
+  const offline=await readCatalog(filename);
+  assert.deepEqual(offline.models,normalizeCatalog(response));
+  assert.deepEqual(mergeNativeModels([],offline.models)[0].reasoningEfforts,{high:'high',low:'low',max:'max'});
+});

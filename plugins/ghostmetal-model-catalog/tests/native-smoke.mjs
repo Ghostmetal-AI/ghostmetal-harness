@@ -31,7 +31,7 @@ export async function verifyNativeCatalog(runtimeRoot){
     controller=new CatalogController(ctx);await controller.catalog.ready;
     controller.catalog.snapshot={digest:'synthetic-native',models:normalizeCatalog({data:[
       {id:'synthetic-existing',architecture:{input_modalities:['text','image'],output_modalities:['text']},context_length:128000,top_provider:{max_completion_tokens:65536},availability:{state:'available'}},
-      {id:'synthetic-new',architecture:{input_modalities:['text'],output_modalities:['text']},context_length:64000,top_provider:{max_completion_tokens:16000},availability:{state:'available'}},
+      {id:'synthetic-new',architecture:{input_modalities:['text'],output_modalities:['text']},context_length:64000,top_provider:{max_completion_tokens:16000},supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','high','max']},availability:{state:'available'}},
       {id:'synthetic-image',kind:'image_generation',availability:{state:'available'}},
     ]})};
     await controller.sync();assert.equal(controller.integration,'applied');assert.equal(updates,1);
@@ -40,6 +40,9 @@ export async function verifyNativeCatalog(runtimeRoot){
     assert.equal(after.context.contextWindow,128000);assert.equal(after.config.maxTokens,32768);assert.deepEqual(after.inputModalities,['text','image']);
     assert.equal(before.context.contextWindow,32000);assert.deepEqual(before.inputModalities,['text']);
     assert.equal((await ctx.llm.prepareCall({provider:'ghostmetal',model:'synthetic-new'})).config.maxTokens,6400);
+    for(const effort of ['low','high','max'])
+      assert.equal((await ctx.llm.prepareCall({provider:'ghostmetal',model:'synthetic-new',reasoningEffort:effort})).config.reasoningEffort,effort);
+    await assert.rejects(ctx.llm.prepareCall({provider:'ghostmetal',model:'synthetic-new',reasoningEffort:'medium'}),/does not support reasoning effort/);
     await ctx.plugin(TypertRegistry);await ctx.plugin(TypertGatewayService,{});
     await ctx.plugin({name:'native-catalog-rpc-fixture',inject:['typert'],apply(child){new CatalogRpc(child,controller);}});
     const peer={id:'catalog-fixture',ctx,principal:{kind:'fixture-remote'},interactions:'none',signal:new AbortController().signal};

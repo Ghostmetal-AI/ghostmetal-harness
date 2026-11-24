@@ -9,6 +9,10 @@ const compare = (a,b) => a < b ? -1 : a > b ? 1 : 0;
 const strings = value => Array.isArray(value) ? [...new Set(value.filter(v=>typeof v==='string' && /^[a-z][a-z0-9_:-]{0,63}$/.test(v)))].sort(compare) : null;
 const positive = value => Number.isSafeInteger(value) && value > 0 && value <= 100_000_000 ? value : null;
 const flag = value => typeof value === 'boolean' ? value : null;
+const REASONING_LEVELS = new Set(['minimal','low','medium','high','xhigh','max']);
+const reasoningLevels = value => Array.isArray(value)
+  ? [...new Set(value.filter(v => REASONING_LEVELS.has(v)))].sort(compare)
+  : null;
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export function catalogPath(root = process.env.GM_STATE_DIR ?? process.env.DSH_HOME) {
   return root ? path.join(path.resolve(root), 'model-catalog', 'catalog.json') : null;
@@ -29,6 +33,8 @@ export function normalizeCatalog(value) {
       context_length: positive(m.context_length ?? m.top_provider?.context_length),
       top_provider:{max_completion_tokens:positive(m.top_provider?.max_completion_tokens)},
       supported_parameters:strings(m.supported_parameters),
+      ...(Array.isArray(m.reasoning?.supported_efforts)
+        ? {reasoning:{supported_efforts:reasoningLevels(m.reasoning.supported_efforts)}} : {}),
       capabilities:{image_generation:gen,image_editing:flag(m.capabilities?.image_editing),vision:flag(m.capabilities?.vision)},
       availability:{state,primary_healthy:flag(m.availability?.primary_healthy)},
       image_formats:Array.isArray(m.image_formats) ? [...new Set(m.image_formats.map(f=>f?.size).filter(s=>typeof s==='string' && /^\d{2,5}x\d{2,5}$/.test(s)))].sort(compare).map(size=>({size})) : [],
@@ -51,9 +57,12 @@ export function nativeModel(m, previous) {
   const input = ['text','image'].filter(v=>m.architecture.input_modalities.includes(v));
   return {...previous,id:m.id,name:m.id + (m.availability.state==='available' ? '' : ' · недоступна'),
     contextWindow:m.context_length,maxTokens:Math.min(positive(previous?.maxTokens)??Math.min(8192,Math.floor(m.context_length*.1)),m.top_provider.max_completion_tokens),input,
-    // The endpoint advertises the parameter, not its accepted effort values.
-    // Retain known explicit mappings; never fabricate levels for a new model.
+    // Keep explicit mappings; upgrade auto-disabled routes only when the catalog
+    // names supported wire values. Never invent levels from parameter presence.
     ...(previous ? {} : {reasoningEfforts:false}),
+    ...((!previous?.reasoningEfforts || previous.reasoningEfforts === false)
+       && m.supported_parameters?.includes('reasoning_effort') && m.reasoning?.supported_efforts?.length
+       ? {reasoningEfforts:Object.fromEntries(m.reasoning.supported_efforts.map(level=>[level,level]))} : {}),
     ...(Array.isArray(m.supported_parameters) && !m.supported_parameters.includes('reasoning_effort') ? {reasoningEfforts:false} : {}),
   };
 }
