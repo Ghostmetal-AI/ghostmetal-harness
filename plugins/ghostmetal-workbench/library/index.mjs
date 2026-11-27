@@ -88,7 +88,7 @@ export class Library {
           processed++;const hash=await fileDigest(file.path,signal);signal?.throwIfAborted();
           if(previous&&!previous.deleted&&previous.hash===hash){this.db.prepare('UPDATE documents SET size=?,mtime=? WHERE id=?').run(stat.size,stat.mtimeMs,previous.id);this.db.prepare('DELETE FROM failures WHERE project=? AND path=?').run(root.project,file.key);result.unchanged++;continue;}
           const extraction=this.extractor(file.path,{ocr:'auto',maxChars:2000000,maxPages:1000,signal});
-          const extracted=await (this.extractor===defaultExtract?extraction:settleWithSignal(extraction,signal,1000));signal?.throwIfAborted();
+          const extracted=await (this.extractor===defaultExtract?extraction:settleWithSignal(extraction,signal,2500));signal?.throwIfAborted();
           const after=await fsp.stat(file.path);signal?.throwIfAborted();if(after.size!==stat.size||after.mtimeMs!==stat.mtimeMs)throw new Error('Source changed while indexing; retry scheduled on next refresh');
           const chunks=[];for(const [groupIndex,group]of (extracted.chunks??[]).entries()){
             if(typeof group.text!=='string'||!group.text.trim())continue;

@@ -10,7 +10,8 @@
   "scripts": {
     "test": "node scripts/test.mjs",
     "test:release": "node --test tests/release/*.test.mjs",
-    "audit:source": "node scripts/audit-source.mjs"
+    "audit:source": "node scripts/audit-source.mjs",
+    "check:ci": "node scripts/check-ci.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

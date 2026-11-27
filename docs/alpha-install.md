@@ -9,7 +9,7 @@ GhostMetal Desktop Alpha is distributed as native installers on [GitHub Releases
 | Platform | File | Notes |
 |---|---|---|
 | **Windows 10/11 (x64)** | `GhostMetal-Alpha-win-x64-setup.exe` | Per-user NSIS installer (no admin required) |
-| **macOS (Apple Silicon M1-M4)** | `GhostMetal-Alpha-mac-arm64.dmg` | Universal app bundle for Apple Silicon |
+| **macOS (Apple Silicon M1-M4)** | `GhostMetal-Alpha-mac-arm64.dmg` | Apple Silicon (`arm64`) app bundle |
 | **macOS (Intel)** | `GhostMetal-Alpha-mac-x64.dmg` | App bundle for Intel Macs |
 | **Linux (x64 AppImage)** | `GhostMetal-Alpha-linux-x64.AppImage` | Portable self-contained binary |
 | **Linux (Debian/Ubuntu)** | `GhostMetal-Alpha-linux-amd64.deb` | System package |
