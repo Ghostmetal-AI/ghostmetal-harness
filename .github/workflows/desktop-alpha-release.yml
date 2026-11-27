@@ -1,0 +1,172 @@
+name: Desktop Alpha Release (Native Installers)
+on:
+  push:
+    tags:
+      - 'v*-alpha.*'
+      - 'v*-beta.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        type: string
+        description: Release tag to create or update (e.g. v0.2.2-alpha.1)
+        required: true
+        default: v0.2.2-alpha.1
+      target:
+        type: choice
+        description: Native installer targets to build
+        required: true
+        default: all
+        options: [all, win-x64, mac-arm64, mac-x64, linux-x64]
+      prerelease:
+        type: boolean
+        description: Mark GitHub Release as pre-release (Alpha/Beta)
+        required: true
+        default: true
+      draft:
+        type: boolean
+        description: Create as draft release for manual review before publishing
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }} installer
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with: { python-version: '3.12' }
+      - name: Install Linux native build and display libraries
+        if: runner.os == 'Linux'
+        run: bash scripts/desktop/prepare-linux.sh desktop
+      - name: Install exact GM build tools
+        run: npm --prefix packaging/toolchain ci --ignore-scripts --no-audit --no-fund
+      - name: Install exact native compatibility tools
+        run: npm --prefix packaging/narb-toolchain ci --ignore-scripts --no-audit --no-fund
+      - name: Install exact Electron security release for native qualification
+        run: npm --prefix packaging/electron-candidate ci --no-audit --no-fund
+      - name: Verify build and release safety regressions
+        run: node --test packaging/desktop.test.mjs packaging/narb-path-map.test.mjs packaging/office-asar-compat.test.mjs packaging/assemble-release.test.mjs
+      - name: Verify isolated Linux Secret Service lifecycle
+        if: runner.os == 'Linux'
+        run: node scripts/desktop/linux-session-smoke.mjs
+      - name: Build native Windows or macOS installer
+        if: runner.os != 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_PHASE: package
+          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
+        run: node scripts/desktop/ci.mjs
+      - name: Build native Linux installer in isolated display and Secret Service session
+        if: runner.os == 'Linux'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_PHASE: package
+          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/desktop/linux-session.sh -- node scripts/desktop/ci.mjs
+      - name: Upload verified native installer artifact for release job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-release-${{ matrix.target }}
+          path: |
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/build.json
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.exe
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.dmg
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.AppImage
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.deb
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload build logs and receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-evidence-${{ matrix.target }}-${{ github.run_id }}
+          path: |
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Alpha Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.21.0'
+          architecture: x64
+      - name: Download built installers from matrix jobs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: gm-release-*
+          path: .build/release-in
+      - name: Verify artifact hashes and assemble canonical Alpha release assets
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          RELEASE_TARGET: ${{ github.event_name == 'push' && 'all' || inputs.target }}
+          RELEASE_REPO: ${{ github.repository }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          if [ "$RELEASE_TARGET" = "all" ]; then
+            REQ="win-x64,mac-arm64,mac-x64,linux-x64"
+          else
+            REQ="$RELEASE_TARGET"
+          fi
+          node scripts/desktop/assemble-release.mjs \
+            --input .build/release-in \
+            --output .build/release-out \
+            --tag "$RELEASE_TAG" \
+            --repo "$RELEASE_REPO" \
+            --commit "$RELEASE_COMMIT" \
+            --require-targets "$REQ"
+      - name: Create or update GitHub Release with installers, SHA256SUMS, and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+          RELEASE_PRERELEASE: ${{ github.event_name == 'push' && 'true' || inputs.prerelease }}
+          RELEASE_DRAFT: ${{ github.event_name == 'push' && 'false' || inputs.draft }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        run: |
+          shopt -s nullglob
+          ASSETS=(
+            .build/release-out/GhostMetal-Alpha-*
+            .build/release-out/SHA256SUMS.txt
+            .build/release-out/release-manifest.json
+          )
+          if [ "${#ASSETS[@]}" -lt 3 ]; then
+            echo "No release assets assembled" >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$RELEASE_TAG" \
+              --title "GhostMetal Desktop ${RELEASE_TAG} (Alpha)" \
+              --notes-file .build/release-out/RELEASE_NOTES.md
+          else
+            FLAGS=()
+            if [ "$RELEASE_PRERELEASE" = "true" ]; then FLAGS+=(--prerelease); fi
+            if [ "$RELEASE_DRAFT" = "true" ]; then FLAGS+=(--draft); fi
+            gh release create "$RELEASE_TAG" "${ASSETS[@]}" \
+              --target "$RELEASE_COMMIT" \
+              --title "GhostMetal Desktop ${RELEASE_TAG} (Alpha)" \
+              --notes-file .build/release-out/RELEASE_NOTES.md \
+              "${FLAGS[@]}"
+          fi

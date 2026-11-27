@@ -1,23 +1,23 @@
 # GhostMetal Harness
 
-**Private AI. On hardware we own.**
+**Private AI on our own hardware.**
 
-[![Latest Release](https://img.shields.io/github/v/release/dentalaart-bit/ghostmetal-harness)](https://github.com/dentalaart-bit/ghostmetal-harness/releases/latest)
+[![Releases](https://img.shields.io/github/v/release/Ghostmetal-AI/ghostmetal-harness?include_prereleases&label=Alpha)](https://github.com/Ghostmetal-AI/ghostmetal-harness/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Engine: dsh 0.2.2-rc.5](https://img.shields.io/badge/Engine-dsh%200.2.2--rc.5-111111)](upstream.lock.json)
 [![Electron 44.9.1](https://img.shields.io/badge/Electron-44.9.1-47848F)](packaging/office-asar-compat.json)
 
 **GhostMetal Harness** is the official open-source Desktop client and agentic workstation built for **[GhostMetal](https://ghostmetal.io)** (`api.ghostmetal.io/v1`).
 
-While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` core, **GhostMetal Harness is far more than a rebrand**: it adds **21 first-party plugins**, **37+ native agent tools**, **14 deep runtime reliability & security patches**, **33 verified specialist roles**, **12 curated engineering & orchestration skills** (including **GVS5H hard-task orchestration** and **Harness² 6-stage blind deliverable select**), **bundled isolated Python document/web workers**, and **native Linux x64 packaging** — turning stock DSH into a hardened, privacy-first local AI workstation.
+While it builds on top of the open-source [DeepSeek Harness (`dsh`)](https://github.com/deepseek-ai/deepseek-harness) `0.2.2-rc.5` core, **GhostMetal Harness is far more than a rebrand**: it adds **22 first-party plugins** (including the full Obsidian Matte / Bone Matte brand & motion system), **37+ native agent tools**, **14 deep runtime reliability & security patches**, **33 verified specialist roles**, **12 curated engineering & orchestration skills** (including **GVS5H hard-task orchestration** and **Harness² 6-stage blind deliverable select**), **bundled isolated Python document/web workers**, and **native Windows, macOS, and Linux installers** - turning stock DSH into a hardened, privacy-first local AI workstation.
 
 ---
 
-## Built for [GhostMetal](https://ghostmetal.io) — Private AI on Owned Hardware
+## Built for [GhostMetal](https://ghostmetal.io) - Private AI on Owned Hardware
 
 [GhostMetal](https://ghostmetal.io) runs frontier open-weight text and image models on owned bare-metal infrastructure (`https://api.ghostmetal.io/v1`) without third-party data brokering or ad-tech tracking. **GhostMetal Harness** unlocks that infrastructure natively:
 
-- **One-key onboarding, zero DeepSeek account lock-in:** Enter your GhostMetal API key in the sidebar Account dialog (`ghostmetal-account`). No DeepSeek account is ever required or created; legacy DeepSeek login/account/telemetry modules are disabled.
+- **Browser sign-in or GM API key, zero DeepSeek account lock-in:** Sign in via browser with your GhostMetal account or enter a `gm1_...` API key in the sidebar Account modal (`ghostmetal-account`). No DeepSeek account is ever required or created; legacy DeepSeek login/account/telemetry modules are disabled.
 - **Pre-wired GhostMetal flagship models + live catalog sync (`ghostmetal-model-catalog`):**
   - **`glm-5.3-long`** — **1M context window** (`1,048,576` tokens), 32K output, text + vision, `low` / `medium` / `high` / `max` reasoning
   - **`glm-5.3`** — **262K context window**, 16K output, text + vision, `low` / `medium` / `high` reasoning
@@ -94,38 +94,24 @@ Every runtime patch in [`patches/runtime-overlay.json`](patches/runtime-overlay.
 
 ---
 
-## Downloads & Platform Status (`v0.2.2-rc.5`)
+## Downloads & Platform Status (Alpha)
 
-- **Latest release:** [`v0.2.2-rc.5`](https://github.com/dentalaart-bit/ghostmetal-harness/releases/tag/v0.2.2-rc.5)
+- **GitHub Releases:** [`Ghostmetal-AI/ghostmetal-harness/releases`](https://github.com/Ghostmetal-AI/ghostmetal-harness/releases)
+- **Install & first-launch guide:** [docs/alpha-install.md](docs/alpha-install.md)
 - **Security policy:** [SECURITY.md](SECURITY.md)
 
-| Platform | Package | Verified Automated Gates | Signing Status |
+| Platform | Native Installer | Runner & Automated Gates | Signing Status |
 |---|---|---|---|
-| **Windows x64** | `ghostmetal-preview-0.2.2-rc.5-win-x64-unpacked.zip` | All 26 build gates, 5 Electron `44.9.1` UI render suites (2,254 checks), packaged `app.asar` smoke, external Python workers, zero `debug.log`/host-path leaks | `SHA256SUMS` & Git tag signed (Ed25519); no Windows Authenticode CA cert yet |
-| **Linux x64** | `ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage` & `.deb` | All 25 build gates in isolated Secret Service/Xvfb session with Chromium sandbox enabled, packaged `app.asar` Office DOCX/XLSX/PPTX → PDF round-trip, external Python workers | `SHA256SUMS` & Git tag signed (Ed25519); `.deb` install & FUSE launch not yet verified |
-| **macOS ARM / Intel** | Not published | Build & packaging driver implemented (`packaging/`), awaiting native macOS runner | Not signed / not notarized |
+| **Windows x64** | `GhostMetal-Alpha-win-x64-setup.exe` (per-user NSIS) | `windows-2022` - all build gates, 5 Electron `44.9.1` UI render suites, packaged `app.asar` smoke, external Python workers, non-destructive uninstaller | Unsigned Alpha (`SHA256SUMS.txt` published; no Authenticode CA cert yet) |
+| **macOS Apple Silicon** | `GhostMetal-Alpha-mac-arm64.dmg` | `macos-15` - native NARB, Electron `44.9.1` render suites, packaged `app.asar` & external workers | Ad-hoc signed Alpha (not Apple notarized yet) |
+| **macOS Intel** | `GhostMetal-Alpha-mac-x64.dmg` | `macos-15-intel` - native NARB, Electron `44.9.1` render suites, packaged `app.asar` & external workers | Ad-hoc signed Alpha (not Apple notarized yet) |
+| **Linux x64** | `GhostMetal-Alpha-linux-x64.AppImage` & `.deb` | `ubuntu-24.04` - isolated Secret Service/Xvfb session with Chromium sandbox, packaged `app.asar` Office round-trip, external Python workers | Unsigned Alpha (`SHA256SUMS.txt` published) |
 
-### Quick Start & Signature Verification
+### Quick Start
 
-1. Download your platform archive together with `SHA256SUMS`, `SHA256SUMS.sig`, and `allowed_signers` from [`v0.2.2-rc.5`](https://github.com/dentalaart-bit/ghostmetal-harness/releases/tag/v0.2.2-rc.5).
-2. Verify the Ed25519 signature (`SHA256:K8kp3hOssRwG5b/Flrd5SGqU0YsHwEHBKQXnvqeUAiE`) and SHA-256 checksum:
-
-```bash
-# Linux / macOS
-ssh-keygen -Y verify -f allowed_signers -I 278373753+dentalaart-bit@users.noreply.github.com -n file -s SHA256SUMS.sig < SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
-```
-
-```powershell
-# Windows (PowerShell)
-cmd /c "ssh-keygen -Y verify -f allowed_signers -I 278373753+dentalaart-bit@users.noreply.github.com -n file -s SHA256SUMS.sig < SHA256SUMS"
-Get-FileHash .\ghostmetal-preview-0.2.2-rc.5-win-x64-unpacked.zip -Algorithm SHA256
-```
-
-3. **Launch:**
-   - **Windows x64:** Extract the ZIP into a short directory (e.g. `C:\GMPreview`) and run `GhostMetal Preview\GhostMetal Preview.exe`. See [docs/windows-preview.md](docs/windows-preview.md).
-   - **Linux x64:** `chmod +x ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage && ./ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage --appimage-extract-and-run` (requires a running Secret Service and Chromium user namespaces).
-4. Open the **GhostMetal Account** button in the sidebar and paste your [GhostMetal](https://ghostmetal.io) API key.
+1. Download your platform installer and `SHA256SUMS.txt` from [Releases](https://github.com/Ghostmetal-AI/ghostmetal-harness/releases).
+2. Verify the SHA-256 checksum and follow the OS first-launch steps in [docs/alpha-install.md](docs/alpha-install.md) (includes Windows SmartScreen and macOS Gatekeeper `xattr -cr` instructions for unsigned Alpha builds).
+3. Launch **GhostMetal**, click **GhostMetal - Sign in** in the sidebar, and choose **Sign in with browser** or enter a `gm1_...` [GhostMetal](https://ghostmetal.io) API key.
 
 ---
 

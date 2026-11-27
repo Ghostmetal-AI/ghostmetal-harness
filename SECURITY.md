@@ -7,19 +7,21 @@ Use GitHub Security Advisories (**Security → Advisories → Report a vulnerabi
 
 ## Release Integrity & Verification
 
-Release tags and checksum manifests (`SHA256SUMS`) are signed with an Ed25519 SSH signing key:
-
-- **Fingerprint:** `SHA256:K8kp3hOssRwG5b/Flrd5SGqU0YsHwEHBKQXnvqeUAiE`
-- **Release assets:** `SHA256SUMS`, `SHA256SUMS.sig`, and `allowed_signers`
+Every automated Alpha release on [GitHub Releases](https://github.com/Ghostmetal-AI/ghostmetal-harness/releases) publishes `SHA256SUMS.txt` and `release-manifest.json` generated directly from the verified build receipts before upload.
 
 Verify downloaded release artifacts before running them:
 
 ```bash
-ssh-keygen -Y verify -f allowed_signers -I 278373753+dentalaart-bit@users.noreply.github.com -n file -s SHA256SUMS.sig < SHA256SUMS
-sha256sum -c --ignore-missing SHA256SUMS
+# macOS / Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
 ```
 
-> **Note on OS code signing:** Release checksums and Git tags are cryptographically signed with Ed25519, while platform CA code signing (Windows Authenticode) and Apple notarization are not yet enabled.
+```powershell
+# Windows (PowerShell)
+Get-FileHash .\GhostMetal-Alpha-win-x64-setup.exe -Algorithm SHA256
+```
+
+> **Note on OS code signing:** Alpha installers are built and gate-checked in GitHub Actions without Windows Authenticode or Apple Developer ID signing/notarization yet. See [docs/alpha-install.md](docs/alpha-install.md) for expected first-launch OS security prompts.
 
 ## Security & Privacy Architecture
 
