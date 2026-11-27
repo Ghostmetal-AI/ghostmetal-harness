@@ -153,13 +153,14 @@ test('managed-python alias noise is tolerated; unsupported interpreters get a cl
   await tolerant.configure({cachePath:path.join(root,'cache'),python:process.execPath});
   const chosen=await tolerant.python(await ownedCache(path.join(root,'cache'),{create:true}));
   assert.equal(chosen.target,target);assert.equal(chosen.pythonSha256.length,64);
+  const fakePython=path.join(root,'fake-python');
   const noisy=new LayaCore({stateDir:path.join(root,'state2'),pins:localPins,runProcess:async()=>'Downloading… no JSON object at all'});
-  await noisy.configure({cachePath:path.join(root,'cache2'),python:'C:/py/python.exe'});
+  await noisy.configure({cachePath:path.join(root,'cache2'),python:fakePython});
   await noisy.install();const noisyRun=noisy.operation;await noisyRun;
   assert.equal(noisy.phase,'error');assert.equal(noisy.error,'WORKER_OUTPUT_INVALID');
   assert.match((await noisy.status()).errorMessage,/посторонн/);
-  const unsupported=new LayaCore({stateDir:path.join(root,'state3'),pins:localPins,runProcess:async()=>JSON.stringify({python:'3.15',executable:'C:/py/python.exe',implementation:'CPython'})});
-  await unsupported.configure({cachePath:path.join(root,'cache3'),python:'C:/py/python.exe'});
+  const unsupported=new LayaCore({stateDir:path.join(root,'state3'),pins:localPins,runProcess:async()=>JSON.stringify({python:'3.15',executable:fakePython,implementation:'CPython'})});
+  await unsupported.configure({cachePath:path.join(root,'cache3'),python:fakePython});
   await unsupported.install();const unsupportedRun=unsupported.operation;await unsupportedRun;
   assert.equal(unsupported.phase,'error');assert.equal(unsupported.error,'PYTHON_TARGET_UNSUPPORTED');
   assert.match((await unsupported.status()).errorMessage,/CPython 3\.12/);
