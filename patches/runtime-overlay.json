@@ -126,10 +126,10 @@
         {
           "path": "lib/index.js",
           "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
-          "afterSha256": "7c994b988d0854f92be2df082a009105492ee340acfe7d14d4692f36e6ae1353",
+          "afterSha256": "3b69293b3e38940e2f8e7fe7e2a6f5e80ebf8da11a4f234209b84d01b340bdce",
           "guardVerified": false,
           "patch": "runtime/deepseek-ai--dsh-llm-pi-ai@0.2.2-rc.5/lib__index.js.patch.json",
-          "patchSha256": "51b1801754d6c60242f2550d23854371bc445d980a21f84bc570bc25c97182fa",
+          "patchSha256": "44b9a6696478192d7d275b60cc09d1ce41a921e4ba2a29d643e86b6887d5e7ba",
           "localTransportSafety": {
             "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
             "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",

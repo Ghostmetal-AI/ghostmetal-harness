@@ -3,7 +3,7 @@
   "encoding": "utf8",
   "offsets": "utf16-code-units",
   "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
-  "afterSha256": "7c994b988d0854f92be2df082a009105492ee340acfe7d14d4692f36e6ae1353",
+  "afterSha256": "3b69293b3e38940e2f8e7fe7e2a6f5e80ebf8da11a4f234209b84d01b340bdce",
   "edits": [
     {
       "offset": 0,
@@ -44,6 +44,11 @@
       "offset": 71353,
       "remove": "\t\t\t\t\tmessage: text,\n\t\t\t\t\tcode: classifyPiAiError(text)\n",
       "insert": "\t\t\t\t\tmessage: formatTransportDiagnostic(text, message.transportDiagnostic) + (uncertainTransport ? \"\\nСоединение прервано; полученная часть ответа, если она была, сохранена. Автоматический повтор не выполнен: сервер мог уже принять запрос.\" : \"\"),\n\t\t\t\t\tcode: uncertainTransport ? \"TRANSPORT_OUTCOME_UNKNOWN\" : originalCode\n"
+    },
+    {
+      "offset": 96492,
+      "remove": "",
+      "insert": "\t\t\t\t\t\t// Latch watchdog.signal.reason before consumer.abort: Node 24.21+ AbortSignal.any lazily scans source signals on first read.\n\t\t\t\t\t\tvoid watchdog.signal.reason;\n"
     }
   ]
 }
