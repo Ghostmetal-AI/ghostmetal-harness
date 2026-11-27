@@ -47,27 +47,27 @@ function renderer() {
       if (!Account || !Workbench) throw Error('Real client did not register its component');
       const useSessions = selector => selector({byId: {synthetic: {id: 'synthetic', retainedBy: {mainView: 1}}}});
       ReactDOM.createRoot(find('#footer')).render(h(React.Fragment, null, h(Account, {wide: true, openSettings() {throw Error('No settings navigation in fixture');}}), h(Workbench, {useSessions})));
-      for (let n = 0; n < 120; n++) { await wait(); if (document.querySelector('[aria-label="Аккаунт GhostMetal"][role="dialog"] [role="alert"]')) return; }
+      for (let n = 0; n < 120; n++) { await wait(); if (document.querySelector('[aria-label="GhostMetal Account"][role="dialog"] [role="alert"]')) return; }
       throw Error('Account component did not settle');
     },
     async workbench() {
-      find('[aria-label="Закрыть аккаунт"]').click(); await wait();
-      find('[title="Память, документы и проверки"]').click(); await wait();
-      const dialog = find('[aria-label="Рабочая память"][role="dialog"]');
-      textButton('Документы', dialog).click(); await wait();
-      textButton('Найти', dialog).click();
+      find('[aria-label="Close account"]').click(); await wait();
+      find('[title="Memory, documents, and checks"]').click(); await wait();
+      const dialog = find('[aria-label="Working memory"][role="dialog"]');
+      textButton('Documents', dialog).click(); await wait();
+      textButton('Search', dialog).click();
       for (let n = 0; n < 120; n++) { await wait(); if (dialog.querySelector('article')) return; }
       throw Error('Workbench component did not settle');
     },
     async inspect(kind, dark) {
       document.body.toggleAttribute('data-ds-dark-theme', dark); await wait();
       const checks = [], c = (name, el, prop, tok) => checks.push(check(name, el, prop, tok));
-      const footer = find('[title="Аккаунт GhostMetal"]');
+      const footer = find('[title="GhostMetal Account"]');
       c('footer.background', footer, 'backgroundColor', '--dsw-alias-button-elevated-fill');
       c('footer.text', footer, 'color', '--dsw-alias-label-primary');
-      c('workbench-launcher.text', find('[title="Память, документы и проверки"]'), 'color', '--dsw-alias-label-primary');
+      c('workbench-launcher.text', find('[title="Memory, documents, and checks"]'), 'color', '--dsw-alias-label-primary');
       if (kind === 'account') {
-        const modal = find('[aria-label="Аккаунт GhostMetal"][role="dialog"]');
+        const modal = find('[aria-label="GhostMetal Account"][role="dialog"]');
         c('modal.background', modal, 'backgroundColor', '--dsw-alias-bg-layer-2');
         c('modal.text', modal, 'color', '--dsw-alias-label-primary');
         c('mask.background', modal.parentElement, 'backgroundColor', '--dsw-alias-bg-mask-1');
@@ -80,7 +80,7 @@ function renderer() {
         c('error.background', find('[role="alert"]', modal), 'backgroundColor', '--dsw-alias-interactive-bg-hover-danger');
         c('secondary.text', modal.lastElementChild, 'color', '--dsw-alias-label-secondary');
       } else {
-        const backdrop = find('[aria-label="Рабочая память"][role="dialog"]'), modal = find('section', backdrop);
+        const backdrop = find('[aria-label="Working memory"][role="dialog"]'), modal = find('section', backdrop);
         c('modal.background', modal, 'backgroundColor', '--dsw-alias-bg-layer-2');
         c('modal.text', modal, 'color', '--dsw-alias-label-primary');
         c('mask.background', backdrop, 'backgroundColor', '--dsw-alias-bg-mask-1');
@@ -92,11 +92,11 @@ function renderer() {
         c('link.text', find('article a', modal), 'color', '--dsw-alias-link');
         c('secondary.text', find('article small', modal), 'color', '--dsw-alias-label-secondary');
       }
-      const modal = kind === 'account' ? find('[aria-label="Аккаунт GhostMetal"][role="dialog"]') : find('[aria-label="Рабочая память"][role="dialog"] > section');
+      const modal = kind === 'account' ? find('[aria-label="GhostMetal Account"][role="dialog"]') : find('[aria-label="Working memory"][role="dialog"] > section');
       const box = el => { const r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height}; };
       const within = (r, outer) => r.width>0&&r.height>0&&r.left>=outer.left-1&&r.top>=outer.top-1&&r.right<=outer.right+1&&r.bottom<=outer.bottom+1;
       const viewport={left:0,top:0,right:innerWidth,bottom:innerHeight},bounds={modal:box(modal),input:box(find('input',modal)),footer:box(footer)};
-      const close = kind==='account' ? find('[aria-label="Закрыть аккаунт"]',modal) : textButton('Закрыть',modal);
+      const close = kind==='account' ? find('[aria-label="Close account"]',modal) : textButton('Close',modal);
       bounds.close=box(close);
       checks.push({name:'modal.withinViewport',pass:within(bounds.modal,viewport)});
       checks.push({name:'footer.withinViewport',pass:within(bounds.footer,viewport)});

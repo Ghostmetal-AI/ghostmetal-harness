@@ -1,5 +1,35 @@
 window.__ModuleLoader__.load({id:'@ghostmetal/harness-next-prompt',factory:require=>{
-  const React=require('react'),h=React.createElement;
+  const React=require('react'),h=React.createElement,langSubs=new Set();
+  let langWatching=false;
+  const readLang=()=>typeof document!=='undefined'&&/^ru\b/i.test(document.documentElement?.lang||'')?'ru':'en';
+  const subLang=fn=>{
+    if(!langWatching&&typeof MutationObserver==='function'&&typeof document!=='undefined'&&document.documentElement){
+      langWatching=true;
+      new MutationObserver(()=>{for(const f of langSubs)f();}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+    }
+    langSubs.add(fn);return()=>langSubs.delete(fn);
+  };
+  const useLang=()=>typeof React.useSyncExternalStore==='function'?React.useSyncExternalStore(subLang,readLang,readLang):readLang();
+  const COPY={
+    en:{
+      toggleTitle:'Suggest the next message. Suggestions are never sent automatically.',
+      on:'Suggestions: on',
+      off:'Suggestions: off',
+      insertTitle:'Insert into the input field. Sending is a separate action.',
+      insertAria:'Insert suggestion: ',
+      dismissAria:'Dismiss suggestion',
+      dismissTitle:'Dismiss · Esc',
+    },
+    ru:{
+      toggleTitle:'Предлагать следующее сообщение. Подсказка не отправляется автоматически.',
+      on:'Подсказки: вкл',
+      off:'Подсказки: выкл',
+      insertTitle:'Вставить в поле ввода. Отправка - отдельным действием.',
+      insertAria:'Вставить подсказку: ',
+      dismissAria:'Скрыть подсказку',
+      dismissTitle:'Скрыть · Esc',
+    },
+  };
   return {inject:['slots','connection'],apply(ctx){
     const preference='ghostmetal.nextPrompt.enabled.v1', listeners=new Set(), attempted=new Set();
     let enabled=true;try{enabled=localStorage.getItem(preference)!=='false';}catch{}
@@ -8,8 +38,9 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-next-prompt',factory:requi
     const toggle=()=>{enabled=!enabled;try{localStorage.setItem(preference,String(enabled));}catch{}for(const fn of listeners)fn();};
     async function call(method,args){const r=await ctx.connection.rpc.call('/api','gmNextPrompt/'+method,{args:args===undefined?{}:{args}});if(!r.ok)throw Error('Unavailable');return r.value;}
     const base={font:'inherit',color:'inherit',background:'transparent',border:0,cursor:'pointer'};
-    function Toggle(){const active=useEnabled();return h('button',{type:'button',style:{...base,fontSize:'var(--dsh-content-font-size-secondary, 13px)',lineHeight:'calc(20px + var(--dsh-content-font-delta-secondary, 0px))',padding:'1px 8px',borderRadius:'var(--dsw-radius-sm)',whiteSpace:'nowrap',color:'var(--dsw-alias-label-tertiary)'},onClick:toggle,'aria-pressed':active,title:'Предлагать следующее сообщение. Подсказка не отправляется автоматически.'},active?'Подсказки: вкл':'Подсказки: выкл');}
+    function Toggle(){const active=useEnabled(),t=COPY[useLang()];return h('button',{type:'button',style:{...base,fontSize:'var(--dsh-content-font-size-secondary, 13px)',lineHeight:'calc(20px + var(--dsh-content-font-delta-secondary, 0px))',padding:'1px 8px',borderRadius:'var(--dsw-radius-sm, 6px)',whiteSpace:'nowrap',color:'var(--dsw-alias-label-tertiary)'},onClick:toggle,'aria-pressed':active,title:t.toggleTitle},active?t.on:t.off);}
     function Suggestion({sessionId,useSession,useProjection,useInput,inputActions}){
+      const t=COPY[useLang()];
       const active=useEnabled(), running=useSession(s=>s.running), opening=useSession(s=>s.openState), pending=useSession(s=>s.pendingSubmissions.length);
       const view=useProjection('gmNextPrompt'), input=useInput(s=>s), [hint,setHint]=React.useState(null), serial=React.useRef(0), current=React.useRef(null), root=React.useRef(null);
       current.current={sessionId,input,running,pending,view,active};
@@ -47,10 +78,10 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-next-prompt',factory:requi
         document.addEventListener('keydown',onKey,true);return()=>document.removeEventListener('keydown',onKey,true);
       },[hint,eligible,accept,dismiss]);
       if(!hint||!eligible||hint.identity!==identity)return null;
-      return h('div',{ref:root,'data-gm-next-prompt':'true',style:{boxSizing:'border-box',width:'calc(100% - 32px)',maxWidth:'var(--dsh-composer-card-max-width, 760px)',margin:'0 auto 8px',display:'flex',alignItems:'center',gap:8,border:'1px solid var(--dsw-alias-border-l1)',borderRadius:12,padding:'8px 12px',color:'var(--dsw-alias-label-secondary)',background:'var(--dsw-alias-bg-base)'}},
-        h('button',{type:'button',onClick:accept,title:'Вставить в поле ввода. Отправка — отдельным действием.',style:{...base,flex:1,textAlign:'left',fontSize:13,lineHeight:1.5,overflowWrap:'anywhere'},'aria-label':'Вставить подсказку: '+hint.text},hint.text),
-        h('span',{'aria-hidden':true,style:{fontSize:11,color:'var(--dsw-alias-label-tertiary)'}},'Tab'),
-        h('button',{type:'button',onClick:dismiss,'aria-label':'Скрыть подсказку',title:'Скрыть · Esc',style:{...base,padding:4}},'×'));
+      return h('div',{ref:root,'data-gm-next-prompt':'true',style:{boxSizing:'border-box',width:'calc(100% - 32px)',maxWidth:'var(--dsh-composer-card-max-width, 760px)',margin:'0 auto 8px',display:'flex',alignItems:'center',gap:10,border:'1px solid var(--dsw-alias-border-l3)',borderRadius:'var(--dsw-radius-md, 10px)',padding:'8px 12px',color:'var(--dsw-alias-label-secondary)',background:'var(--dsw-alias-bg-base)'}},
+        h('button',{type:'button',onClick:accept,title:t.insertTitle,style:{...base,flex:1,textAlign:'left',fontSize:13,lineHeight:1.5,overflowWrap:'anywhere'},'aria-label':t.insertAria+hint.text},hint.text),
+        h('span',{'aria-hidden':true,style:{fontFamily:'var(--ds-font-family-code)',fontSize:12,lineHeight:'18px',padding:'1px 6px',border:'1px solid var(--dsw-alias-border-l3)',borderRadius:'var(--dsw-radius-sm, 6px)',color:'var(--dsw-alias-label-tertiary)',flexShrink:0}},'Tab'),
+        h('button',{type:'button',onClick:dismiss,'aria-label':t.dismissAria,title:t.dismissTitle,style:{...base,padding:'4px 6px',color:'var(--dsw-alias-label-tertiary)',fontSize:15,lineHeight:1}},'×'));
     }
     ctx.slots.inject('conversation.input.dock',()=>ctx.slots.register({name:'conversation.input.dock',id:'gm-next-prompt',order:50},Suggestion));
     ctx.slots.inject('conversation.composer.dock',()=>ctx.slots.register({name:'conversation.composer.dock',id:'gm-next-prompt-toggle',order:50},Toggle));

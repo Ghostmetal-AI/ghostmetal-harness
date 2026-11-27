@@ -21,7 +21,7 @@ export async function verifySidebarClient(nativeRoot) {
   const pending = [], calls = [], timers = new Map(); let timerId = 0;
   const loader = text => {
     let loaded;
-    vm.runInNewContext(text, {window: {...dom.window, __ModuleLoader__: {load(value) {loaded = value;}}}, setInterval(fn) {timers.set(++timerId, fn); return timerId;}, clearInterval(id) {timers.delete(id);}, console});
+    vm.runInNewContext(text, {window: {...dom.window, MutationObserver: dom.window.MutationObserver, __ModuleLoader__: {load(value) {loaded = value;}}}, setInterval(fn) {timers.set(++timerId, fn); return timerId;}, clearInterval(id) {timers.delete(id);}, console});
     return loaded;
   };
   try {
@@ -64,12 +64,12 @@ export async function verifySidebarClient(nativeRoot) {
     const answer = async (call, value) => act(async () => call.deferred.resolve({ok: true, value}));
     const status = id => ({phase: 'ready', projectLabel: 'workspace-' + id, library: {documents: id === 'a' ? 2 : 3, watching: false, status: 'index_required', semantic: {mode: 'not_loaded'}}, memory: {records: 0}, jobs: []});
     await select('a'); await act(async () => root.render(React.createElement(component, {useSessions})));
-    await click('◈ Рабочая память'); await answer(take('workspaceStatus', 'a'), status('a'));
-    assert(text().includes('workspace-a')); assert(text().includes('Фоновое наблюдение выключено'));
-    assert(!text().includes('Наблюдение за изменениями файлов включено')); assert(!text().includes('поиска загружается'));
-    await click('Обновить индекс'); const index = take('workspaceIndex', 'a'); assert.deepEqual(JSON.parse(JSON.stringify(index.args)), {sessionId: 'a'});
+    await click('Working memory'); await answer(take('workspaceStatus', 'a'), status('a'));
+    assert(text().includes('workspace-a')); assert(text().includes('Manual refresh'));
+    assert(!text().includes('Loading local model'));
+    await click('Rebuild index'); const index = take('workspaceIndex', 'a'); assert.deepEqual(JSON.parse(JSON.stringify(index.args)), {sessionId: 'a'});
     await answer(index, {id: 'index-a'}); await answer(take('workspaceStatus', 'a'), status('a'));
-    await click('Документы');
+    await click('Documents');
     await act(async () => {
       const input = dom.window.document.querySelector('input');
       Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set.call(input, 'shared marker');
@@ -83,11 +83,16 @@ export async function verifySidebarClient(nativeRoot) {
     await answer(oldSearch, {results: [{text: 'obsolete-search-a'}]}); assert(!text().includes('obsolete-search-a'));
     await answer(newAStatus, status('a')); assert(text().includes('workspace-a'));
     await act(async () => {for (const tick of timers.values()) tick();}); const oldPoll = take('workspaceStatus', 'a');
-    await click('Документы'); await answer(oldPoll, {...status('a'), results: [{text: 'obsolete-poll'}]}); assert(!text().includes('obsolete-poll'));
-    await click('Состояние'); const closedPoll = take('workspaceStatus', 'a'); await click('Закрыть');
+    await click('Documents'); await answer(oldPoll, {...status('a'), results: [{text: 'obsolete-poll'}]}); assert(!text().includes('obsolete-poll'));
+    await click('Status'); const closedPoll = take('workspaceStatus', 'a');
+    // Verify live Russian language switch via <html lang="ru">
+    await act(async () => { dom.window.document.documentElement.lang = 'ru'; await new Promise(r => setImmediate(r)); });
+    assert(text().includes('Рабочая память'));
+    await click('Закрыть');
+    await act(async () => { dom.window.document.documentElement.lang = 'en'; await new Promise(r => setImmediate(r)); });
     assert.equal(timers.size, 0); await answer(closedPoll, status('a')); assert.equal(dom.window.document.querySelector('[role="dialog"]'), null);
-    await select(undefined); const before = calls.length; await click('◈ Рабочая память');
-    assert.equal(calls.length, before); assert(text().includes('Выберите чат в рабочей папке проекта'));
+    await select(undefined); const before = calls.length; await click('Working memory');
+    assert.equal(calls.length, before); assert(text().includes('Select a chat in a project workspace first'));
     assert(!calls.some(call => ['search', 'refresh', 'status'].includes(call.method)), 'sidebar must not fall back to legacy unscoped library RPCs');
     return {status: 'SIDEBAR_DOM_PASSED', nativeUiSessionAdapter: Boolean(nativeRoot), react: React.version, mainViewSelection: true, scopedIndexAndSearch: true, lateSearchAndPollIgnored: true, noSelectionRefused: true, paidCalls: 0};
   } finally {

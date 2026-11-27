@@ -15,7 +15,7 @@ test('real settings DOM only reads on open, installs by click and exposes cancel
     module.apply({slots:{inject(_name,fn){fn();},register(options,body){assert.equal(options.name,'settings.general.item');component=body;}},connection:{rpc:{async call(_path,method,args){const name=method.split('/')[1];calls.push({name,args});if(name==='install'){state.phase='downloading';state.active=true;}if(name==='cancel'){state.phase='cancelled';state.active=false;}return{ok:true,value:structuredClone(state)};}}}});
     await act(async()=>root.render(React.createElement(component)));assert.deepEqual(calls.map(row=>row.name),['status']);
     const click=async label=>act(async()=>{const button=[...dom.window.document.querySelectorAll('button')].find(row=>row.textContent===label);assert(button);button.click();});
-    await click('Скачать и установить');assert.deepEqual(calls.map(row=>row.name),['status','configure','install']);assert(dom.window.document.body.textContent.includes('Отменить загрузку'));
-    await click('Отменить загрузку');assert.equal(calls.at(-1).name,'cancel');assert(dom.window.document.body.textContent.includes('Установка отменена'));
+    await click('Download and install');assert.deepEqual(calls.map(row=>row.name),['status','configure','install']);assert(dom.window.document.body.textContent.includes('Cancel download'));
+    await click('Cancel download');assert.equal(calls.at(-1).name,'cancel');assert(dom.window.document.body.textContent.includes('Installation cancelled'));
   }finally{await act(async()=>root.unmount());dom.window.close();for(const [key,descriptor]of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });

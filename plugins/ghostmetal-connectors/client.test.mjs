@@ -16,7 +16,7 @@ test('MCP settings loads through the real no-argument status contract and enable
   }}}});
   component();effects[0]();await new Promise(resolve=>setImmediate(resolve));index=0;let tree=component();
   assert.deepEqual(calls,[{prefix:'/api',method:'gmConnectors/status',wire:{args:{}}}]);
-  const add=find(tree,node=>node.type==='button'&&node.children.includes('Добавить подключение'));
+  const add=find(tree,node=>node.type==='button'&&node.children.includes('Add connector'));
   assert.equal(add.props.disabled,false);add.props.onClick();index=0;tree=component();
   const form=find(tree,node=>node.type==='form');assert(form);form.props.onSubmit({preventDefault(){}});await new Promise(resolve=>setImmediate(resolve));
   assert.equal(calls[1].method,'gmConnectors/save');assert.equal(calls[1].wire.args.args.preset,'deepseek');

@@ -7,7 +7,7 @@ import { inspectSource } from '../source-policy.mjs';
 import { verifyCuratedPack } from './source-pack.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const sourceExtensions = new Set(['.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.md', '.py', '.ps1', '.txt', '.css', '.svg', '.png', '.ico']);
+const sourceExtensions = new Set(['.js', '.mjs', '.cjs', '.json', '.yml', '.yaml', '.md', '.py', '.ps1', '.txt', '.css', '.svg', '.png', '.ico', '.woff2']);
 
 export async function copyPlugins(source, destination, { prefix = 'plugins' } = {}) {
   async function collect() {
@@ -25,7 +25,7 @@ export async function copyPlugins(source, destination, { prefix = 'plugins' } = 
       const bytes = await fs.readFile(filename);
       const findings = inspectSource(prefix + '/' + name, bytes.toString('utf8'));
       if (findings.length) throw new Error(`PLUGIN_SOURCE_POLICY_FAILED: ${name}: ${findings.join(',')}`);
-      if (!['.png', '.ico'].includes(path.extname(entry.name))) {
+      if (!['.png', '.ico', '.woff2'].includes(path.extname(entry.name))) {
         const text = bytes.toString('utf8');
         if (/(?:[A-Za-z]:[\\/]+Users[\\/]|gm1_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9]{24,})/i.test(text)) throw new Error(`PRIVATE_OR_MACHINE_PATH_PLUGIN_SOURCE: ${name}`);
       }

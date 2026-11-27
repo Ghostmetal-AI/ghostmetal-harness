@@ -43,7 +43,7 @@ function renderer({composite}){
     async closed(){await until(()=>!document.querySelector('[data-gm-next-prompt]'),'hint dismissed');},
     async inspect(){
       await frame();const checks=[],bounds={},viewport={width:innerWidth,height:innerHeight};
-      for(const [name,el]of [['toggle',toggle()],['hint',hint()],['accept',get('[data-gm-next-prompt] button')],['dismiss',get('[aria-label="Скрыть подсказку"]')]]){
+      for(const [name,el]of [['toggle',toggle()],['hint',hint()],['accept',get('[data-gm-next-prompt] button')],['dismiss',get('[aria-label="Dismiss suggestion"]')]]){
         const r=el.getBoundingClientRect();bounds[name]={left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:r.width,height:r.height};
         checks.push({name:name+'.withinViewport',pass:r.width>0&&r.height>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1});
         const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);checks.push({name:name+'.hitTarget',pass:hit===el||el.contains(hit)});
@@ -84,7 +84,7 @@ async function main(config){
       const bytes=img.toPNG();record.screenshot='next-prompt-'+record.phase+'.png';record.screenshotSha256=createHash('sha256').update(bytes).digest('hex');await fs.writeFile(path.join(config.output,record.screenshot),bytes);result.phases.push(record);
     }
     await click('[data-gm-next-prompt] button');await execute('nextFixture.accepted()');
-    await execute('nextFixture.newTurn()');await click('[aria-label="Скрыть подсказку"]');await execute('nextFixture.closed()');
+    await execute('nextFixture.newTurn()');await click('[aria-label="Dismiss suggestion"]');await execute('nextFixture.closed()');
     await execute('nextFixture.newTurn()');await click('[aria-pressed]');await execute('nextFixture.disabled()');
     result.calls=await execute('nextFixture.calls');result.browserErrors=await execute('nextFixture.errors');result.insertions=await execute('nextFixture.insertions.length');
     assert.equal(result.insertions,1);assert(result.calls.every(x=>['gmNextPrompt/suggest','gmNextPrompt/cancel',...(config.composite?['gmImageSettings/status']:[])].includes(x)));assert.deepEqual(result.network,[]);assert.deepEqual(result.consoleErrors,[]);assert.deepEqual(result.browserErrors,[]);

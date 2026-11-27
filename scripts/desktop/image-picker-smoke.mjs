@@ -49,10 +49,10 @@ function renderer(){
   function find(selector,context=document){const el=context.querySelector(selector);if(!el)throw Error('MISSING_ELEMENT: '+selector);return el;}
   const host=kind=>find('#'+kind);
   const picker=kind=>find('[data-gm-image-picker]',host(kind));
-  const button=kind=>find('button[aria-label="Выбор модели изображений"]',host(kind));
-  const select=kind=>find('select',host(kind));
-  const popup=kind=>select(kind).closest('label').parentElement;
-  const close=kind=>{const el=[...popup(kind).querySelectorAll('button')].find(b=>b.textContent==='Закрыть');if(!el)throw Error('MISSING_CLOSE');return el;};
+  const button=kind=>find('button[aria-label="Select image model"]',host(kind));
+  const popup=kind=>find('[data-gm-image-menu="true"]',host(kind));
+  const optionsOf=kind=>[...popup(kind).querySelectorAll('[role="menuitemradio"][data-gm-image-option]')];
+  const optionOf=(kind,value)=>{const el=popup(kind).querySelector('[role="menuitemradio"][data-gm-image-option='+JSON.stringify(value)+']');if(!el)throw Error('MISSING_OPTION: '+value);return el;};
   function rect(el){const r=el.getBoundingClientRect();return{x:r.x,y:r.y,width:r.width,height:r.height,top:r.top,left:r.left,right:r.right,bottom:r.bottom};}
   function inViewport(r){return r.width>0&&r.height>0&&r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1;}
   function hit(el){const r=rect(el),target=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return target===el||el.contains(target);}
@@ -66,8 +66,8 @@ function renderer(){
     async held(kind){await until(()=>held.some(item=>item.kind===kind),'held '+kind);},
     async release(kind){const index=held.findIndex(item=>item.kind===kind);if(index<0)throw Error('NO_HELD_RPC');held.splice(index,1)[0].resolve();await frame();},
     async settle(){await frame();await frame();},
-    async startChoice(kind,value){const el=select(kind);if(el.disabled)throw Error('SELECT_DISABLED');el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));await frame();},
-    async selection(value){await until(()=>model===value&&['dock','settings'].every(k=>button(k).textContent.includes(value==='auto'?'Авто':value)),'settled preference');},
+    async startChoice(kind,value){const el=optionOf(kind,value);if(el.disabled)throw Error('OPTION_DISABLED');el.click();await frame();},
+    async selection(value){await until(()=>model===value&&['dock','settings'].every(k=>button(k).textContent.includes(value==='auto'?'Auto':value)),'settled preference');},
     alerts(){return [...document.querySelectorAll('[role="alert"]')].map(el=>el.textContent);},
     async mount(){
       const Dock=slots.get('conversation.composer.dock'),Settings=slots.get('settings.general.item');
@@ -75,35 +75,37 @@ function renderer(){
       const useSession=selector=>selector({running:false});
       ReactDOM.createRoot(host('dock')).render(h(Dock,{sessionId:'synthetic-session',useSession}));
       ReactDOM.createRoot(host('settings')).render(h(Settings));
-      await until(()=>button('dock').textContent.includes('Авто')&&button('settings').textContent.includes('Авто'),'initial status');
+      await until(()=>button('dock').textContent.includes('Auto')&&button('settings').textContent.includes('Auto'),'initial status');
     },
-    target(kind,name){const el=name==='close'?close(kind):button(kind),r=rect(el);if(!inViewport(r)||!hit(el))throw Error('CLICK_TARGET_NOT_VISIBLE: '+kind+'.'+name);return {x:r.left+r.width/2,y:r.top+r.height/2};},
-    async opened(kind){await until(()=>host(kind).querySelectorAll('select option').length===4,kind+' catalog');},
-    async closed(kind){await until(()=>!host(kind).querySelector('select')&&button(kind).getAttribute('aria-expanded')==='false',kind+' close');},
+    target(kind,name){const el=name==='launcher'?button(kind):optionOf(kind,name),r=rect(el);if(!inViewport(r)||!hit(el))throw Error('CLICK_TARGET_NOT_VISIBLE: '+kind+'.'+name);return {x:r.left+r.width/2,y:r.top+r.height/2};},
+    async opened(kind){await until(()=>host(kind).querySelectorAll('[data-gm-image-option]').length===4,kind+' catalog');},
+    async closed(kind){await until(()=>!host(kind).querySelector('[data-gm-image-menu]')&&button(kind).getAttribute('aria-expanded')==='false',kind+' close');},
     async theme(dark){document.body.toggleAttribute('data-ds-dark-theme',dark);await frame();},
     async choose(kind,value){
-      const el=select(kind);if(el.disabled)throw Error('SELECT_DISABLED');
-      const option=[...el.options].find(x=>x.value===value);if(!option||option.disabled)throw Error('OPTION_UNAVAILABLE');
-      const before=calls.length;el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));
-      await until(()=>!select(kind).disabled&&select(kind).value===value&&['dock','settings'].every(k=>button(k).textContent.includes(value==='auto'?'Авто':value)),kind+' '+value);
+      const el=optionOf(kind,value);if(el.disabled)throw Error('OPTION_UNAVAILABLE');
+      const before=calls.length;el.click();
+      await until(()=>!host(kind).querySelector('[data-gm-image-menu]')&&['dock','settings'].every(k=>button(k).textContent.includes(value==='auto'?'Auto':value)),kind+' '+value);
       if(!calls.slice(before).some(c=>c.method==='gmImageSettings/set'&&c.model===value))throw Error('SELECTION_NOT_PERSISTED');
     },
     async inspect(kind){
-      await frame();const elements={launcher:button(kind),popup:popup(kind),select:select(kind),close:close(kind)};
+      await frame();const pop=popup(kind),autoOpt=optionOf(kind,'auto');
+      const elements={launcher:button(kind),popup:pop,firstOption:autoOpt};
       const bounds=Object.fromEntries(Object.entries(elements).map(([name,el])=>[name,rect(el)])),checks=[];
-      for(const [name,el]of Object.entries(elements))checks.push({name:kind+'.'+name+'.withinViewport',pass:inViewport(bounds[name])});
-      for(const name of ['select','close'])checks.push({name:kind+'.'+name+'.hitTarget',pass:hit(elements[name])});
+      for(const [name]of Object.entries(elements))checks.push({name:kind+'.'+name+'.withinViewport',pass:inViewport(bounds[name])});
+      checks.push({name:kind+'.noNestedSelect',pass:!pop.querySelector('select')});
+      checks.push({name:kind+'.firstOption.hitTarget',pass:hit(autoOpt)});
+      checks.push({name:kind+'.noHorizontalOverflow',pass:pop.scrollWidth<=pop.clientWidth+1});
       checks.push({name:kind+'.placement',pass:kind==='dock'?bounds.popup.bottom<=bounds.launcher.top+1:bounds.popup.top>=bounds.launcher.bottom-1});
       checks.push({name:kind+'.anchored',pass:bounds.popup.left<=bounds.launcher.right&&bounds.popup.right>=bounds.launcher.left});
       checks.push({name:kind+'.profileScope',pass:picker(kind).dataset.gmImagePicker==='default'});
-      const options=[...elements.select.options].map(o=>({value:o.value,disabled:o.disabled,label:o.textContent}));
+      const options=optionsOf(kind).map(o=>({value:o.dataset.gmImageOption,disabled:o.disabled,checked:o.getAttribute('aria-checked')==='true',label:o.textContent}));
       checks.push({name:kind+'.autoOption',pass:options.some(o=>o.value==='auto'&&!o.disabled)});
       checks.push({name:kind+'.manualOptions',pass:options.filter(o=>['qwen-image-fixture','moss-fixture'].includes(o.value)&&!o.disabled).length===2});
       checks.push({name:kind+'.unavailableOption',pass:options.some(o=>o.value==='unavailable-fixture'&&o.disabled)});
       checks.push(themeCheck(kind+'.launcherColor',elements.launcher,'color','--dsw-alias-label-tertiary'));
       checks.push(themeCheck(kind+'.menuBackground',elements.popup,'backgroundColor','--dsw-specific-menu'));
-      checks.push(themeCheck(kind+'.selectBackground',elements.select,'backgroundColor','--dsw-alias-bg-layer-2'));
-      return {kind,dark:document.body.hasAttribute('data-ds-dark-theme'),viewport:{width:innerWidth,height:innerHeight},bounds,checks,options,selection:elements.select.value};
+      const active=options.find(o=>o.checked)?.value??'';
+      return {kind,dark:document.body.hasAttribute('data-ds-dark-theme'),viewport:{width:innerWidth,height:innerHeight},bounds,checks,options,selection:active};
     }
   };
 }
@@ -137,9 +139,9 @@ async function electronMain(config){
       await execute('pickerFixture.theme('+dark+')');const label=size+(dark?'-dark':'-light');
       for(const kind of ['dock','settings']){
         await click(kind,'launcher');await execute('pickerFixture.opened('+JSON.stringify(kind)+')');await snapshot(kind,label+'-auto');
-        await execute('pickerFixture.choose('+JSON.stringify(kind)+',"moss-fixture")');await snapshot(kind,label+'-manual');
-        await execute('pickerFixture.choose('+JSON.stringify(kind)+',"auto")');
-        await click(kind,'close');await execute('pickerFixture.closed('+JSON.stringify(kind)+')');
+        await click(kind,'moss-fixture');await execute('pickerFixture.closed('+JSON.stringify(kind)+')');await execute('pickerFixture.selection("moss-fixture")');
+        await click(kind,'launcher');await execute('pickerFixture.opened('+JSON.stringify(kind)+')');await snapshot(kind,label+'-manual');
+        await click(kind,'auto');await execute('pickerFixture.closed('+JSON.stringify(kind)+')');await execute('pickerFixture.selection("auto")');
       }
     }
     // Keep a real top-layer popover open across viewport and theme changes.
@@ -160,7 +162,7 @@ async function electronMain(config){
     result.interactions.push({name:'sameLauncherToggle',pass:true,repeats:6});
     // A catalog response from a closed view must not affect a reopened view.
     await execute('pickerFixture.hold("catalog")');await click('dock','launcher');await execute('pickerFixture.held("catalog")');
-    await click('dock','close');await execute('pickerFixture.closed("dock")');
+    await click('dock','launcher');await execute('pickerFixture.closed("dock")');
     await click('dock','launcher');await execute('pickerFixture.opened("dock")');await execute('pickerFixture.release("catalog")');
     assert.deepEqual(await execute('pickerFixture.alerts()'),[]);
     for(const [i,width,height]of [[0,1280,900],[1,480,420],[2,800,600],[3,480,420],[4,1024,768],[5,480,420]]){
@@ -173,8 +175,9 @@ async function electronMain(config){
     await click('settings','launcher');await execute('pickerFixture.opened("settings")');
     await execute('pickerFixture.choose("settings","qwen-image-fixture")');
     await execute('pickerFixture.release("set")');await execute('pickerFixture.selection("qwen-image-fixture")');
-    assert.equal(await execute('document.querySelector("#settings select").value'),'qwen-image-fixture');
-    await execute('pickerFixture.choose("settings","auto")');await click('settings','close');await execute('pickerFixture.closed("settings")');
+    await click('settings','launcher');await execute('pickerFixture.opened("settings")');
+    assert.equal(await execute('document.querySelector("#settings [data-gm-image-option=\\"qwen-image-fixture\\"]").getAttribute("aria-checked")'),'true');
+    await execute('pickerFixture.choose("settings","auto")');await execute('pickerFixture.closed("settings")');
     result.interactions.push({name:'lateSetResponsePreservesNewerPreference',pass:true});
     result.rpcCalls=await execute('pickerFixture.calls');
     assert.equal(result.rpcCalls.filter(c=>c.method==='gmImageSettings/set').length,27);
@@ -199,16 +202,25 @@ const assets=[...['base.css','corner-shape.css','design-platform.css','focus.css
   {kind:'script',file:path.join(path.dirname(resolveSource.resolve('react/package.json')),'umd/react.development.js')},
   {kind:'script',file:path.join(path.dirname(resolveSource.resolve('react-dom/package.json')),'umd/react-dom.development.js')}];
 const provenance=[];
-for(const [i,asset]of assets.entries()){const bytes=await fs.readFile(asset.file);asset.copy='asset-'+i+path.extname(asset.file);await fs.writeFile(path.join(output,asset.copy),bytes,{flag:'wx'});provenance.push({name:path.basename(asset.file),kind:asset.kind,inputPath:asset.file,sha256:hash(bytes)});}
-const clientPath=path.join(pluginRoot,'plugins/ghostmetal-images/client.js'),client=await fs.readFile(clientPath);await fs.writeFile(path.join(output,'client.js'),client,{flag:'wx'});provenance.push({name:'plugins/ghostmetal-images/client.js',sha256:hash(client)});
-await fs.writeFile(path.join(output,'provenance.json'),JSON.stringify({nativeSource:source,pluginRoot,styleRoot,electron,assets:provenance},null,2)+'\n');
+for(const [i,asset]of assets.entries()){
+  const bytes=await fs.readFile(asset.file);provenance.push({name:path.basename(asset.file),kind:asset.kind,sha256:hash(bytes)});
+  asset.copy='asset-'+i+path.extname(asset.file);await fs.writeFile(path.join(output,asset.copy),bytes,{flag:'wx'});
+}
+const clientBytes=await fs.readFile(path.join(pluginRoot,'plugins/ghostmetal-images/client.js'));
+provenance.push({name:'plugins/ghostmetal-images/client.js',kind:'client',sha256:hash(clientBytes)});
+await fs.writeFile(path.join(output,'client.js'),clientBytes,{flag:'wx'});
+await fs.writeFile(path.join(output,'provenance.json'),JSON.stringify({nativeSource:source,pluginRoot,styleRoot,assets:provenance,scope:'Real plugin client and native CSS; synthetic settings RPC; no network or user profile'},null,2)+'\n');
 await fs.writeFile(path.join(output,'renderer.js'),'('+renderer.toString()+')();');
 const html=path.join(output,'index.html');
-await fs.writeFile(html,'<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'none\'"><title>Offline image picker fixture</title>'+assets.filter(x=>x.kind==='style').map(x=>'<link rel="stylesheet" href="'+x.copy+'">').join('')+'<style>body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:14px/1.5 var(--dsw-font-family)}#label{padding:24px}#settings-seat{position:absolute;top:90px;left:24px;right:24px;height:40px;overflow:hidden;transform:translateZ(0)}#dock-seat{position:fixed;bottom:8px;left:24px;right:24px;overflow:hidden;transform:translateZ(0)}#dock{padding:8px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l1)}</style></head><body><div id="label">Offline image picker · synthetic catalog · no model requests</div><div id="settings-seat"><div id="settings"></div></div><div id="dock-seat"><div id="dock" class="dock"></div></div>'+assets.filter(x=>x.kind==='script').map(x=>'<script src="'+x.copy+'"></script>').join('')+'<script src="renderer.js"></script><script src="client.js"></script></body></html>');
-const main=path.join(output,'main.cjs');await fs.writeFile(main,'('+electronMain.toString()+')('+JSON.stringify({output,html})+');');
-const env={...process.env,NODE_OPTIONS:''};for(const key of Object.keys(env))if(/API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|ELECTRON_RUN_AS_NODE/.test(key.toUpperCase()))delete env[key];
-const child=spawn(electron,[main],{env,windowsHide:true,stdio:['ignore','pipe','pipe']});let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{if(logs.length<1048576)logs+=bytes;});
-const timer=setTimeout(()=>child.kill(),60000);const exitCode=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);}).finally(()=>clearTimeout(timer));
-await fs.writeFile(path.join(output,'electron.log'),logs);const result=JSON.parse(await fs.readFile(path.join(output,'result.json'),'utf8'));
-console.log(JSON.stringify({status:result.status,exitCode,checks:result.phases.reduce((sum,p)=>sum+p.checks.length,0),phases:result.phases.length,receipt:path.join(output,'result.json'),error:result.error}));
+await fs.writeFile(html,'<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; connect-src \'none\'"><title>Offline GM image picker fixture</title>'+assets.filter(x=>x.kind==='style').map(x=>'<link rel="stylesheet" href="'+x.copy+'">').join('')+'<style>body{margin:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:14px/1.5 var(--dsw-font-family)}#settings-pane{margin:16px;padding:12px;height:140px;overflow:hidden;border:1px solid var(--dsw-alias-border-l2)}#composer{position:fixed;left:16px;right:16px;bottom:8px;padding:8px;overflow:hidden;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-specific-input-major)}#dock{display:flex;align-items:center;justify-content:center;gap:12px}</style></head><body><div id="settings-pane"><div id="settings"></div></div><div id="composer"><div id="dock"></div></div>'+assets.filter(x=>x.kind==='script').map(x=>'<script src="'+x.copy+'"></script>').join('')+'<script src="renderer.js"></script><script src="client.js"></script></body></html>');
+const main=path.join(output,'main.cjs');
+await fs.writeFile(main,'('+electronMain.toString()+')('+JSON.stringify({output,html})+');');
+const environment={...process.env,NODE_OPTIONS:''};
+for(const key of Object.keys(environment))if(/API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|ELECTRON_RUN_AS_NODE/.test(key.toUpperCase()))delete environment[key];
+const child=spawn(electron,[main],{windowsHide:true,env:environment,stdio:['ignore','pipe','pipe']});
+let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{logs+=bytes;});
+const exitCode=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
+await fs.writeFile(path.join(output,'electron.log'),logs);
+const result=JSON.parse(await fs.readFile(path.join(output,'result.json'),'utf8'));
+console.log(JSON.stringify({status:result.status,exitCode,checks:result.phases.reduce((n,phase)=>n+phase.checks.length,0),phases:result.phases.length,receipt:path.join(output,'result.json'),error:result.error}));
 process.exitCode=exitCode===0&&result.status==='OFFLINE_NATIVE_IMAGE_PICKER_PASSED'?0:1;

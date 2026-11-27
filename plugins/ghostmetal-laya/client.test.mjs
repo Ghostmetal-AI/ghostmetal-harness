@@ -14,10 +14,10 @@ function find(node,predicate){if(!node||typeof node!=='object')return null;if(pr
 test('first-run Laya only reads status; selecting setup does not download or start',async()=>{
  const f=await fixture();let tree=f.render();assert.equal(tree.type,'aside');assert.equal(tree.props['aria-modal'],undefined);assert(f.entry.options.order>0);
  f.effects[0]();await new Promise(resolve=>setImmediate(resolve));assert.equal(f.calls.length,1);assert.equal(f.calls[0][1],'gmLayaSettings/status');
- find(tree,n=>n.type==='button'&&n.children.includes('Установить')).props.onClick();tree=f.render();assert(find(tree,n=>typeof n.type==='function'));assert.equal(f.calls.length,1);
+ find(tree,n=>n.type==='button'&&n.children.includes('Install')).props.onClick();tree=f.render();assert(find(tree,n=>typeof n.type==='function'));assert.equal(f.calls.length,1);
 });
 test('later persists opt-out and yields native onboarding ownership',async()=>{
- const f=await fixture(),tree=f.render();await find(tree,n=>n.type==='button'&&n.children.includes('Позже')).props.onClick();assert.equal(f.completed,1);assert.equal(f.calls.length,1);assert.equal(f.calls[0][1],'gmLayaSettings/configure');assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0][2])),{args:{args:{deferred:true}}});
+ const f=await fixture(),tree=f.render();await find(tree,n=>n.type==='button'&&n.children.includes('Later')).props.onClick();assert.equal(f.completed,1);assert.equal(f.calls.length,1);assert.equal(f.calls[0][1],'gmLayaSettings/configure');assert.deepEqual(JSON.parse(JSON.stringify(f.calls[0][2])),{args:{args:{deferred:true}}});
 });
 test('installed, opted-out and unavailable Laya never block native onboarding',async()=>{
  for(const [state,fail] of [[{installed:true,settings:{deferred:false}},false],[{installed:false,settings:{deferred:true}},false],[null,true]]){
@@ -25,5 +25,5 @@ test('installed, opted-out and unavailable Laya never block native onboarding',a
  }
 });
 test('unsupported Windows path has a clear corrective message',async()=>{
- const f=await fixture(undefined,'CACHE_PATH_TOO_LONG');const tree=f.render();await find(tree,n=>n.type==='button'&&n.children.includes('Позже')).props.onClick();assert.equal(f.completed,0);assert.match(f.cells[3],/Выберите более короткую папку/);assert(!f.cells[3].includes('CACHE_PATH_TOO_LONG'));
+ const f=await fixture(undefined,'CACHE_PATH_TOO_LONG');const tree=f.render();await find(tree,n=>n.type==='button'&&n.children.includes('Later')).props.onClick();assert.equal(f.completed,0);assert.match(f.cells[3],/Choose a shorter cache folder/);assert(!f.cells[3].includes('CACHE_PATH_TOO_LONG'));
 });

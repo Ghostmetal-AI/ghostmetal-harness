@@ -35,11 +35,11 @@ function renderer(){
       for(let i=0;i<100;i++){await wait();if(document.querySelector('button'))break;}
       find('button');
       if(kind==='connectors'){
-        button('Добавить подключение').click();await wait();
+        button('Add connector').click();await wait();
         const select=find('select');select.value='custom-stdio';select.dispatchEvent(new Event('change',{bubbles:true}));await wait();
         if(find('form').querySelectorAll('input').length!==5)throw Error('CUSTOM_FORM_NOT_RENDERED');
       }
-      if(kind==='onboarding-expanded'){button('Установить').click();for(let i=0;i<100;i++){await wait();if(document.querySelector('[data-gm-laya-settings]'))break;}find('[data-gm-laya-settings]');}
+      if(kind==='onboarding-expanded'){button('Install').click();for(let i=0;i<100;i++){await wait();if(document.querySelector('[data-gm-laya-settings]'))break;}find('[data-gm-laya-settings]');}
       await wait();
     },
     async inspect(dark){
@@ -52,7 +52,7 @@ function renderer(){
       add('viewport.no-horizontal-overflow',document.documentElement.scrollWidth<=innerWidth+1,{scrollWidth:document.documentElement.scrollWidth,width:innerWidth});
       const bounds=panel.getBoundingClientRect();add('panel.in-viewport',bounds.left>=-1&&bounds.right<=innerWidth+1,{left:bounds.left,right:bounds.right,width:innerWidth});
       add('panel.no-horizontal-overflow',panel.scrollWidth<=panel.clientWidth+1,{scrollWidth:panel.scrollWidth,clientWidth:panel.clientWidth});
-      if(current==='onboarding-expanded'){const r=button('Продолжить в GM',panel).getBoundingClientRect();add('onboarding.continue-visible',r.top>=bounds.top&&r.bottom<=Math.min(bounds.bottom,innerHeight)+1,{top:r.top,bottom:r.bottom,panelBottom:bounds.bottom});}
+      if(current==='onboarding-expanded'){const r=button('Continue to GM',panel).getBoundingClientRect();add('onboarding.continue-visible',r.top>=bounds.top&&r.bottom<=Math.min(bounds.bottom,innerHeight)+1,{top:r.top,bottom:r.bottom,panelBottom:bounds.bottom});}
       let count=0;
       for(const el of panel.querySelectorAll('button,input:not([type=checkbox]),select')){
         const name=el.tagName.toLowerCase()+'-'+count++,rect=el.getBoundingClientRect();

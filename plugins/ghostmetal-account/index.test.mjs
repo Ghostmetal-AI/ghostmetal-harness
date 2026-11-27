@@ -22,8 +22,8 @@ test('native account emits only the credential reference after validated login a
   globalThis.fetch=async(url)=>{requests++;assert.equal(url,'https://api.ghostmetal.io/v1/account');
     return Response.json({object:'account',state:'authenticated',account_id:'synthetic-fixture'});};
   const peer={id:'account-test',ctx,principal:{kind:'fixture-remote'},interactions:'none',signal:new AbortController().signal};
-  for(const method of ['status','refresh','login','logout']){
-    await assert.rejects(ctx.typertGateway.invoke({namespace:'gmAccount',method,args:method==='login'?{args:{key:'gm1_SYNTHETIC_NOT_A_REAL_KEY'}}:{},peer}),/OWNER_REQUIRED/);
+  for(const method of ['status','refresh','login','logout','startBrowserLogin','pollBrowserLogin','cancelBrowserLogin']){
+    await assert.rejects(ctx.typertGateway.invoke({namespace:'gmAccount',method,args:method==='login'?{args:{key:'gm1_SYNTHETIC_NOT_A_REAL_KEY'}}:method==='pollBrowserLogin'?{args:{sessionId:'s1'}}:{},peer}),/OWNER_REQUIRED/);
   }
   assert.equal(requests,0);assert.equal(events.length,0);assert.equal((await ctx.gmAccount.status()).hasKey,false);
   const owner={...peer,id:'account-owner',principal:{kind:'owner'}};
@@ -33,8 +33,8 @@ test('native account emits only the credential reference after validated login a
   const status=await ctx.gmAccount.login({key});assert.equal(status.status,'ready');assert.equal(requests,1);
   assert.deepEqual(events,[['GHOSTMETAL_API_KEY']]);assert(!JSON.stringify(status).includes(key));
   // The restriction also applies while a real encrypted credential is configured.
-  for(const method of ['status','refresh','login','logout']){
-    await assert.rejects(ctx.typertGateway.invoke({namespace:'gmAccount',method,args:method==='login'?{args:{key:'gm1_SYNTHETIC_NOT_A_REAL_KEY'}}:{},peer}),/OWNER_REQUIRED/);
+  for(const method of ['status','refresh','login','logout','startBrowserLogin','pollBrowserLogin','cancelBrowserLogin']){
+    await assert.rejects(ctx.typertGateway.invoke({namespace:'gmAccount',method,args:method==='login'?{args:{key:'gm1_SYNTHETIC_NOT_A_REAL_KEY'}}:method==='pollBrowserLogin'?{args:{sessionId:'s1'}}:{},peer}),/OWNER_REQUIRED/);
   }
   assert.equal(requests,1);assert.equal((await ctx.gmAccount.status()).hasKey,true);
   await ctx.gmAccount.logout();assert.deepEqual(events,[['GHOSTMETAL_API_KEY'],['GHOSTMETAL_API_KEY']]);

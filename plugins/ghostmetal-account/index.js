@@ -28,8 +28,11 @@ class GMAccount extends TypertRemoteService {
   async refresh() { this.requireOwner(); return this.core.refresh(); }
   async login(args) { this.requireOwner(); return this.core.login(args?.key); }
   async logout() { this.requireOwner(); return this.core.logout(); }
+  async startBrowserLogin() { this.requireOwner(); return this.core.startBrowserLogin(); }
+  async pollBrowserLogin(args) { this.requireOwner(); return this.core.pollBrowserLogin(args?.sessionId); }
+  async cancelBrowserLogin() { this.requireOwner(); return this.core.cancelBrowserLogin(); }
 }
-for (const method of ['status','refresh','login','logout']) Remote(GMAccount.prototype[method], {
+for (const method of ['status','refresh','login','logout','startBrowserLogin','pollBrowserLogin','cancelBrowserLogin']) Remote(GMAccount.prototype[method], {
   kind: 'method', name: method, static: false, private: false, addInitializer: fn => initializers.push(fn)
 });
 export function apply(ctx, config = {}) {

@@ -1,12 +1,20 @@
 {
   "schema": 1,
   "source": "https://ghostmetal.io/",
-  "retrieved": "2026-11-11",
-  "authorization": "User requested the GhostMetal website branding for their GhostMetal distribution.",
+  "retrieved": "2026-11-25",
+  "authorization": "User requested the 2026-11 GhostMetal Obsidian Matte rebrand kit assets for their GhostMetal distribution.",
   "license": "GhostMetal brand asset; no open-source license inferred.",
   "slogan": "Private AI. On hardware we own.",
   "files": [
-    {"file":"gm-site-icon.svg","url":"https://ghostmetal.io/icon.svg?icon.2oshlhkoetylv.svg","sha256":"535980efc507236bfed1feae3b1314eca801ae96a18687299630c920277c8c77"},
-    {"file":"gm-site-apple-icon.png","url":"https://ghostmetal.io/apple-icon.png?apple-icon.208pdbd6lbd0b.png","sha256":"de899143c0dece65e1a479304fdbe1c79b88fbfaba87476b7754009a91994709"}
+    {
+      "file": "gm-site-icon.svg",
+      "url": "https://ghostmetal.io/brand/mark.svg",
+      "sha256": "94a9bb86c42297a9166d9e15f49b8174e20265e0d1be7c5a40a38c054e3dc308"
+    },
+    {
+      "file": "gm-site-apple-icon.png",
+      "url": "https://ghostmetal.io/apple-icon.png",
+      "sha256": "6262b9686de7d2dfcf72a5c18e7e4f2cc6afa4cab4c6bfbc092c3ce746771dd0"
+    }
   ]
 }
