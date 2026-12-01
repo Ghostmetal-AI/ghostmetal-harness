@@ -34,6 +34,9 @@ permissions:
 jobs:
   build:
     name: Build ${{ matrix.target }} installer
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +80,32 @@ jobs:
           BUILD_PHASE: package
           BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
         run: bash scripts/desktop/linux-session.sh -- node scripts/desktop/ci.mjs
+      - name: Upload unsigned Windows installer for SignPath origin verification
+        id: upload-unsigned-win
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-unsigned-win-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign Windows installer via SignPath Foundation
+        id: signpath-win
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned-win.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 1800
+          output-artifact-directory: .build/signed-win
+      - name: Verify Authenticode signature and update Windows build receipt
+        if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
+        run: node scripts/desktop/apply-signed-win.mjs --receipt-dir ".build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}" --signed-dir ".build/signed-win" --provider "SignPath Foundation" --request-id "${{ steps.signpath-win.outputs.signing-request-id }}" --request-url "${{ steps.signpath-win.outputs.signing-request-web-url }}"
       - name: Upload verified native installer artifact for release job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -106,6 +135,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -137,6 +168,10 @@ jobs:
             --repo "$RELEASE_REPO" \
             --commit "$RELEASE_COMMIT" \
             --require-targets "$REQ"
+      - name: Generate GitHub Build Provenance Attestations (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: '.build/release-out/GhostMetal-Alpha-*'
       - name: Create or update GitHub Release with installers, SHA256SUMS, and manifest
         env:
           GH_TOKEN: ${{ github.token }}

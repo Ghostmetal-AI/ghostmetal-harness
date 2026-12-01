@@ -21,7 +21,7 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
 Get-FileHash .\GhostMetal-Alpha-win-x64-setup.exe -Algorithm SHA256
 ```
 
-> **Note on OS code signing:** Alpha installers are built and gate-checked in GitHub Actions without Windows Authenticode or Apple Developer ID signing/notarization yet. See [docs/alpha-install.md](docs/alpha-install.md) for expected first-launch OS security prompts.
+> **Note on OS code signing:** Alpha installers are built and gate-checked on GitHub-hosted runners and ship with `SHA256SUMS.txt` and GitHub Build Provenance Attestations. See [docs/code-signing-policy.md](docs/code-signing-policy.md) for the code signing policy and SignPath Foundation setup, and [docs/alpha-install.md](docs/alpha-install.md) for expected first-launch OS security prompts.
 
 ## Security & Privacy Architecture
 

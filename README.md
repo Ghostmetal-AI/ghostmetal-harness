@@ -74,6 +74,7 @@ npm run check:ci
 For native runtime staging, installer packaging, and security details:
 
 - [docs/alpha-install.md](docs/alpha-install.md) - installation, SHA-256 verification, and OS first-launch notes
+- [docs/code-signing-policy.md](docs/code-signing-policy.md) - code signing policy, SignPath Foundation readiness, and build provenance
 - [packaging/README.md](packaging/README.md) - native Windows, macOS, and Linux packaging pipeline
 - [SECURITY.md](SECURITY.md) - threat model, signing status, and vulnerability reporting
 

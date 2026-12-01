@@ -4,7 +4,11 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
-const VALID_STATUSES = new Set(['UNSIGNED_PREVIEW_PACKAGED', 'UNSIGNED_UNPACKED_PREVIEW']);
+const VALID_STATUSES = new Set([
+  'UNSIGNED_PREVIEW_PACKAGED',
+  'UNSIGNED_UNPACKED_PREVIEW',
+  'SIGNED_PREVIEW_PACKAGED',
+]);
 
 const ASSET_MAP = Object.freeze({
   'win-x64:.exe': {
@@ -142,6 +146,9 @@ export async function assembleRelease({
       await fs.copyFile(srcPath, dstPath);
       seenFiles.add(spec.file);
 
+      const assetSigned = Boolean(item.signed ?? (receipt.signed && receipt.status === 'SIGNED_PREVIEW_PACKAGED'));
+      const assetProvider = assetSigned ? String(item.signingProvider || receipt.signingProvider || '') || undefined : undefined;
+
       const entry = {
         key: spec.key,
         target,
@@ -153,6 +160,8 @@ export async function assembleRelease({
         originalFile: item.file,
         bytes: stat.size,
         sha256: actualSha,
+        signed: assetSigned,
+        ...(assetProvider ? { signingProvider: assetProvider } : {}),
         downloadUrl: `https://github.com/${repository}/releases/download/${tag}/${spec.file}`,
       };
       assets.push(entry);
@@ -170,6 +179,11 @@ export async function assembleRelease({
   const checksumLines = assets.map((a) => `${a.sha256}  ${a.file}`).join('\n') + '\n';
   await fs.writeFile(path.join(outputDir, 'SHA256SUMS.txt'), checksumLines, 'utf8');
 
+  const winAsset = downloads['win-x64'];
+  const windowsSigned = Boolean(winAsset?.signed);
+  const windowsProvider = winAsset?.signingProvider;
+  const allSigned = assets.every((a) => a.signed);
+
   const manifest = {
     schema: 1,
     product: 'GhostMetal Desktop',
@@ -179,7 +193,9 @@ export async function assembleRelease({
     commit: commit || undefined,
     upstreamCommit: upstreamCommit || undefined,
     publishedAt,
-    signed: false,
+    signed: allSigned,
+    windowsSigned,
+    ...(windowsProvider ? { windowsSigningProvider: windowsProvider } : {}),
     notarized: false,
     checksumsUrl: `https://github.com/${repository}/releases/download/${tag}/SHA256SUMS.txt`,
     downloads,
@@ -188,24 +204,39 @@ export async function assembleRelease({
   await fs.writeFile(path.join(outputDir, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const rows = assets
-    .map((a) => `| ${a.label} | [\`${a.file}\`](${a.downloadUrl}) | ${formatBytes(a.bytes)} | \`${a.sha256.slice(0, 16)}...\` |`)
+    .map((a) => {
+      const sig = a.signed ? (a.signingProvider || 'Signed') : (a.platform === 'macos' ? 'Ad-hoc' : 'Unsigned');
+      return `| ${a.label} | [\`${a.file}\`](${a.downloadUrl}) | ${formatBytes(a.bytes)} | ${sig} | \`${a.sha256.slice(0, 16)}...\` |`;
+    })
     .join('\n');
+
+  const topNotice = windowsSigned
+    ? `> **Alpha release:** Windows installer is signed (${windowsProvider || 'Authenticode'}). macOS builds are ad-hoc signed (not Apple notarized yet) and Linux packages are unsigned; all installers include \`SHA256SUMS.txt\` and GitHub Build Provenance Attestations.`
+    : `> **Unsigned Alpha release:** Native installers are built and gate-checked on GitHub-hosted runners, without Windows Authenticode or Apple Developer ID signing yet. All installers include \`SHA256SUMS.txt\` and GitHub Build Provenance Attestations.`;
+
+  const windowsInstallLine = windowsSigned
+    ? `- **Windows (x64):** Run \`GhostMetal-Alpha-win-x64-setup.exe\` (signed via ${windowsProvider || 'Authenticode'}). Installs per-user (no admin prompt); uninstalling preserves chats, attachments, settings, and encrypted credentials.`
+    : `- **Windows (x64):** Run \`GhostMetal-Alpha-win-x64-setup.exe\`. If Windows SmartScreen warns about an unrecognized app, click **More info -> Run anyway**. Installs per-user (no admin prompt); uninstalling preserves chats, attachments, settings, and encrypted credentials.`;
+
+  const signPathAttribution = windowsSigned && /signpath/i.test(windowsProvider || '')
+    ? `\nFree code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [Code Signing Policy](https://github.com/${repository}/blob/${tag}/docs/code-signing-policy.md).\n`
+    : '';
 
   const notes = `# GhostMetal Desktop ${tag} (Alpha)
 
-> **Unsigned Alpha release:** Native installers are built and gate-checked on real GitHub runners, without Windows Authenticode or Apple Developer ID signing yet. See the OS first-launch notes below.
+${topNotice}
 
 ## Downloads
 
-| Platform | Installer | Size | SHA-256 (prefix) |
-|---|---|---|---|
+| Platform | Installer | Size | Signing | SHA-256 (prefix) |
+|---|---|---|---|---|
 ${rows}
 
 Full checksums: [\`SHA256SUMS.txt\`](https://github.com/${repository}/releases/download/${tag}/SHA256SUMS.txt) · Machine-readable manifest: [\`release-manifest.json\`](https://github.com/${repository}/releases/download/${tag}/release-manifest.json)
+${signPathAttribution}
+## First-Launch Notes
 
-## First-Launch Notes (Unsigned Alpha)
-
-- **Windows (x64):** Run \`GhostMetal-Alpha-win-x64-setup.exe\`. If Windows SmartScreen warns about an unrecognized app, click **More info -> Run anyway**. Installs per-user (no admin prompt); uninstalling preserves chats, attachments, settings, and encrypted credentials.
+${windowsInstallLine}
 - **macOS (Apple Silicon & Intel):** Open the \`.dmg\` and drag **GhostMetal Preview** to **Applications**. Before first launch, clear the quarantine flag in Terminal:
   \`\`\`bash
   xattr -cr "/Applications/GhostMetal Preview.app"
@@ -219,15 +250,18 @@ Full checksums: [\`SHA256SUMS.txt\`](https://github.com/${repository}/releases/d
 
 Open GhostMetal and click **Sign in with browser** (or paste a \`gm1_...\` GhostMetal API key). Keys are stored in your OS credential vault (Windows DPAPI, macOS Keychain, or Linux Secret Service). No DeepSeek account is required and upstream telemetry is disabled.
 
-## Verify SHA-256
+## Verify Integrity
 
 \`\`\`bash
-# macOS / Linux
+# Verify GitHub Build Provenance Attestation
+gh attestation verify GhostMetal-Alpha-win-x64-setup.exe --repo ${repository}
+
+# Verify SHA-256 (macOS / Linux)
 sha256sum -c --ignore-missing SHA256SUMS.txt
 \`\`\`
 
 \`\`\`powershell
-# Windows (PowerShell)
+# Verify SHA-256 (Windows PowerShell)
 Get-FileHash .\\GhostMetal-Alpha-win-x64-setup.exe -Algorithm SHA256
 \`\`\`
 `;
