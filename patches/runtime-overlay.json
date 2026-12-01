@@ -19,6 +19,7 @@
     "runtime/node_modules/@deepseek-ai/dsh-token-meter/lib/index.js",
     "runtime/node_modules/@deepseek-ai/dsh-token-meter/lib/types/usage-projection.js",
     "runtime/node_modules/@deepseek-ai/dsh-tool-fs/lib/index.js",
+    "runtime/node_modules/@deepseek-ai/dsh-tools/lib/pipeline.js",
     "runtime/node_modules/@earendil-works/pi-ai/dist/api/openai-completions.js",
     "runtime/node_modules/@earendil-works/pi-ai/dist/utils/error-body.js",
     "runtime/node_modules/openai/client.js",
@@ -126,10 +127,10 @@
         {
           "path": "lib/index.js",
           "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
-          "afterSha256": "3b69293b3e38940e2f8e7fe7e2a6f5e80ebf8da11a4f234209b84d01b340bdce",
+          "afterSha256": "2d4c94c6fe1634b625da52121513c6eeefddc793522d381285f64895b2225a2f",
           "guardVerified": false,
           "patch": "runtime/deepseek-ai--dsh-llm-pi-ai@0.2.2-rc.5/lib__index.js.patch.json",
-          "patchSha256": "44b9a6696478192d7d275b60cc09d1ce41a921e4ba2a29d643e86b6887d5e7ba",
+          "patchSha256": "5d4ed9e60d99e76e3dd23b4a8f2c7cbc5b611a9937aa19d13f84e00bef78d535",
           "localTransportSafety": {
             "reason": "Preserve uncertain transport outcomes without automatic paid replay; require observed pre-send evidence.",
             "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
@@ -473,6 +474,32 @@
             "qualification": "SYNTHETIC_NATIVE_LOOPBACK_REGRESSIONS_PASSED",
             "test": "tests/runtime/transport-recovery.test.mjs"
           }
+        }
+      ]
+    },
+    {
+      "name": "@deepseek-ai/dsh-tools",
+      "version": "0.2.2-rc.5",
+      "license": "MIT",
+      "tarball": "https://registry.npmjs.org/@deepseek-ai/dsh-tools/-/dsh-tools-0.2.2-rc.5.tgz",
+      "integrity": "sha512-Zowk7V8KjdJBaE9d6l7q782lre69SI29XP8/ZloVhbyo9+3CH/U7LRmEECDXA3OFN3O0abwm1aZEOAcRGEh4mg==",
+      "tarballSha256": "4653b0a18d0c2dd393f420ee3a8edf481a7b7bffe9675f0a18bb9e686eab9cf3",
+      "reason": "Clarify pre-dispatch tool cancellation as user/steering cancellation so models do not retry healthy tool backends.",
+      "review": "CAPTURED_FOR_COMPATIBILITY_REVIEW",
+      "licenses": [
+        {
+          "path": "runtime/deepseek-ai--dsh-tools@0.2.2-rc.5/LICENSE",
+          "sha256": "ebb4f09972aee8608be255debaf78451a68e95c290f55c240dec2ecfa16ea6be"
+        }
+      ],
+      "files": [
+        {
+          "path": "lib/pipeline.js",
+          "beforeSha256": "679072e59502fc211ac2336f5b3146a96c98636b30846ec70433db42d82a7abb",
+          "afterSha256": "340091d3a67582cc892de6164438ba8e273707d0c4a3af09cd99e79f973dd835",
+          "guardVerified": false,
+          "patch": "runtime/deepseek-ai--dsh-tools@0.2.2-rc.5/lib__pipeline.js.patch.json",
+          "patchSha256": "674c6b0edb7b6c730fab793fad2b210a505d32a6436d5c662aab5672c750e58e"
         }
       ]
     }

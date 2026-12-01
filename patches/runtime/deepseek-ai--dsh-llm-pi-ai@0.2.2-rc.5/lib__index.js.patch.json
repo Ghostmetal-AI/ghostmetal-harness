@@ -3,7 +3,7 @@
   "encoding": "utf8",
   "offsets": "utf16-code-units",
   "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
-  "afterSha256": "3b69293b3e38940e2f8e7fe7e2a6f5e80ebf8da11a4f234209b84d01b340bdce",
+  "afterSha256": "2d4c94c6fe1634b625da52121513c6eeefddc793522d381285f64895b2225a2f",
   "edits": [
     {
       "offset": 0,
@@ -44,6 +44,26 @@
       "offset": 71353,
       "remove": "\t\t\t\t\tmessage: text,\n\t\t\t\t\tcode: classifyPiAiError(text)\n",
       "insert": "\t\t\t\t\tmessage: formatTransportDiagnostic(text, message.transportDiagnostic) + (uncertainTransport ? \"\\nСоединение прервано; полученная часть ответа, если она была, сохранена. Автоматический повтор не выполнен: сервер мог уже принять запрос.\" : \"\"),\n\t\t\t\t\tcode: uncertainTransport ? \"TRANSPORT_OUTCOME_UNKNOWN\" : originalCode\n"
+    },
+    {
+      "offset": 95639,
+      "remove": "",
+      "insert": "\t\t\t\tif (options.signal?.aborted) throw new LlmError(\"pi-ai request aborted by caller\", \"ABORTED\");\n"
+    },
+    {
+      "offset": 96265,
+      "remove": "",
+      "insert": "\t\t\t\tlet onCallerAbort;\n\t\t\t\tconst callerAbort = options.signal === void 0 ? null : new Promise((_, reject) => {\n\t\t\t\t\tonCallerAbort = () => reject(options.signal.reason ?? new LlmError(\"pi-ai request aborted by caller\", \"ABORTED\"));\n\t\t\t\t\toptions.signal.addEventListener(\"abort\", onCallerAbort, { once: true });\n\t\t\t\t});\n\t\t\t\tif (callerAbort !== null) callerAbort.catch(() => {});\n"
+    },
+    {
+      "offset": 96295,
+      "remove": "\t\t\t\t\t\tconst result = await watchdog.next(iterator);\n",
+      "insert": "\t\t\t\t\t\tif (options.signal?.aborted) throw options.signal.reason ?? new LlmError(\"pi-ai request aborted by caller\", \"ABORTED\");\n\t\t\t\t\t\tconst nextDemand = watchdog.next(iterator);\n\t\t\t\t\t\tlet result;\n\t\t\t\t\t\tif (callerAbort === null) {\n\t\t\t\t\t\t\tresult = await nextDemand;\n\t\t\t\t\t\t} else {\n\t\t\t\t\t\t\tnextDemand.catch(() => {});\n\t\t\t\t\t\t\tresult = await Promise.race([nextDemand, callerAbort]);\n\t\t\t\t\t\t}\n"
+    },
+    {
+      "offset": 96469,
+      "remove": "",
+      "insert": "\t\t\t\t\tif (onCallerAbort && options.signal) options.signal.removeEventListener(\"abort\", onCallerAbort);\n"
     },
     {
       "offset": 96492,

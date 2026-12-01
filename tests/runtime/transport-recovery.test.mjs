@@ -151,6 +151,37 @@ test('real cancellation after partial SSE preserves partial message and never re
  assert.equal(f.posts,1);assert(run.error);assert.equal(run.events.filter(e=>e.type==='llm/retry').length,0);
  const message=run.events.find(e=>e.type==='assistant/message');assert.equal(message.data.interrupted,true);assert.equal(message.data.message.content[0].text,'Canceled prefix');
 });
+test('stop-generation aborts a stalled SSE stream immediately without waiting for streamIdleTimeoutMs',{timeout:10000},async t=>{
+ const controller=new AbortController();
+ const f=await fixture(t,(_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.write(delta('Mid-stream prefix'));});
+ let abortAt=0;
+ const run=await runNative(t,f,{controller,idleTimeoutMs:30000,onChunk(chunk){
+  if(chunk.type==='text-delta'){
+   setTimeout(()=>{abortAt=Date.now();controller.abort({kind:'user'});},40);
+  }
+ }});
+ const elapsed=Date.now()-abortAt;
+ assert.ok(abortAt>0&&elapsed<1500,`expected immediate abort (<1500ms), took ${elapsed}ms`);
+ assert.equal(f.posts,1);assert(run.error);assert.equal(run.events.filter(e=>e.type==='llm/retry').length,0);
+ const message=run.events.find(e=>e.type==='assistant/message');assert.equal(message.data.interrupted,true);assert.equal(message.data.message.content[0].text,'Mid-stream prefix');
+});
+test('stop-generation aborts a hanging pre-header POST immediately without waiting for timeout',{timeout:10000},async t=>{
+ const controller=new AbortController();
+ const f=await fixture(t,(_req,_res)=>{/* intentionally stall before writing response headers */});
+ let abortAt=0;
+ setTimeout(()=>{abortAt=Date.now();controller.abort({kind:'user'});},80);
+ const run=await runNative(t,f,{controller,idleTimeoutMs:30000});
+ const elapsed=Date.now()-abortAt;
+ assert.ok(abortAt>0&&elapsed<1500,`expected immediate pre-header abort (<1500ms), took ${elapsed}ms`);
+ assert(run.error);assert.equal(run.events.filter(e=>e.type==='llm/retry').length,0);
+});
+test('dsh-tools pre-dispatch cancellation message clearly identifies user/steering cancellation',async()=>{
+ const tools=await source('@deepseek-ai/dsh-tools','lib/pipeline.js');
+ assert.ok(tools.patched.includes('Cancelled by user/steering before dispatch'));
+ assert.ok(tools.patched.includes('message: "cancelled by user/steering before dispatch"'));
+ assert.ok(!tools.patched.includes('tool call aborted before dispatch'));
+ assert.ok(tools.patched.includes('code: TOOL_ABORTED_BEFORE_DISPATCH'));
+});
 test('native semantic-idle timeout after HTTP 200 heartbeats is not retried by always policy',{timeout:10000},async t=>{
  let heartbeats=0;const f=await fixture(t,(_req,res)=>{res.writeHead(200,{'content-type':'text/event-stream'});res.flushHeaders();
   const timer=setInterval(()=>{heartbeats++;res.write(': heartbeat\n\n');},10);res.on('close',()=>clearInterval(timer));});

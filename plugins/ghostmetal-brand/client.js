@@ -3780,12 +3780,253 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       });
     }
 
+    function installSelectionAutoScroll(ctx) {
+      if (typeof document === 'undefined' || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return;
+      const EDGE_ZONE = 56;
+      const DRAG_THRESHOLD = 4;
+      const NON_SELECTABLE_START = 'input, textarea, select, button, [contenteditable="true"], [data-composer-seat], [data-composer-card], [role="slider"], [draggable="true"]';
+      const EXCLUDED_CARET = '[data-composer-seat], [data-text-interaction-exclude], button, input, textarea, select';
+
+      const closestElement = (node) => {
+        if (!node) return null;
+        return node.nodeType === 1 ? node : (node.parentElement || null);
+      };
+
+      const findScrollContainer = (startEl) => {
+        if (!startEl) return null;
+        if (typeof startEl.closest === 'function' && startEl.closest(NON_SELECTABLE_START)) return null;
+        try {
+          if (typeof window.getComputedStyle === 'function' && window.getComputedStyle(startEl).userSelect === 'none') return null;
+        } catch {}
+        let cur = startEl;
+        while (cur && cur !== document.documentElement && cur !== document.body) {
+          if (cur.scrollHeight > cur.clientHeight + 2) {
+            try {
+              const oy = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(cur).overflowY : '';
+              if (oy === 'auto' || oy === 'scroll' || cur.hasAttribute?.('data-conversation-scroll')) return cur;
+            } catch {
+              if (cur.hasAttribute?.('data-conversation-scroll')) return cur;
+            }
+          }
+          cur = cur.parentElement;
+        }
+        return null;
+      };
+
+      const visibleBounds = (scroller) => {
+        const rect = scroller.getBoundingClientRect();
+        const vh = window.innerHeight || rect.bottom;
+        const vw = window.innerWidth || rect.right;
+        let top = Math.max(0, rect.top);
+        let bottom = Math.min(vh, rect.bottom);
+        const left = Math.max(0, rect.left);
+        const right = Math.min(vw, rect.right);
+        const composer = typeof scroller.querySelector === 'function' ? scroller.querySelector('[data-composer-seat]') : null;
+        if (composer && typeof composer.getBoundingClientRect === 'function') {
+          const cRect = composer.getBoundingClientRect();
+          if (cRect.height > 0 && cRect.top < bottom && cRect.top > top + 24) {
+            bottom = cRect.top;
+          }
+        }
+        return { top, bottom, left, right, composer };
+      };
+
+      const caretAtPoint = (x, y) => {
+        try {
+          if (typeof document.caretPositionFromPoint === 'function') {
+            const pos = document.caretPositionFromPoint(x, y);
+            if (pos && pos.offsetNode) return { node: pos.offsetNode, offset: pos.offset };
+          }
+          if (typeof document.caretRangeFromPoint === 'function') {
+            const range = document.caretRangeFromPoint(x, y);
+            if (range && range.startContainer) return { node: range.startContainer, offset: range.startOffset };
+          }
+        } catch {}
+        return null;
+      };
+
+      const extendSelection = (scroller, bounds, pointerX, direction) => {
+        const sel = typeof document.getSelection === 'function' ? document.getSelection() : null;
+        if (!sel || sel.rangeCount === 0 || !sel.anchorNode || typeof sel.extend !== 'function') return;
+        if (typeof scroller.contains === 'function' && !scroller.contains(sel.anchorNode)) return;
+        if (bounds.composer && typeof bounds.composer.contains === 'function' && bounds.composer.contains(sel.anchorNode)) return;
+        let minX = bounds.left + 12;
+        let maxX = bounds.right - 12;
+        const flow = typeof scroller.querySelector === 'function' ? scroller.querySelector('[data-chat-flow]') : null;
+        if (flow && typeof flow.getBoundingClientRect === 'function') {
+          const fRect = flow.getBoundingClientRect();
+          if (fRect.width > 24) {
+            minX = Math.max(minX, fRect.left + 8);
+            maxX = Math.min(maxX, fRect.right - 8);
+          }
+        }
+        const px = maxX >= minX ? Math.max(minX, Math.min(maxX, pointerX)) : pointerX;
+        const baseY = direction < 0
+          ? Math.min(bounds.bottom - 12, bounds.top + 14)
+          : Math.max(bounds.top + 12, bounds.bottom - 14);
+        const candidates = [baseY, direction < 0 ? baseY + 14 : baseY - 14];
+        for (const py of candidates) {
+          if (py < bounds.top + 2 || py > bounds.bottom - 2) continue;
+          const hit = caretAtPoint(px, py);
+          if (!hit || !hit.node) continue;
+          if (typeof scroller.contains === 'function' && !scroller.contains(hit.node)) continue;
+          const hitEl = closestElement(hit.node);
+          if (hitEl && typeof hitEl.closest === 'function' && hitEl.closest(EXCLUDED_CARET)) continue;
+          try {
+            sel.extend(hit.node, hit.offset);
+          } catch {}
+          return;
+        }
+      };
+
+      const computeVelocity = (clientY, bounds) => {
+        const usableHeight = bounds.bottom - bounds.top;
+        if (usableHeight < 32) return 0;
+        const zone = Math.min(EDGE_ZONE, Math.floor(usableHeight * 0.25));
+        if (zone <= 0) return 0;
+        if (clientY < bounds.top + zone) {
+          const t = Math.min(2.5, (bounds.top + zone - clientY) / zone);
+          return -(180 + 520 * t * t);
+        }
+        if (clientY > bounds.bottom - zone) {
+          const t = Math.min(2.5, (clientY - (bounds.bottom - zone)) / zone);
+          return 180 + 520 * t * t;
+        }
+        return 0;
+      };
+
+      const mount = () => {
+        let activeScroller = null;
+        let downX = 0;
+        let downY = 0;
+        let pointerX = 0;
+        let pointerY = 0;
+        let dragging = false;
+        let rafId = 0;
+        let lastFrameTs = 0;
+
+        const stopLoop = () => {
+          if (rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(rafId);
+          rafId = 0;
+          lastFrameTs = 0;
+        };
+
+        const reset = () => {
+          stopLoop();
+          activeScroller = null;
+          dragging = false;
+        };
+
+        const tick = (now) => {
+          rafId = 0;
+          if (!activeScroller || !dragging || activeScroller.isConnected === false) {
+            reset();
+            return;
+          }
+          const bounds = visibleBounds(activeScroller);
+          const velocity = computeVelocity(pointerY, bounds);
+          if (velocity === 0) {
+            lastFrameTs = 0;
+            return;
+          }
+          const dt = lastFrameTs ? Math.min(50, Math.max(4, now - lastFrameTs)) : 16;
+          lastFrameTs = now;
+          const maxScroll = Math.max(0, activeScroller.scrollHeight - activeScroller.clientHeight);
+          const prevTop = activeScroller.scrollTop;
+          const delta = Math.max(-1800, Math.min(1800, velocity)) * (dt / 1000);
+          const nextTop = Math.max(0, Math.min(maxScroll, prevTop + delta));
+          if (nextTop !== prevTop) {
+            activeScroller.scrollTop = nextTop;
+            extendSelection(activeScroller, bounds, pointerX, velocity < 0 ? -1 : 1);
+          } else if (bounds.composer && pointerY >= bounds.bottom) {
+            extendSelection(activeScroller, bounds, pointerX, 1);
+          }
+          if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(tick);
+          }
+        };
+
+        const ensureLoop = () => {
+          if (!rafId && typeof requestAnimationFrame === 'function') {
+            lastFrameTs = 0;
+            rafId = requestAnimationFrame(tick);
+          }
+        };
+
+        const onMouseDown = (e) => {
+          if (e.button !== 0 || e.defaultPrevented) { reset(); return; }
+          const el = closestElement(e.target);
+          const scroller = findScrollContainer(el);
+          if (!scroller) { reset(); return; }
+          activeScroller = scroller;
+          downX = e.clientX;
+          downY = e.clientY;
+          pointerX = e.clientX;
+          pointerY = e.clientY;
+          dragging = false;
+          stopLoop();
+        };
+
+        const onMouseMove = (e) => {
+          if (!activeScroller) return;
+          if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) { reset(); return; }
+          pointerX = e.clientX;
+          pointerY = e.clientY;
+          if (!dragging) {
+            const dx = pointerX - downX;
+            const dy = pointerY - downY;
+            const sel = typeof document.getSelection === 'function' ? document.getSelection() : null;
+            if (dx * dx + dy * dy < DRAG_THRESHOLD * DRAG_THRESHOLD && (!sel || sel.isCollapsed)) return;
+            dragging = true;
+          }
+          const bounds = visibleBounds(activeScroller);
+          if (computeVelocity(pointerY, bounds) !== 0) {
+            ensureLoop();
+          } else {
+            stopLoop();
+          }
+        };
+
+        const onKeyDown = (e) => {
+          if (e.key === 'Escape') reset();
+        };
+
+        const onVisibility = () => {
+          if (document.hidden) reset();
+        };
+
+        window.addEventListener('mousedown', onMouseDown, true);
+        window.addEventListener('mousemove', onMouseMove, true);
+        window.addEventListener('mouseup', reset, true);
+        window.addEventListener('blur', reset);
+        window.addEventListener('contextmenu', reset, true);
+        window.addEventListener('dragstart', reset, true);
+        window.addEventListener('keydown', onKeyDown, true);
+        document.addEventListener?.('visibilitychange', onVisibility);
+
+        return () => {
+          reset();
+          window.removeEventListener('mousedown', onMouseDown, true);
+          window.removeEventListener('mousemove', onMouseMove, true);
+          window.removeEventListener('mouseup', reset, true);
+          window.removeEventListener('blur', reset);
+          window.removeEventListener('contextmenu', reset, true);
+          window.removeEventListener('dragstart', reset, true);
+          window.removeEventListener('keydown', onKeyDown, true);
+          document.removeEventListener?.('visibilitychange', onVisibility);
+        };
+      };
+      if (typeof ctx.effect === 'function') ctx.effect(mount, 'ghostmetal-brand: selection auto-scroll');
+      else mount();
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
         installBrandStyles(ctx);
         installLocaleHygiene(ctx);
         installDomHygiene(ctx);
+        installSelectionAutoScroll(ctx);
         installLocalPlugins(ctx);
         ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.name', function* () {
           yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, PlateMark);

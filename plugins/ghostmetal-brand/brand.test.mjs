@@ -229,3 +229,134 @@ test('ghostmetal-brand host plugin serves bundled woff2 fonts, favicons, and rej
   assert.ok(wRes.headers.get('content-type').includes('javascript'));
   assert.ok((await wRes.text()).includes('OffscreenCanvas'));
 });
+
+test('ghostmetal-brand selection auto-scrolls smoothly near upper border and sticky composer lower border', async () => {
+  const source = await fs.readFile(new URL('./client.js', import.meta.url), 'utf8');
+  let loaded;
+  const listeners = new Map();
+  const addListener = (type, fn) => {
+    if (!listeners.has(type)) listeners.set(type, new Set());
+    listeners.get(type).add(fn);
+  };
+  const removeListener = (type, fn) => listeners.get(type)?.delete(fn);
+  const emit = (type, event) => { for (const fn of [...(listeners.get(type) ?? [])]) fn(event); };
+
+  const composerEl = {
+    nodeType: 1,
+    getBoundingClientRect: () => ({ top: 620, bottom: 780, left: 0, right: 900, width: 900, height: 160 }),
+    contains: node => node === composerEl || node === composerChild,
+    closest: sel => (sel.includes('[data-composer-seat]') ? composerEl : null),
+  };
+  const composerChild = { nodeType: 1, parentElement: composerEl, closest: sel => composerEl.closest(sel) };
+  const textNodeTop = { nodeType: 3, parentElement: null };
+  const textNodeBottom = { nodeType: 3, parentElement: null };
+  const flowEl = {
+    nodeType: 1,
+    getBoundingClientRect: () => ({ top: 80, bottom: 2000, left: 100, right: 800, width: 700, height: 1920 }),
+    closest: () => null,
+  };
+  const scroller = {
+    nodeType: 1,
+    isConnected: true,
+    scrollHeight: 2000,
+    clientHeight: 700,
+    scrollTop: 300,
+    parentElement: null,
+    hasAttribute: attr => attr === 'data-conversation-scroll',
+    getBoundingClientRect: () => ({ top: 80, bottom: 780, left: 0, right: 900, width: 900, height: 700 }),
+    querySelector: sel => (sel === '[data-composer-seat]' ? composerEl : sel === '[data-chat-flow]' ? flowEl : null),
+    contains: node => node === scroller || node === transcriptNode || node === textNodeTop || node === textNodeBottom || node === composerEl || node === composerChild,
+    closest: () => null,
+  };
+  const transcriptNode = {
+    nodeType: 1,
+    parentElement: scroller,
+    closest: () => null,
+  };
+  textNodeTop.parentElement = transcriptNode;
+  textNodeBottom.parentElement = transcriptNode;
+
+  const extended = [];
+  const selection = {
+    rangeCount: 1,
+    isCollapsed: false,
+    anchorNode: textNodeTop,
+    extend(node, offset) { extended.push({ node, offset }); },
+  };
+
+  let rafSeq = 0;
+  const rafQueue = new Map();
+  const fakeWindow = {
+    innerHeight: 800,
+    innerWidth: 900,
+    __ModuleLoader__: { load: value => { loaded = value; } },
+    addEventListener: addListener,
+    removeEventListener: removeListener,
+    getComputedStyle: el => ({ overflowY: el === scroller ? 'auto' : 'visible', userSelect: 'text' }),
+  };
+  const fakeDocument = {
+    title: 'GhostMetal',
+    hidden: false,
+    documentElement: {},
+    body: {},
+    head: { appendChild() {} },
+    getElementById: () => null,
+    createElement: () => ({ id: '', dataset: {}, textContent: '', remove() {} }),
+    querySelectorAll: () => [],
+    addEventListener() {},
+    removeEventListener() {},
+    getSelection: () => selection,
+    caretPositionFromPoint: (_x, y) => (y < 200 ? { offsetNode: textNodeTop, offset: 2 } : { offsetNode: textNodeBottom, offset: 11 }),
+  };
+
+  const React = { createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }) };
+  vm.runInNewContext(source, {
+    window: fakeWindow,
+    document: fakeDocument,
+    requestAnimationFrame: cb => { const id = ++rafSeq; rafQueue.set(id, cb); return id; },
+    cancelAnimationFrame: id => { rafQueue.delete(id); },
+  });
+  const disposers = [];
+  const plugin = loaded.factory(() => React);
+  const finish = v => { if (v?.next) for (const _ of v) {} return v; };
+  plugin.apply({
+    effect: fn => { const d = fn(); if (d) disposers.push(d); },
+    slots: { inject: (_name, fn) => finish(fn()), register: () => () => {} },
+  });
+
+  const runFrame = ts => {
+    const entries = [...rafQueue.entries()];
+    rafQueue.clear();
+    for (const [, cb] of entries) cb(ts);
+  };
+
+  // 1. Drag downward into the lower edge zone above sticky composer (composer top = 620, zone starts at 564)
+  emit('mousedown', { button: 0, clientX: 400, clientY: 300, target: transcriptNode });
+  emit('mousemove', { buttons: 1, clientX: 400, clientY: 610, target: transcriptNode });
+  assert.equal(rafQueue.size, 1, 'dragging near sticky composer top edge should schedule auto-scroll');
+  runFrame(100);
+  runFrame(116);
+  assert.ok(scroller.scrollTop > 300, `expected scrollTop to increase, got ${scroller.scrollTop}`);
+  assert.equal(extended.at(-1)?.node, textNodeBottom);
+
+  // 2. Drag upward near upper border (scroller top = 80, zone ends at 136)
+  const afterDown = scroller.scrollTop;
+  emit('mousemove', { buttons: 1, clientX: 400, clientY: 70, target: transcriptNode });
+  runFrame(132);
+  runFrame(148);
+  assert.ok(scroller.scrollTop < afterDown, `expected scrollTop to decrease, got ${scroller.scrollTop}`);
+  assert.equal(extended.at(-1)?.node, textNodeTop);
+
+  // 3. Releasing mouse stops scrolling cleanly
+  emit('mouseup', {});
+  assert.equal(rafQueue.size, 0, 'mouseup must cancel pending auto-scroll frame');
+
+  // 4. Starting drag inside composer seat must never hijack transcript scroll
+  const pinned = scroller.scrollTop;
+  emit('mousedown', { button: 0, clientX: 400, clientY: 650, target: composerChild });
+  emit('mousemove', { buttons: 1, clientX: 400, clientY: 70, target: composerChild });
+  assert.equal(rafQueue.size, 0);
+  assert.equal(scroller.scrollTop, pinned);
+
+  for (const d of disposers) d();
+});

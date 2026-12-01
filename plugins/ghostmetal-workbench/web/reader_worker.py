@@ -1,6 +1,7 @@
 """Read-only public web retrieval. stdin/stdout is a bounded JSON-lines protocol."""
 from __future__ import annotations
 
+import base64
 import contextlib
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 import faulthandler
@@ -10,13 +11,15 @@ import json
 import logging
 import os
 from pathlib import Path
+import random
 import re
 import socket
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
-from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, parse_qsl, quote_plus, urljoin, urlsplit, urlunsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from python_dependencies import activate
@@ -44,6 +47,15 @@ HISTORY_PATH = STATE_DIR / "per-host-history.json"
 HISTORY_LOCK = threading.Lock()
 SEARCH_CACHE = {}
 SEARCH_CACHE_PATH = STATE_DIR / "search-cache.json"
+SEARCH_NEG_CACHE = {}
+SEARCH_SESSIONS = {}
+SEARCH_LOCK = threading.Lock()
+ENGINE_LAST_HIT = {}
+ENGINE_COOLDOWN_UNTIL = {}
+SEARCH_MIN_INTERVAL_SEC = max(0.0, float(os.environ.get("GM_WEB_SEARCH_MIN_INTERVAL_SEC", "3.2")))
+SEARCH_JITTER_SEC = max(0.0, float(os.environ.get("GM_WEB_SEARCH_JITTER_SEC", "1.3")))
+SEARCH_COOLDOWN_SEC = max(1.0, float(os.environ.get("GM_WEB_SEARCH_COOLDOWN_SEC", "90")))
+SEARCH_NEG_TTL_SEC = max(0.0, min(60.0, float(os.environ.get("GM_WEB_SEARCH_NEG_TTL_SEC", "30"))))
 DNS_CACHE = {}
 DNS_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="public-dns")
 CURRENT_DEADLINE = None
@@ -86,8 +98,9 @@ def progress(stage):
 
 
 class ReadError(Exception):
-    def __init__(self, code, message):
+    def __init__(self, code, message, details=None):
         self.code = code
+        self.details = details
         super().__init__(message)
 
 
@@ -454,76 +467,468 @@ def _save_search_cache():
         pass
 
 
-def _ddg_results(raw, lite=False):
-    document = lhtml.fromstring(raw or "<html></html>")
-    out = []
-    if lite:
-        for a in document.xpath("//a[contains(@class,'result-link')]"):
-            href = a.get("href") or ""
-            if href.startswith("//duckduckgo.com/l/"):
-                from urllib.parse import parse_qs
-                target = (parse_qs(href).get("uddg") or [""])[0]
-            else:
-                target = href
-            if not target:
-                continue
-            out.append({"title": " ".join(a.text_content().split())[:200], "url": target, "snippet": ""})
-    else:
-        for block in document.xpath("//div[contains(@class,'result') and .//a[contains(@class,'result__a')]]"):
-            a = block.xpath(".//a[contains(@class,'result__a')]")
-            if not a:
-                continue
-            href = a[0].get("href") or ""
-            if href.startswith("//duckduckgo.com/l/"):
-                from urllib.parse import parse_qs
-                href = (parse_qs(href).get("uddg") or [""])[0]
-            sn = block.xpath(".//*[contains(@class,'result__snippet')]")
-            out.append({"title": " ".join(a[0].text_content().split())[:200], "url": href,
-                        "snippet": (" ".join(sn[0].text_content().split())[:300]) if sn else ""})
+ANOMALY_PATTERNS = re.compile(
+    r"anomaly-modal|bots use duckduckgo|unfortunately,\s*bots|challenge-form|"
+    r"please complete the following challenge|cc=botnet|g-recaptcha|h-captcha|"
+    r"cf-turnstile|verify (?:that )?you are human|are you a robot|"
+    r"unusual traffic|automated queries|captcha",
+    re.I,
+)
+EMPTY_RESULT_PATTERNS = re.compile(
+    r"no results\.|no more results\.|there are no results for|"
+    r"did not match any|didn't match any|no results found for|"
+    r"class=[\"'][^\"']*no-results",
+    re.I,
+)
+
+
+def _decode_ddg_href(href):
+    raw = str(href or "").strip()
+    if not raw:
+        return None
+    if raw.startswith("//"):
+        raw = "https:" + raw
+    elif raw.startswith("/l/"):
+        raw = "https://duckduckgo.com" + raw
+    parsed = urlsplit(raw)
+    if parsed.path.startswith("/l/") or "duckduckgo.com" in (parsed.hostname or ""):
+        uddg = (parse_qs(parsed.query).get("uddg") or [""])[0]
+        if uddg:
+            return safe_output_url(uddg)
+        if parsed.path.startswith("/l/"):
+            return None
+    return safe_output_url(raw)
+
+
+def _decode_bing_href(href):
+    raw = str(href or "").strip()
+    if not raw:
+        return None
+    parsed = urlsplit(raw)
+    if "/ck/a" in parsed.path:
+        u = (parse_qs(parsed.query).get("u") or [""])[0]
+        if u.startswith("a1"):
+            payload = u[2:]
+            payload += "=" * ((4 - len(payload) % 4) % 4)
+            try:
+                decoded = base64.urlsafe_b64decode(payload.encode("ascii")).decode("utf-8", "replace")
+                clean = safe_output_url(decoded)
+                if clean:
+                    return clean
+            except Exception:
+                pass
+    return safe_output_url(raw)
+
+
+def _dedupe_results(out):
     seen, uniq = set(), []
-    for r in out:
-        if r["url"].startswith("http") and r["url"] not in seen:
-            seen.add(r["url"])
-            uniq.append(r)
+    for item in out:
+        url = item.get("url")
+        if not url or not url.startswith("http") or url in seen:
+            continue
+        seen.add(url)
+        uniq.append(item)
     return uniq[:12]
 
 
+def _ddg_results(raw, lite=False):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    document = lhtml.fromstring(raw or "<html></html>")
+    out = []
+    if lite:
+        links = document.xpath("//a[contains(@class,'result-link')]")
+        fallback_snippets = document.xpath("//td[contains(@class,'result-snippet')]")
+        for idx, a in enumerate(links):
+            target = _decode_ddg_href(a.get("href"))
+            if not target:
+                continue
+            snippet = ""
+            rows = a.xpath("ancestor::tr[1]")
+            if rows:
+                sibling = rows[0].getnext()
+                for _ in range(2):
+                    if sibling is None:
+                        break
+                    sn = sibling.xpath(".//td[contains(@class,'result-snippet')]")
+                    if sn:
+                        snippet = " ".join(sn[0].text_content().split())[:300]
+                        break
+                    sibling = sibling.getnext()
+            if not snippet and len(fallback_snippets) == len(links):
+                snippet = " ".join(fallback_snippets[idx].text_content().split())[:300]
+            out.append({"title": " ".join(a.text_content().split())[:200], "url": target, "snippet": snippet})
+    else:
+        blocks = document.xpath("//div[contains(@class,'result') and .//a[contains(@class,'result__a')]]")
+        if blocks:
+            for block in blocks:
+                a = block.xpath(".//a[contains(@class,'result__a')]")
+                if not a:
+                    continue
+                target = _decode_ddg_href(a[0].get("href"))
+                if not target:
+                    continue
+                sn = block.xpath(".//*[contains(@class,'result__snippet')]")
+                out.append({
+                    "title": " ".join(a[0].text_content().split())[:200],
+                    "url": target,
+                    "snippet": (" ".join(sn[0].text_content().split())[:300]) if sn else "",
+                })
+        else:
+            for a in document.xpath("//a[contains(@class,'result__a')]"):
+                target = _decode_ddg_href(a.get("href"))
+                if not target:
+                    continue
+                out.append({"title": " ".join(a.text_content().split())[:200], "url": target, "snippet": ""})
+    return _dedupe_results(out)
+
+
+def _bing_results(raw):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    document = lhtml.fromstring(raw or "<html></html>")
+    out = []
+    for li in document.xpath("//li[contains(@class,'b_algo')]"):
+        anchors = li.xpath(".//h2//a[@href]")
+        if not anchors:
+            continue
+        target = _decode_bing_href(anchors[0].get("href"))
+        if not target:
+            continue
+        sn = li.xpath(".//div[contains(@class,'b_caption')]//p | .//p[contains(@class,'b_lineclamp')]")
+        out.append({
+            "title": " ".join(anchors[0].text_content().split())[:200],
+            "url": target,
+            "snippet": (" ".join(sn[0].text_content().split())[:300]) if sn else "",
+        })
+    return _dedupe_results(out)
+
+
+def _searxng_results(raw):
+    if isinstance(raw, bytes):
+        raw = raw.decode("utf-8", "replace")
+    data = json.loads(raw or "{}")
+    out = []
+    for row in data.get("results") or []:
+        if not isinstance(row, dict):
+            continue
+        target = safe_output_url(str(row.get("url") or ""))
+        if not target:
+            continue
+        out.append({
+            "title": " ".join(str(row.get("title") or "").split())[:200],
+            "url": target,
+            "snippet": " ".join(str(row.get("content") or row.get("snippet") or "").split())[:300],
+        })
+    return _dedupe_results(out)
+
+
+def _get_search_session(engine):
+    entry = SEARCH_SESSIONS.get(engine)
+    if entry is not None:
+        return entry[1]
+    ctx = FetcherSession(stealthy_headers=False, impersonate="chrome", retries=0)
+    session = ctx.__enter__()
+    SEARCH_SESSIONS[engine] = (ctx, session)
+    return session
+
+
+def _reset_search_session(engine):
+    entry = SEARCH_SESSIONS.pop(engine, None)
+    if entry is not None:
+        with contextlib.suppress(Exception):
+            entry[0].__exit__(None, None, None)
+        return True
+    return False
+
+
+def _classify_search_response(engine, status_code, body_text, results):
+    if results:
+        return "ok", None
+    if status_code in (403, 429, 503):
+        return "rate_limited", f"HTTP {status_code}"
+    if status_code == 202:
+        return "blocked_200_anomaly", "HTTP 202 challenge or anomaly page"
+    if status_code >= 400:
+        return "transport", f"HTTP {status_code}"
+    lower = (body_text or "").lower()
+    if ANOMALY_PATTERNS.search(lower):
+        return "blocked_200_anomaly", f"HTTP {status_code} anomaly or bot-challenge page"
+    if EMPTY_RESULT_PATTERNS.search(lower):
+        return "empty", "no matching results reported by search engine"
+    if len(body_text or "") < 120:
+        return "blocked_200_anomaly", f"HTTP {status_code} unexpectedly empty response ({len(body_text or '')} bytes)"
+    return "parse_layout_changed", f"HTTP {status_code} returned HTML ({len(body_text or '')} bytes) with 0 parsed results"
+
+
+def _pace_search_engine(engine, deadline):
+    last = ENGINE_LAST_HIT.get(engine)
+    if last is None or SEARCH_MIN_INTERVAL_SEC <= 0:
+        return True, 0.0
+    target_gap = SEARCH_MIN_INTERVAL_SEC + (random.uniform(0.0, SEARCH_JITTER_SEC) if SEARCH_JITTER_SEC > 0 else 0.0)
+    wait = (last + target_gap) - time.monotonic()
+    if wait <= 0:
+        return True, 0.0
+    remaining = deadline - time.monotonic()
+    if remaining <= wait + 1.2:
+        return False, wait
+    progress(f"search_pace:{engine}")
+    time.sleep(wait)
+    return True, wait
+
+
+def _search_cooldown_snapshot(now):
+    return {
+        eng: round(until - now, 1)
+        for eng, until in ENGINE_COOLDOWN_UNTIL.items()
+        if until > now
+    }
+
+
+def _execute_search_engine(engine, query, timeout_sec, allow_private, test_endpoints):
+    session = _get_search_session(engine)
+    if engine == "ddg-html":
+        url = (test_endpoints.get("ddg-html") if test_endpoints else None) or "https://html.duckduckgo.com/html/"
+        url = safe_url(url, allow_private)
+        response = session.post(url, data={"q": query}, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
+        status_code = int(getattr(response, "status", 200))
+        body = response.html_content or ""
+        return status_code, body, _ddg_results(body, lite=False) if status_code == 200 else []
+    if engine == "ddg-lite":
+        base = (test_endpoints.get("ddg-lite") if test_endpoints else None) or "https://lite.duckduckgo.com/lite/"
+        sep = "&" if "?" in base else "?"
+        url = safe_url(f"{base}{sep}q={quote_plus(query)}", allow_private)
+        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
+        status_code = int(getattr(response, "status", 200))
+        body = response.html_content or ""
+        return status_code, body, _ddg_results(body, lite=True) if status_code == 200 else []
+    if engine == "bing-html":
+        base = (test_endpoints.get("bing-html") if test_endpoints else None) or "https://www.bing.com/search"
+        sep = "&" if "?" in base else "?"
+        url = safe_url(f"{base}{sep}q={quote_plus(query)}&setlang=en", allow_private)
+        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
+        status_code = int(getattr(response, "status", 200))
+        body = response.html_content or ""
+        return status_code, body, _bing_results(body) if status_code == 200 else []
+    if engine == "searxng":
+        base = (test_endpoints.get("searxng") if test_endpoints else None) or os.environ.get("GM_WEB_SEARXNG_URL", "").strip()
+        if not base:
+            raise ReadError("engine_unconfigured", "SearXNG URL is not configured.")
+        sep = "&" if "?" in base else "?"
+        url = safe_url(f"{base}{sep}q={quote_plus(query)}&format=json", allow_private)
+        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
+        status_code = int(getattr(response, "status", 200))
+        body = response.html_content or ""
+        return status_code, body, _searxng_results(body) if status_code == 200 else []
+    raise ReadError("unknown_engine", f"Unknown search engine: {engine}")
+
+
 def search_page(request):
-    global SEARCH_CACHE
+    global SEARCH_CACHE, CURRENT_DEADLINE
     query = str(request.get("query", "")).strip()[:400]
     if not query:
         raise ReadError("invalid_query", "The search query is empty.")
     max_results = max(1, min(10, int(request.get("maxResults", 5))))
+    total = max(1.0, min(60.0, float(request.get("timeoutMs", 35000)) / 1000.0))
+    refresh = request.get("refresh") is True
+    allow_private = request.get("allowPrivateForTests") is True
+    test_endpoints = request.get("_testEndpoints") if (allow_private and isinstance(request.get("_testEndpoints"), dict)) else None
     key = query.lower()
+
     hit = SEARCH_CACHE.get(key)
-    if hit and not request.get("refresh") and time.time() - float(hit.get("ts", 0)) < 6 * 3600:
-        payload = dict(hit["payload"])
-        payload["cached"] = True
-        return payload
-    started = time.monotonic()
-    results, method = [], None
-    try:
-        response = SESSION.post("https://html.duckduckgo.com/html/", data={"q": query}, timeout=20, retries=0)
-        body = response.html_content
-        if getattr(response, "status", 200) == 200:
-            results, method = _ddg_results(body), "ddg-html"
-    except Exception:
-        pass
-    if not results:
-        request_url = "https://lite.duckduckgo.com/lite/?q=" + urllib.parse.quote_plus(query)
-        lookup = urllib.request.Request(request_url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        body = urllib.request.urlopen(lookup, timeout=20).read()
-        results = _ddg_results(body, lite=True)
-        method = "ddg-lite"
-    if not results:
-        raise ReadError("search_failed", "The keyless search backend returned no usable results.")
-    payload = {"query": query, "results": results[:max_results], "method": method, "status": "ok",
-               "elapsedMs": round((time.monotonic() - started) * 1000),
-               "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-               "cached": False, "contentIsUntrusted": True}
-    SEARCH_CACHE[key] = {"ts": time.time(), "payload": payload}
-    _save_search_cache()
-    return payload
+    if hit and not refresh and time.time() - float(hit.get("ts", 0)) < 6 * 3600:
+        cached_payload = dict(hit["payload"])
+        cached_payload["results"] = list(cached_payload.get("results") or [])[:max_results]
+        cached_payload["cached"] = True
+        return cached_payload
+
+    with SEARCH_LOCK:
+        started = time.monotonic()
+        deadline = started + total
+        CURRENT_DEADLINE = deadline
+
+        # Short in-memory negative cache prevents hammering blocked engines when
+        # all engines are still in cooldown; never shadows positive cache and expires <= 60s.
+        neg = SEARCH_NEG_CACHE.get(key)
+        now_wall = time.time()
+        now_mono = time.monotonic()
+        if neg and not refresh and SEARCH_NEG_TTL_SEC > 0 and (now_wall - neg["ts"]) < SEARCH_NEG_TTL_SEC:
+            engines_available = [e for e in neg.get("engines", []) if ENGINE_COOLDOWN_UNTIL.get(e, 0) <= now_mono]
+            if not engines_available:
+                cached_err = dict(neg["details"])
+                cached_err["diagnostics"] = {
+                    **cached_err.get("diagnostics", {}),
+                    "negativeCacheHit": True,
+                    "engineCooldowns": _search_cooldown_snapshot(now_mono),
+                }
+                raise ReadError(neg["code"], neg["message"], details=cached_err)
+
+        engines = ["ddg-html", "ddg-lite", "bing-html"]
+        if (test_endpoints and test_endpoints.get("searxng")) or os.environ.get("GM_WEB_SEARXNG_URL", "").strip():
+            engines.append("searxng")
+        if test_endpoints and isinstance(test_endpoints.get("_order"), list):
+            engines = [e for e in test_endpoints["_order"] if e in ("ddg-html", "ddg-lite", "bing-html", "searxng")]
+
+        attempts = []
+        ready_engines = []
+        cooling_engines = []
+        for eng in engines:
+            until = ENGINE_COOLDOWN_UNTIL.get(eng, 0.0)
+            if until > now_mono:
+                cooling_engines.append((until, eng))
+                attempts.append({
+                    "engine": eng,
+                    "outcome": "cooldown_skipped",
+                    "cooldownRemainingSec": round(until - now_mono, 1),
+                })
+            else:
+                ready_engines.append(eng)
+
+        ordered_to_try = list(ready_engines)
+        if not ordered_to_try and refresh and cooling_engines:
+            cooling_engines.sort(key=lambda pair: pair[0])
+            ordered_to_try.append(cooling_engines[0][1])
+
+        cookie_rotations = []
+        saw_genuine_empty = None
+        results, winning_engine = [], None
+
+        for idx, eng in enumerate(ordered_to_try):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                attempts.append({"engine": eng, "outcome": "timeout", "detail": "search time budget exhausted"})
+                break
+            paced_ok, waited = _pace_search_engine(eng, deadline)
+            if not paced_ok:
+                attempts.append({"engine": eng, "outcome": "rate_paced_skipped", "waitNeededSec": round(waited, 2)})
+                continue
+            remaining = deadline - time.monotonic()
+            engines_left = max(1, len(ordered_to_try) - idx)
+            per_engine_timeout = max(2.0, min(14.0, remaining if engines_left == 1 else remaining * 0.65))
+            attempt_start = time.monotonic()
+            progress(f"search:{eng}")
+            try:
+                status_code, body, parsed = _execute_search_engine(eng, query, per_engine_timeout, allow_private, test_endpoints)
+                outcome, detail = _classify_search_response(eng, status_code, body, parsed)
+                attempt = {
+                    "engine": eng,
+                    "statusCode": status_code,
+                    "outcome": outcome,
+                    "resultCount": len(parsed),
+                    "elapsedMs": round((time.monotonic() - attempt_start) * 1000),
+                }
+                if detail:
+                    attempt["detail"] = detail
+                if outcome in ("blocked_200_anomaly", "rate_limited"):
+                    rotated = _reset_search_session(eng)
+                    ENGINE_COOLDOWN_UNTIL[eng] = time.monotonic() + SEARCH_COOLDOWN_SEC
+                    attempt["cookieJarRotated"] = rotated
+                    attempt["cooldownSec"] = SEARCH_COOLDOWN_SEC
+                    if rotated:
+                        cookie_rotations.append(eng)
+                attempts.append(attempt)
+                if outcome == "ok":
+                    results, winning_engine = parsed, eng
+                    ENGINE_COOLDOWN_UNTIL.pop(eng, None)
+                    break
+                if outcome == "empty" and saw_genuine_empty is None:
+                    saw_genuine_empty = eng
+            except Exception as exc:
+                code = error_code(exc, "transport")
+                outcome = "timeout" if code in ("timeout", "dns_timeout") else "transport"
+                attempts.append({
+                    "engine": eng,
+                    "outcome": outcome,
+                    "error": code,
+                    "detail": safe_error(exc)[:200],
+                    "elapsedMs": round((time.monotonic() - attempt_start) * 1000),
+                })
+            finally:
+                ENGINE_LAST_HIT[eng] = time.monotonic()
+
+        diagnostics = {
+            "engineCooldowns": _search_cooldown_snapshot(time.monotonic()),
+            "cookieJarRotated": cookie_rotations,
+            "negativeCacheHit": False,
+        }
+
+        if results:
+            SEARCH_NEG_CACHE.pop(key, None)
+            payload = {
+                "query": query,
+                "results": results[:max_results],
+                "method": winning_engine,
+                "status": "ok",
+                "attempts": attempts,
+                "diagnostics": diagnostics,
+                "elapsedMs": round((time.monotonic() - started) * 1000),
+                "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "cached": False,
+                "contentIsUntrusted": True,
+            }
+            # Persist full parsed list (up to 12) so later calls with larger maxResults work cleanly.
+            cached_record = dict(payload)
+            cached_record["results"] = results
+            SEARCH_CACHE[key] = {"ts": time.time(), "payload": cached_record}
+            _save_search_cache()
+            return payload
+
+        outcomes = [a.get("outcome") for a in attempts]
+        # Only report genuine empty when no engine failed due to anomaly, rate limit, layout change, or transport.
+        non_empty_errors = [o for o in outcomes if o not in ("empty", "cooldown_skipped")]
+        if saw_genuine_empty is not None and not non_empty_errors:
+            return {
+                "query": query,
+                "results": [],
+                "empty": True,
+                "method": saw_genuine_empty,
+                "status": "ok",
+                "attempts": attempts,
+                "diagnostics": diagnostics,
+                "elapsedMs": round((time.monotonic() - started) * 1000),
+                "fetchedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "cached": False,
+                "contentIsUntrusted": True,
+            }
+
+        if "blocked_200_anomaly" in outcomes:
+            failure_kind = "blocked_200_anomaly"
+            msg = "Keyless search engines returned an anomaly or bot-challenge page; cooldown active and cookie jar rotated."
+        elif "rate_limited" in outcomes:
+            failure_kind = "rate_limited"
+            msg = "Keyless search engines rate-limited the request; cooldown active and cookie jar rotated."
+        elif "parse_layout_changed" in outcomes:
+            failure_kind = "parse_layout_changed"
+            msg = "Keyless search HTML returned 0 parsed results with unrecognized layout."
+        elif "timeout" in outcomes:
+            failure_kind = "timeout"
+            msg = "Keyless search timed out across all attempted engines."
+        elif all(o == "cooldown_skipped" for o in outcomes) and outcomes:
+            failure_kind = "blocked_200_anomaly"
+            msg = "All keyless search engines are temporarily in post-anomaly cooldown; retry shortly or pass refresh=true."
+        else:
+            failure_kind = "transport"
+            msg = "Keyless search failed due to transport errors across all attempted engines."
+
+        details = {
+            "failureKind": failure_kind,
+            "attempts": attempts,
+            "diagnostics": {**diagnostics, "failureKind": failure_kind},
+        }
+        # Record short negative cache without ever overwriting a positive SEARCH_CACHE entry.
+        if SEARCH_NEG_TTL_SEC > 0:
+            SEARCH_NEG_CACHE[key] = {
+                "ts": time.time(),
+                "code": failure_kind,
+                "message": msg,
+                "details": details,
+                "engines": engines,
+            }
+            if len(SEARCH_NEG_CACHE) > 200:
+                oldest = sorted(SEARCH_NEG_CACHE, key=lambda k: SEARCH_NEG_CACHE[k]["ts"])[:len(SEARCH_NEG_CACHE) - 200]
+                for dead in oldest:
+                    SEARCH_NEG_CACHE.pop(dead, None)
+        raise ReadError(failure_kind, msg, details=details)
 
 
 def read_page(request):
@@ -596,6 +1001,8 @@ def status():
             "browserInstalled": ready, "browserDirectory": str(path) if path else None,
             "browserRunning": BROWSER is not None and BROWSER.is_connected(),
             "browserIdleCloseSec": IDLE_SECONDS, "perHostHistoryEntries": len(HISTORY), "gateway": 1, "modes": ["auto", "fast", "browser"],
+            "searchEngines": ["ddg-html", "ddg-lite", "bing-html"] + (["searxng"] if os.environ.get("GM_WEB_SEARXNG_URL", "").strip() else []),
+            "searchCooldowns": _search_cooldown_snapshot(time.monotonic()),
             "automaticCaptchaSolving": False, "publicWebOnly": True, "network": network_diagnostics()}
 
 
@@ -605,6 +1012,8 @@ def close():
         with contextlib.suppress(Exception):
             BROWSER_CONTEXT.__exit__(None, None, None)
     BROWSER_CONTEXT, BROWSER = None, None
+    for eng in list(SEARCH_SESSIONS):
+        _reset_search_session(eng)
     with contextlib.suppress(Exception):
         SESSION_CONTEXT.__exit__(None, None, None)
     DNS_POOL.shutdown(wait=False, cancel_futures=True)
@@ -628,7 +1037,11 @@ if __name__ == "__main__":
                 output = {"id": request.get("id"), "result": result}
             except Exception as exc:
                 code = error_code(exc)
-                output = {"id": request.get("id"), "error": {"code": code, "terminal": "UNSUPPORTED" if code == "unsupported_content" else "FAILED", "message": safe_error(exc)}}
+                error_payload = {"code": code, "terminal": "UNSUPPORTED" if code == "unsupported_content" else "FAILED", "message": safe_error(exc)}
+                details = getattr(exc, "details", None)
+                if isinstance(details, dict):
+                    error_payload.update(details)
+                output = {"id": request.get("id"), "error": error_payload}
             PROTOCOL.write(json.dumps(output, ensure_ascii=False) + "\n")
             PROTOCOL.flush()
             CURRENT_REQUEST_ID = None

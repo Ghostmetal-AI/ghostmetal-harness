@@ -12,6 +12,11 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 const SECRET_KEYS = new Set(['apikey','accesstoken','refreshtoken','idtoken','authorization','auth','token','password','passwd','secret','session','sessionid','jwt','signature','sig']);
 const hasSecretQuery = parsed => [...parsed.searchParams.keys()].some(key => SECRET_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')));
+const cancelledError = (beforeDispatch = false) => Object.assign(
+  new Error(beforeDispatch ? 'Cancelled by user/steering before dispatch.' : 'Cancelled by user/steering.'),
+  { name: 'AbortError', code: 'cancelled', cancelled: true }
+);
+const mergeDiagnostics = (existing, stages) => (stages?.length ? { ...(existing && typeof existing === 'object' ? existing : {}), stages } : existing);
 
 export class Worker {
   constructor(pythonPath, stateDir, {launchProcess=spawn}={}) { this.pythonPath = pythonPath; this.stateDir = stateDir; this.launchProcess=launchProcess; this.pending = new Map(); this.child = null; this.serial = 0; this.buffer = ''; this.stderr = ''; this.progress = null; this.run = null; this.stopping = null; this.closing = null; }
@@ -54,9 +59,20 @@ export class Worker {
           if(pending.stages.length>24) pending.stages.shift();
           continue;
         }
-        clearTimeout(pending.timer); this.pending.delete(data.id);
-        if (data.error) pending.reject(Object.assign(new Error(data.error.message), { code: data.error.code, diagnostics: {stages:pending.stages} }));
-        else pending.resolve(pending.stages.length ? {...data.result, diagnostics:{stages:pending.stages}} : data.result);
+        clearTimeout(pending.timer); pending.cleanup?.(); this.pending.delete(data.id);
+        if (data.error) {
+          const diagnostics = mergeDiagnostics(data.error.diagnostics, pending.stages);
+          pending.reject(Object.assign(new Error(data.error.message), {
+            code: data.error.code,
+            ...(data.error.terminal ? { terminal: data.error.terminal } : {}),
+            ...(data.error.failureKind ? { failureKind: data.error.failureKind } : {}),
+            ...(Array.isArray(data.error.attempts) ? { attempts: data.error.attempts } : {}),
+            ...(diagnostics ? { diagnostics } : {}),
+          }));
+        } else {
+          const diagnostics = mergeDiagnostics(data.result?.diagnostics, pending.stages);
+          pending.resolve(diagnostics ? { ...data.result, diagnostics } : data.result);
+        }
         if (!this.pending.size && !this.closing && !this.stopping) this.ref(false);
       }
     });
@@ -66,13 +82,17 @@ export class Worker {
       run.closed = true; run.resolve();
       if (this.child !== child) return;
       this.child = null; this.run = null;
-      for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(Object.assign(new Error(`Web reader stopped (${signal ?? code}).`), { code: 'worker_stopped' })); }
+      for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.cleanup?.(); pending.reject(Object.assign(new Error(`Web reader stopped (${signal ?? code}).`), { code: 'worker_stopped' })); }
       this.pending.clear();
     });
   }
   fail(error, child = this.child) {
     if (child !== this.child) return;
-    for (const pending of this.pending.values()) { clearTimeout(pending.timer); pending.reject(Object.assign(error,{diagnostics:{stages:pending.stages}})); }
+    for (const pending of this.pending.values()) {
+      clearTimeout(pending.timer); pending.cleanup?.();
+      const diagnostics = mergeDiagnostics(error?.diagnostics, pending.stages);
+      pending.reject(diagnostics ? Object.assign(error, { diagnostics }) : error);
+    }
     this.pending.clear(); this.kill().catch(() => {});
   }
   kill(graceMs = 0) {
@@ -107,20 +127,42 @@ export class Worker {
     stopping.then(() => { if (this.stopping === stopping) this.stopping = null; }, () => {});
     return stopping;
   }
-  async call(command, timeoutMs) {
+  async call(command, timeoutMs, { signal } = {}) {
+    if (signal?.aborted) throw cancelledError(true);
     if (this.closing) await this.closing;
     if (this.stopping) await this.stopping;
+    if (signal?.aborted) throw cancelledError(true);
     if (!existsSync(this.pythonPath)) return Promise.reject(Object.assign(new Error('The isolated Python environment is not installed.'), { code: 'runtime_unavailable' }));
     this.start(); this.ref(true);
-    return this.request(command, timeoutMs);
+    return this.request(command, timeoutMs, { signal });
   }
-  request(command, timeoutMs) {
+  request(command, timeoutMs, { signal } = {}) {
+    if (signal?.aborted) return Promise.reject(cancelledError(true));
     const child = this.child;
     this.progress = null;
     const id = ++this.serial;
     return new Promise((resolve, reject) => {
+      let onAbort;
+      const cleanup = () => {
+        if (onAbort && signal) signal.removeEventListener('abort', onAbort);
+        onAbort = null;
+      };
       const timer = setTimeout(() => this.fail(Object.assign(new Error('The bounded web retrieval deadline expired.'), { code: 'timeout' }), child), timeoutMs);
-      this.pending.set(id, { resolve, reject, timer, stages:[] });
+      if (signal) {
+        onAbort = () => {
+          const pending = this.pending.get(id);
+          if (!pending) return;
+          clearTimeout(pending.timer);
+          cleanup();
+          this.pending.delete(id);
+          const err = cancelledError(false);
+          pending.reject(err);
+          // Recycle the blocked Python worker so subsequent requests do not stall behind an abandoned socket.
+          if (command?.command !== 'close' && command?.command !== 'status') this.fail(err, child);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      this.pending.set(id, { resolve, reject, timer, cleanup, stages: [] });
       child.stdin.write(`${JSON.stringify({ ...command, id })}\n`, error => { if (error) this.fail(error, child); });
     });
   }
@@ -144,9 +186,35 @@ export function createWebReader({ cacheDir = path.join(dataHome(), 'workbench','
   const selected=pythonCandidates({configured:pythonPath,environmentKey:'GM_WEB_PYTHON',installRoot:path.resolve(HERE,'../../..'),localVenv:path.join(HERE,'.venv')})[0]??DEFAULT_PYTHON;
   const worker = createWorker(selected, stateDir);
   const inflight = new Map();
+  const searchInflight = new Map();
   let queue = Promise.resolve();
   let last = null;
   const serial = operation => { const pending = queue.then(operation, operation); queue = pending.catch(() => {}); return pending; };
+  const awaitShared = (entry, signal) => {
+    if (signal?.aborted) return Promise.reject(cancelledError(true));
+    const token = Symbol('caller');
+    entry.callers.add(token);
+    if (!signal) {
+      return entry.promise.finally(() => { entry.callers.delete(token); });
+    }
+    let onAbort;
+    const aborted = new Promise((_, reject) => {
+      onAbort = () => {
+        entry.callers.delete(token);
+        const beforeDispatch = !entry.started;
+        if (entry.callers.size === 0 && !entry.controller.signal.aborted) {
+          entry.controller.abort(cancelledError(beforeDispatch));
+        }
+        reject(cancelledError(beforeDispatch));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    aborted.catch(() => {});
+    return Promise.race([entry.promise, aborted]).finally(() => {
+      entry.callers.delete(token);
+      if (onAbort) signal.removeEventListener('abort', onAbort);
+    });
+  };
   const writeAtomic = async (file, value) => {
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = `${file}.${randomUUID()}.tmp`;
@@ -164,6 +232,8 @@ export function createWebReader({ cacheDir = path.join(dataHome(), 'workbench','
     return copy;
   };
   async function fetchPage(rawUrl, options = {}) {
+    const signal = options.signal;
+    if (signal?.aborted) throw cancelledError(true);
     const begin = Date.now();
     const mode = options.mode ?? 'auto';
     const maxChars = bounded(options.maxChars, 24_000, 500, 100_000);
@@ -185,41 +255,49 @@ export function createWebReader({ cacheDir = path.join(dataHome(), 'workbench','
         }
       } catch {}
     }
+    if (signal?.aborted) throw cancelledError(true);
     if (!inflight.has(key)) {
       const timeoutMs = bounded(options.timeoutMs, 60_000, 1000, 150_000);
       const deadline = begin + timeoutMs;
-      let cancelled = false, started = false, timer;
-      const timeoutResult = () => ({ status: 'failed', url, canonicalUrl: url, text: '', links: [], warnings: [], cached: false, elapsedMs: Date.now() - begin, error: { code: started ? 'timeout' : 'queue_timeout', message: started ? 'The total retrieval deadline expired.' : 'The retrieval queue deadline expired before a network request started.', ...(started && worker.progress ? {lastStage:worker.progress.stage,stageElapsedMs:Date.now()-worker.progress.receivedAt} : {}) } });
-      const deadlinePromise = new Promise(resolve => { timer = setTimeout(() => { cancelled = true; if (started) worker.fail(Object.assign(new Error('The total retrieval deadline expired.'), {code:'timeout'})); resolve(timeoutResult()); }, timeoutMs); });
+      const controller = new AbortController();
+      let timedOut = false, timer;
+      const entry = { started: false, callers: new Set(), controller, promise: null };
+      const timeoutResult = () => ({ status: 'failed', url, canonicalUrl: url, text: '', links: [], warnings: [], cached: false, elapsedMs: Date.now() - begin, error: { code: entry.started ? 'timeout' : 'queue_timeout', message: entry.started ? 'The total retrieval deadline expired.' : 'The retrieval queue deadline expired before a network request started.', ...(entry.started && worker.progress ? {lastStage:worker.progress.stage,stageElapsedMs:Date.now()-worker.progress.receivedAt} : {}) } });
+      const deadlinePromise = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; if (entry.started) worker.fail(Object.assign(new Error('The total retrieval deadline expired.'), {code:'timeout'})); resolve(timeoutResult()); }, timeoutMs); });
       const operation = serial(async () => {
-        if (cancelled || Date.now() >= deadline) return timeoutResult();
-        started = true;
+        if (controller.signal.aborted) throw cancelledError(true);
+        if (timedOut || Date.now() >= deadline) return timeoutResult();
+        entry.started = true;
         let result;
         try {
           const remaining = Math.max(1, deadline - Date.now());
-          result = await worker.call({ command: 'fetch', url, mode, timeoutMs: remaining, allowPrivateForTests }, remaining);
+          result = await worker.call({ command: 'fetch', url, mode, timeoutMs: remaining, allowPrivateForTests }, remaining, { signal: controller.signal });
           result.cached = false;
-  armIdleClose();
+          armIdleClose();
           if (result.status === 'ok') await writeAtomic(cacheFile, { key, savedAt: Date.now(), value: result }).catch(() => {});
         } catch (error) {
+          if (controller.signal.aborted || error?.code === 'cancelled') throw error;
           result = { status: 'failed', url, canonicalUrl: url, text: '', links: [], warnings: [], cached: false, elapsedMs: Date.now() - begin, error: { code: error.code ?? 'retrieval_failed', message: String(error.message).slice(0, 500) }, ...(error.diagnostics ? {diagnostics:error.diagnostics} : {}) };
         }
         return result;
       });
       const boundedOperation = Promise.race([operation, deadlinePromise]).finally(() => clearTimeout(timer));
-      inflight.set(key, boundedOperation);
-      boundedOperation.finally(() => { if (inflight.get(key) === boundedOperation) inflight.delete(key); });
+      boundedOperation.catch(() => {});
+      entry.promise = boundedOperation;
+      inflight.set(key, entry);
+      boundedOperation.finally(() => { if (inflight.get(key) === entry) inflight.delete(key); }).catch(() => {});
     }
-    return finish(clip(await inflight.get(key), maxChars));
+    const resolved = await awaitShared(inflight.get(key), signal);
+    return finish(clip(resolved, maxChars));
   }
   let idleTimer = null;
-function armIdleClose() {
-  if (idleTimer) clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => { idleTimer = null; serial(() => worker.close()).catch(() => {}); }, 300000);
-  idleTimer.unref?.();
-}
+  function armIdleClose() {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { idleTimer = null; serial(() => worker.close()).catch(() => {}); }, 300000);
+    idleTimer.unref?.();
+  }
 
-async function status() {
+  async function status() {
     try {
       const runtime = await serial(() => worker.call({ command: 'status' }, 15000));
       return { ...runtime, cacheDir, cacheTtlMs, last, privateAccessForTests: allowPrivateForTests, privacy: 'Public page text is cached locally; no account cookies are imported.' };
@@ -228,13 +306,57 @@ async function status() {
     }
   }
   async function search(query, options = {}) {
+    const signal = options.signal;
+    if (signal?.aborted) throw cancelledError(true);
     const q = String(query ?? '').trim().slice(0, 400);
     if (!q) throw Object.assign(new Error('Empty search query.'), { code: 'invalid_query' });
+    const begin = Date.now();
     const maxResults = bounded(options.maxResults, 5, 1, 10);
-    const timeoutMs = bounded(options.timeoutMs, 15000, 1000, 30000);
-    const result = await serial(() => worker.call({ command: 'search', query: q, maxResults, timeoutMs, refresh: options.refresh === true }, timeoutMs));
-    armIdleClose();
-    return result;
+    const timeoutMs = bounded(options.timeoutMs, 35_000, 1000, 60_000);
+    const refresh = options.refresh === true;
+    const key = `${q.toLowerCase()}\n${maxResults}\n${refresh}`;
+    if (!searchInflight.has(key)) {
+      const controller = new AbortController();
+      const entry = { started: false, callers: new Set(), controller, promise: null };
+      const operation = serial(async () => {
+        if (controller.signal.aborted) throw cancelledError(true);
+        entry.started = true;
+        try {
+          const command = {
+            command: 'search',
+            query: q,
+            maxResults,
+            timeoutMs,
+            refresh,
+            allowPrivateForTests,
+            ...(allowPrivateForTests && options._testEndpoints ? { _testEndpoints: options._testEndpoints } : {}),
+          };
+          const result = await worker.call(command, timeoutMs + 2000, { signal: controller.signal });
+          armIdleClose();
+          return result;
+        } catch (error) {
+          if (controller.signal.aborted || error?.code === 'cancelled' || error?.name === 'AbortError') throw error;
+          const failureKind = error.failureKind ?? error.code ?? 'search_failed';
+          return {
+            query: q,
+            results: [],
+            status: 'failed',
+            failureKind,
+            error: { code: error.code ?? failureKind, message: String(error.message).slice(0, 500) },
+            attempts: Array.isArray(error.attempts) ? error.attempts : [],
+            diagnostics: error.diagnostics ?? { failureKind },
+            cached: false,
+            elapsedMs: Date.now() - begin,
+            contentIsUntrusted: true,
+          };
+        }
+      });
+      operation.catch(() => {});
+      entry.promise = operation;
+      searchInflight.set(key, entry);
+      operation.finally(() => { if (searchInflight.get(key) === entry) searchInflight.delete(key); }).catch(() => {});
+    }
+    return clone(await awaitShared(searchInflight.get(key), signal));
   }
 
   return { fetchPage, search, status, close: () => serial(() => worker.close()) };

@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "encoding": "utf8",
+  "offsets": "utf16-code-units",
+  "beforeSha256": "679072e59502fc211ac2336f5b3146a96c98636b30846ec70433db42d82a7abb",
+  "afterSha256": "340091d3a67582cc892de6164438ba8e273707d0c4a3af09cd99e79f973dd835",
+  "edits": [
+    {
+      "offset": 7956,
+      "remove": "\t\t\t\ttext: \"Error: tool call aborted before dispatch\"\n",
+      "insert": "\t\t\t\ttext: \"Cancelled by user/steering before dispatch (tool was not invoked; do not retry the backend unless requested)\"\n"
+    },
+    {
+      "offset": 8046,
+      "remove": "\t\t\t\tmessage: \"tool call aborted before dispatch\",\n",
+      "insert": "\t\t\t\tmessage: \"cancelled by user/steering before dispatch\",\n"
+    },
+    {
+      "offset": 35354,
+      "remove": "\t\t\ttext: \"Error: tool call aborted before dispatch\"\n",
+      "insert": "\t\t\ttext: \"Cancelled by user/steering before dispatch (tool was not invoked; do not retry the backend unless requested)\"\n"
+    },
+    {
+      "offset": 35440,
+      "remove": "\t\t\tmessage: \"tool call aborted before dispatch\",\n",
+      "insert": "\t\t\tmessage: \"cancelled by user/steering before dispatch\",\n"
+    }
+  ]
+}
