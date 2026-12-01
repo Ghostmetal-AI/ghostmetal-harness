@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
-import {nativeTarget,desktopEnvironment,desktopBuilderArgs,runDesktopStep,TARGETS} from '../scripts/desktop/build.mjs';
+import {nativeTarget,desktopEnvironment,desktopBuilderArgs,desktopTempRoot,runDesktopStep,TARGETS} from '../scripts/desktop/build.mjs';
 import {packIco} from '../scripts/desktop/brand.mjs';
 import {pythonCandidates} from '../plugins/ghostmetal-workbench/runtime-paths.mjs';
 
@@ -122,4 +122,37 @@ test('directory archive preserves Unicode bytes and refuses an output within its
  const result=run(archive);assert.equal(result.status,0,result.stderr);
  const inventory=JSON.parse(await fs.readFile(manifest));assert.equal(inventory.files.length,3);
  assert(inventory.files.some(row=>row.file==='GhostMetal Preview/resources/текст.txt'&&row.bytes===Buffer.byteLength('Русский текст')));
+});
+
+test('Windows build temp root prefers shorter RUNNER_TEMP so packaged LibreOffice paths stay under MAX_PATH',()=>{
+ const longTmp='C:\\Users\\synthetic-user\\AppData\\Local\\Temp';
+ const shortRoot=desktopTempRoot({platform:'win32',env:{RUNNER_TEMP:'D:\\a\\_temp'},tmpdir:longTmp});
+ assert.equal(shortRoot,'D:\\a\\_temp');
+ const servicesRdb=path.win32.join(shortRoot,'gm-123456','source','apps','desktop','.desktop-build','targets','win-x64','unsigned-artifacts','win-unpacked','resources','app.asar.unpacked','dsh','node_modules','@deepseek-ai','libreoffice-kit-win32-x64','program','program','services','services.rdb');
+ assert(servicesRdb.length<250,`Expected packaged LibreOffice services.rdb under Windows MAX_PATH, got ${servicesRdb.length}: ${servicesRdb}`);
+ assert.equal(desktopTempRoot({platform:'linux',env:{RUNNER_TEMP:'/tmp/short'},tmpdir:'/var/tmp/longer'}),'/var/tmp/longer');
+});
+
+test('macOS qualification forwards only disposable Keychain references without leaking to other targets',()=>{
+ const refs={GM_QUALIFICATION_MACOS_KEYCHAIN:'/tmp/gm-macos-qualification.fixture/ci.keychain-db',GM_QUALIFICATION_MACOS_PLIST:'/tmp/gm-macos-qualification.fixture/com.apple.security.plist'};
+ const old=Object.fromEntries(Object.keys(refs).map(k=>[k,process.env[k]]));
+ Object.assign(process.env,refs);
+ try{
+  const mac=desktopEnvironment(path.resolve('.build/test-desktop'),path.resolve('packaging/toolchain/node_modules/.bin'),{commit:'a'.repeat(40)},nativeTarget('mac-x64','darwin','x64'));
+  for(const [k,v]of Object.entries(refs))assert.equal(mac[k],v);
+  for(const [name,platform,arch]of [['win-x64','win32','x64'],['linux-x64','linux','x64']]){
+   const other=desktopEnvironment(path.resolve('.build/test-desktop'),path.resolve('packaging/toolchain/node_modules/.bin'),{commit:'a'.repeat(40)},nativeTarget(name,platform,arch));
+   for(const k of Object.keys(refs))assert.equal(other[k],undefined,`${name} must not inherit ${k}`);
+  }
+ }finally{for(const [k,v]of Object.entries(old)){if(v===undefined)delete process.env[k];else process.env[k]=v;}}
+});
+
+test('Linux and macOS CI session shell scripts stay LF-only and keep Chromium sandbox enabled',async()=>{
+ for(const rel of ['scripts/desktop/prepare-linux.sh','scripts/desktop/linux-session.sh','scripts/desktop/macos-session.sh']){
+  const text=await fs.readFile(path.resolve(rel),'utf8');
+  assert(!text.includes('\r'),`${rel} must use LF line endings`);
+  assert(!/--no-sandbox/.test(text.replace(/^#.*$/gm,'')),`${rel} must not pass --no-sandbox`);
+ }
+ const prep=await fs.readFile(path.resolve('scripts/desktop/prepare-linux.sh'),'utf8');
+ assert.match(prep,/apparmor_restrict_unprivileged_userns=0/);
 });

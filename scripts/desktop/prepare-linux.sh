@@ -2,6 +2,13 @@
 set -euo pipefail
 mode=${1:?compat or desktop is required}
 [[ "$mode" == compat || "$mode" == desktop ]] || exit 2
+# Ubuntu 24.04 restricts unprivileged user namespaces via AppArmor by default,
+# causing Chromium's native sandbox to abort before rendering. Re-enable userns
+# on this ephemeral CI VM so Electron keeps its real sandbox enabled without
+# ever passing --no-sandbox.
+if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] && [[ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns)" != "0" ]]; then
+  sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+fi
 missing=()
 # GitHub images provide g++ and make without the build-essential metapackage.
 if ! command -v g++ >/dev/null || ! command -v make >/dev/null; then

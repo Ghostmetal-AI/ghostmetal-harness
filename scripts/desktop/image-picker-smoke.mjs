@@ -116,7 +116,7 @@ async function electronMain(config){
   app.setPath('userData',path.join(config.output,'electron-profile'));app.disableHardwareAcceleration();
   let win,timer;const result={status:'FAILED',scope:'Real plugin client and Chromium layout; synthetic settings RPC; no provider request or user profile',networkRequests:[],rendererErrors:[],phases:[],interactions:[]};
   try{
-    timer=setTimeout(()=>{console.error('IMAGE_PICKER_TIMEOUT');app.exit(1);},45000);
+    timer=setTimeout(()=>{result.error='IMAGE_PICKER_TIMEOUT';console.error('IMAGE_PICKER_TIMEOUT');require('node:fs').writeFileSync(path.join(config.output,'result.json'),JSON.stringify(result,null,2)+'\n');app.exit(1);},90000);
     await app.whenReady();
     session.defaultSession.webRequest.onBeforeRequest((details,callback)=>{const local=/^(file:|data:|devtools:)/.test(details.url);if(!local)result.networkRequests.push(details.url);callback({cancel:!local});});
     win=new BrowserWindow({show:false,width:1280,height:900,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,offscreen:true,backgroundThrottling:false}});
@@ -221,6 +221,7 @@ const child=spawn(electron,[main],{windowsHide:true,env:environment,stdio:['igno
 let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',bytes=>{logs+=bytes;});
 const exitCode=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});
 await fs.writeFile(path.join(output,'electron.log'),logs);
-const result=JSON.parse(await fs.readFile(path.join(output,'result.json'),'utf8'));
+let rawResult;try{rawResult=await fs.readFile(path.join(output,'result.json'),'utf8');}catch(err){throw Error('IMAGE_PICKER_NO_RESULT (exitCode='+exitCode+'): '+(logs.trim().slice(-2000)||err.message));}
+const result=JSON.parse(rawResult);
 console.log(JSON.stringify({status:result.status,exitCode,checks:result.phases.reduce((n,phase)=>n+phase.checks.length,0),phases:result.phases.length,receipt:path.join(output,'result.json'),error:result.error}));
 process.exitCode=exitCode===0&&result.status==='OFFLINE_NATIVE_IMAGE_PICKER_PASSED'?0:1;

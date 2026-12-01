@@ -7,7 +7,8 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import {fetchUpstream} from '../upstream/fetch.mjs';
 import {buildEnvironment} from '../runtime/npm.mjs';
-import {patchSource} from './patch-source.mjs';
+import {patchSource,desktopTempRoot} from './patch-source.mjs';
+export {desktopTempRoot};
 import {sanitizeBytecode} from './sanitize-bytecode.mjs';
 
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -38,6 +39,9 @@ export function desktopEnvironment(directory,pnpmDirectory,lock,target){
  // Service session. Preserve only their socket/auth references; a private
  // dbus-run-session must reach the actual Host, not just the build parent.
  if(target.platform==='linux')for(const name of ['DISPLAY','XAUTHORITY','DBUS_SESSION_BUS_ADDRESS','XDG_RUNTIME_DIR'])if(process.env[name])env[name]=process.env[name];
+ // macOS qualification needs the disposable unlocked CI keychain reference so
+ // isolated-HOME profile smoke tests resolve the temporary CI keychain.
+ if(target.platform==='darwin')for(const name of ['GM_QUALIFICATION_MACOS_KEYCHAIN','GM_QUALIFICATION_MACOS_PLIST'])if(process.env[name])env[name]=process.env[name];
  // Match the pinned upstream package driver: NSIS cannot decode automatically
  // selected ARM64 filters found in a mixed-architecture dependency payload.
  if(target.platform==='win32')env.ELECTRON_BUILDER_7Z_FILTER='BCJ';
@@ -80,10 +84,10 @@ export async function buildDesktop({targetName,id,compileOnly=false,packageMode=
  if(narbReuseDirectory&&(packageMode!=='directory'||!path.isAbsolute(narbReuseDirectory)))throw Error('NARB_REUSE_REQUIRES_EXPLICIT_UNPACKED_PREVIEW');
  if(!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(id??''))throw Error('INVALID_DESKTOP_BUILD_ID');
  const receiptDir=path.join(ROOT,'.build/desktop',id);await fs.mkdir(path.dirname(receiptDir),{recursive:true});await fs.mkdir(receiptDir);
- // Windows runners expose TEMP with an 8.3 user alias. A single canonical
- // source path avoids TypeScript treating aliased source/declaration paths
- // as distinct nominal types during aggregate checks.
- const sourceParent=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'gm-desktop-'));
+ // Windows runners expose TEMP with an 8.3 user alias and long usernames can
+ // push packaged LibreOffice paths over MAX_PATH. Canonicalize a short root.
+ const tempRoot=await fs.realpath(desktopTempRoot());
+ const sourceParent=await fs.mkdtemp(path.join(tempRoot,'gm-'));
  const source=path.join(sourceParent,'source');
  const lock=JSON.parse(await fs.readFile(path.join(ROOT,'upstream.lock.json'),'utf8'));
  const receipt={schema:1,id,target:targetName,sourceDirectory:source,upstreamCommit:lock.commit,sourceArchiveSha256:lock.archive.sha256,

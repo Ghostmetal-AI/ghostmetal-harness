@@ -70,13 +70,25 @@ jobs:
       - name: Verify isolated Linux Secret Service lifecycle
         if: runner.os == 'Linux'
         run: node scripts/desktop/linux-session-smoke.mjs
-      - name: Build native Windows or macOS installer
-        if: runner.os != 'Linux'
+      - name: Verify isolated macOS Keychain lifecycle
+        if: runner.os == 'macOS'
+        run: node scripts/desktop/macos-session-smoke.mjs
+      - name: Build native Windows installer
+        if: runner.os == 'Windows'
         env:
           BUILD_TARGET: ${{ matrix.target }}
           BUILD_PHASE: package
           BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: node scripts/desktop/ci.mjs
+      - name: Build native macOS installer in isolated Keychain session
+        if: runner.os == 'macOS'
+        env:
+          BUILD_TARGET: ${{ matrix.target }}
+          BUILD_PHASE: package
+          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
+        run: bash scripts/desktop/macos-session.sh -- node scripts/desktop/ci.mjs
       - name: Build native Linux installer in isolated display and Secret Service session
         if: runner.os == 'Linux'
         env:

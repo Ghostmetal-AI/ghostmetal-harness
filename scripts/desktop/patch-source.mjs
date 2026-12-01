@@ -8,6 +8,19 @@ import {patchAbsentUpdateSource} from './update-source.mjs';
 import {patchInstallerPages} from './installer-pages.mjs';
 import {patchInstallerRetention,patchInstallerConfiguration,patchInstallerEntry,patchInstallerLocale} from './installer-retention.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
+export function desktopTempRoot({platform=process.platform,env=process.env,tmpdir=os.tmpdir()}={}){
+ // Windows packaged LibreOffice paths under apps/desktop/.desktop-build can
+ // cross Windows MAX_PATH (260 chars) when os.tmpdir() has a long username
+ // (e.g. C:\Users\synthetic-user\AppData\Local\Temp). Prefer a shorter explicit
+ // runner/build temp root when available.
+ if(platform==='win32'){
+  for(const key of ['GM_DESKTOP_TEMP','RUNNER_TEMP']){
+   const candidate=env[key];
+   if(candidate&&path.win32.isAbsolute(candidate)&&candidate.length<tmpdir.length)return candidate;
+  }
+ }
+ return tmpdir;
+}
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function once(text,before,after){
   if(text.split(before).length!==2)throw Error('UPSTREAM_PATCH_CONTEXT_MISMATCH: '+before.slice(0,80));
@@ -118,8 +131,9 @@ for(const locale of ['de_DE','en_US','es_ES','fr_FR','ja_JP','pt_BR','ru_RU','zh
 export async function patchSource(source){
  const base=await fs.realpath(path.join(ROOT,'.build/upstream'));
  source=await fs.realpath(path.resolve(source));
- const temporary=path.dirname(source);
- const temporaryBuild=path.basename(source)==='source'&&path.basename(temporary).startsWith('gm-desktop-')&&path.dirname(temporary)===await fs.realpath(os.tmpdir());
+ const temporary=path.dirname(source),tempBase=path.basename(temporary),tempParent=path.dirname(temporary);
+ const allowedTempRoots=new Set([await fs.realpath(os.tmpdir()),await fs.realpath(desktopTempRoot())]);
+ const temporaryBuild=path.basename(source)==='source'&&(tempBase.startsWith('gm-')||tempBase.startsWith('gm-desktop-'))&&allowedTempRoots.has(tempParent);
  if(!source.startsWith(base+path.sep)&&!temporaryBuild)throw Error('DESKTOP_SOURCE_OUTSIDE_BUILD');
  const lock=JSON.parse(await fs.readFile(path.join(ROOT,'upstream.lock.json'),'utf8'));
  const extraction=JSON.parse(await fs.readFile(path.join(source,'gm-source-extraction.json'),'utf8'));

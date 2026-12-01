@@ -25,6 +25,12 @@ export async function smokeGmProfile({source,root,node,resourcesRuntime,environm
  let timer;
  try{
   createPluginProfile(profile);
+  if(process.platform==='darwin'&&environment.GM_QUALIFICATION_MACOS_PLIST){
+   const plistTarget=path.join(home,'Library','Preferences','com.apple.security.plist');
+   await fs.mkdir(path.dirname(plistTarget),{recursive:true});
+   await fs.mkdir(path.join(home,'Library','Keychains'),{recursive:true});
+   await fs.copyFile(environment.GM_QUALIFICATION_MACOS_PLIST,plistTarget);
+  }
   await promisify(execFile)(node,[fileURLToPath(import.meta.url),'--prepare',root,home,profile],{
    windowsHide:true,timeout:60000,env:{...env,ELECTRON_RUN_AS_NODE:'1'}});
   await fs.writeFile(path.join(profile,'cordis.patch.yml'),'- id: webserver\n  config:\n    host: 127.0.0.1\n    port: 0\n');
@@ -52,7 +58,7 @@ export async function smokeGmProfile({source,root,node,resourcesRuntime,environm
     laya.workerRunning!==false||laya.installed!==false)throw Error('GM_PROFILE_LAYA_STATUS_INVALID');
   if(!Array.isArray(connectors?.presets)||!connectors.presets.length||
     !Array.isArray(connectors.connections)||connectors.connections.length||connectors.error!==null)
-   throw Error('GM_PROFILE_CONNECTORS_STATUS_INVALID');
+   throw Error('GM_PROFILE_CONNECTORS_STATUS_INVALID: '+JSON.stringify({presets:connectors?.presets?.length??null,connections:connectors?.connections?.length??null,error:connectors?.error??null,accountError:account?.error??null}));
   if(terraphim?.phase!=='uninstalled'||terraphim.error!==null||terraphim.installed!==false||
     terraphim.active!==false||!terraphim.settings)throw Error('GM_PROFILE_TERRAPHIM_STATUS_INVALID');
   if(!Array.isArray(settings.namespaces))throw Error('GM_PROFILE_SETTINGS_MISSING');

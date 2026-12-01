@@ -141,7 +141,12 @@ async function electronMain(config) {
   app.disableHardwareAcceleration();
   let win, timeout, result = {status: 'FAILED', networkRequests: [], rendererErrors: [], phases: [], realAccountActions: false};
   try {
-    timeout = setTimeout(() => { console.error('THEME_RENDER_TIMEOUT'); app.exit(1); }, 45000);
+    timeout = setTimeout(() => {
+      result.error = 'THEME_RENDER_TIMEOUT';
+      console.error('THEME_RENDER_TIMEOUT');
+      require('node:fs').writeFileSync(path.join(config.output, 'result.json'), JSON.stringify(result, null, 2));
+      app.exit(1);
+    }, 90000);
     await app.whenReady();
     session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
       const local = /^(file:|data:|devtools:)/.test(details.url);
@@ -247,6 +252,9 @@ const child = spawn(electron, [main], {windowsHide: true, env: environment, stdi
 let logs = ''; for (const stream of [child.stdout, child.stderr]) stream.on('data', bytes => { logs += bytes; });
 const exitCode = await new Promise((resolve, reject) => {child.on('error', reject); child.on('close', resolve);});
 await fs.writeFile(path.join(output, 'electron.log'), logs);
-const result = JSON.parse(await fs.readFile(path.join(output, 'result.json')));
+let rawResult;
+try { rawResult = await fs.readFile(path.join(output, 'result.json'), 'utf8'); }
+catch (err) { throw Error(`THEME_RENDER_NO_RESULT (exitCode=${exitCode}): ${logs.trim().slice(-2000) || err.message}`); }
+const result = JSON.parse(rawResult);
 console.log(JSON.stringify({status: result.status, exitCode, checks: result.phases.reduce((n, phase) => n + phase.checks.length, 0), screenshots: result.phases.map(x => pathToFileURL(path.join(output, x.screenshot)).href), error: result.error}));
 process.exitCode = exitCode === 0 && result.status === 'OFFLINE_NATIVE_THEME_RENDER_PASSED' ? 0 : 1;

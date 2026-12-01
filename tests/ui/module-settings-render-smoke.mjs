@@ -82,7 +82,7 @@ async function main(config){
   app.setPath('userData',path.join(config.output,'electron-profile'));app.disableHardwareAcceleration();
   const result={status:'FAILED',phases:[],networkRequests:0,rendererErrors:[],syntheticRpc:true};let win,timer;
   try{
-    timer=setTimeout(()=>{console.error('SETTINGS_RENDER_TIMEOUT');app.exit(1);},90000);await app.whenReady();
+    timer=setTimeout(()=>{result.error='SETTINGS_RENDER_TIMEOUT';console.error('SETTINGS_RENDER_TIMEOUT');require('node:fs').writeFileSync(path.join(config.output,'result.json'),JSON.stringify(result,null,2));app.exit(1);},90000);await app.whenReady();
     session.defaultSession.webRequest.onBeforeRequest((details,callback)=>{const allowed=/^(file:|data:|devtools:)/.test(details.url);if(!allowed)result.networkRequests++;callback({cancel:!allowed});});
     win=new BrowserWindow({show:false,width:960,height:1100,webPreferences:{nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false,offscreen:true}});win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
     win.webContents.on('console-message',event=>{if(['warning','error'].includes(event.level))result.rendererErrors.push(event.message);});
@@ -127,4 +127,4 @@ const mainFile=path.join(output,'main.cjs');await fs.writeFile(mainFile,'('+main
 const env={...process.env,NODE_OPTIONS:''};for(const key of Object.keys(env))if(/API_KEY|TOKEN|SECRET|PASSWORD|CREDENTIAL|ELECTRON_RUN_AS_NODE/.test(key.toUpperCase()))delete env[key];
 const child=spawn(electron,[mainFile],{windowsHide:true,env,stdio:['ignore','pipe','pipe']});let logs='';for(const stream of [child.stdout,child.stderr])stream.on('data',b=>logs+=b);
 const exitCode=await new Promise((resolve,reject)=>{child.on('error',reject);child.on('close',resolve);});await fs.writeFile(path.join(output,'electron.log'),logs);
-const result=JSON.parse(await fs.readFile(path.join(output,'result.json')));console.log(JSON.stringify({status:result.status,exitCode,phases:result.phases.length,checks:result.phases.reduce((n,p)=>n+p.checks.length,0),error:result.error}));process.exitCode=exitCode===0&&result.status==='OFFLINE_MODULE_SETTINGS_RENDER_PASSED'?0:1;
+let rawResult;try{rawResult=await fs.readFile(path.join(output,'result.json'),'utf8');}catch(err){throw Error('MODULE_SETTINGS_NO_RESULT (exitCode='+exitCode+'): '+(logs.trim().slice(-2000)||err.message));}const result=JSON.parse(rawResult);console.log(JSON.stringify({status:result.status,exitCode,phases:result.phases.length,checks:result.phases.reduce((n,p)=>n+p.checks.length,0),error:result.error}));process.exitCode=exitCode===0&&result.status==='OFFLINE_MODULE_SETTINGS_RENDER_PASSED'?0:1;
