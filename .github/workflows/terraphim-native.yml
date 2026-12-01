@@ -1,6 +1,8 @@
 name: Optional Terraphim native qualification
 on:
   push:
+    tags-ignore:
+      - 'v*'
     paths:
       - 'plugins/ghostmetal-assurance/**'
       - 'plugins/ghostmetal-laya/**'

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -68,10 +69,41 @@ async function verifyLockfile(relDir) {
   }
 }
 
+async function verifyRuntimeBuildLock() {
+  const start = Date.now();
+  const label = 'Runtime build lock identity (patches/runtime-build.lock.json)';
+  process.stdout.write(`\n==> ${label}\n`);
+  try {
+    const patchesDir = path.join(ROOT, 'patches');
+    const lock = JSON.parse(await fs.readFile(path.join(patchesDir, 'runtime-build.lock.json'), 'utf8'));
+    const sha = (buf) => createHash('sha256').update(buf).digest('hex');
+    const checks = [
+      ['runtime-package.json', lock.packageSha256],
+      ['runtime-package-lock.json', lock.packageLockSha256],
+      ['runtime-overlay.json', lock.overlaySha256],
+    ];
+    for (const [name, expected] of checks) {
+      const actual = sha(await fs.readFile(path.join(patchesDir, name)));
+      if (actual !== expected) {
+        throw new Error(`RUNTIME_BUILD_LOCK_MISMATCH: ${name} (${actual} !== ${expected})`);
+      }
+    }
+    const ms = Date.now() - start;
+    console.log(`PASS (${ms}ms): ${label}`);
+    return { label, ok: true, ms };
+  } catch (err) {
+    const ms = Date.now() - start;
+    console.error(`FAIL (${ms}ms): ${label} - ${err.message}`);
+    return { label, ok: false, ms };
+  }
+}
+
 const results = [];
 const skipLocks = process.argv.includes('--skip-locks');
 
-if (!skipLocks) {
+results.push(await verifyRuntimeBuildLock());
+
+if (!skipLocks && results.every(r => r.ok)) {
   for (const relDir of LOCKFILES) {
     const r = await verifyLockfile(relDir);
     results.push(r);

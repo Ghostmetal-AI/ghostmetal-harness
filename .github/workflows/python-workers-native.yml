@@ -1,6 +1,8 @@
 name: PDF and HTTP worker native qualification
 on:
   push:
+    tags-ignore:
+      - 'v*'
     paths:
       - 'plugins/ghostmetal-workbench/**'
       - 'plugins/ghostmetal-laya/download.mjs'

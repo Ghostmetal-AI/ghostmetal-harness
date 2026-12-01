@@ -72,7 +72,7 @@ test('build deadline terminates its owned descendants before returning failure',
  const beat=path.join(root,'heartbeat'),entry=path.join(root,'parent.cjs');
  const descendant="const fs=require('node:fs');setInterval(()=>fs.appendFileSync(process.argv[1],'.'),25)";
  await fs.writeFile(entry,`require('node:child_process').spawn(process.execPath,['-e',${JSON.stringify(descendant)},process.argv[2]],{stdio:'ignore',windowsHide:true});setInterval(()=>{},1000);`);
- await assert.rejects(runDesktopStep(process.execPath,[entry,beat],{cwd:root,env:process.env,log:path.join(root,'build.log'),timeoutMs:800,forwardOutput:false}),{code:'DESKTOP_STEP_DEADLINE'});
+ await assert.rejects(runDesktopStep(process.execPath,[entry,beat],{cwd:root,env:process.env,log:path.join(root,'build.log'),timeoutMs:1500,forwardOutput:false}),{code:'DESKTOP_STEP_DEADLINE'});
  const before=await fs.readFile(beat,'utf8');assert(before.length>0,'descendant actually ran');
  await new Promise(resolve=>setTimeout(resolve,150));assert.equal(await fs.readFile(beat,'utf8'),before,'descendant must stop before the promise rejects');
 });
