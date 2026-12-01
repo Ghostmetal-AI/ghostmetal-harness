@@ -31,6 +31,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-alpha-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build ${{ matrix.target }} installer
@@ -62,7 +66,7 @@ jobs:
       - name: Install exact Electron security release for native qualification
         run: npm --prefix packaging/electron-candidate ci --no-audit --no-fund
       - name: Verify build and release safety regressions
-        run: node --test packaging/desktop.test.mjs packaging/narb-path-map.test.mjs packaging/office-asar-compat.test.mjs packaging/assemble-release.test.mjs
+        run: node --test packaging/desktop.test.mjs packaging/narb-path-map.test.mjs packaging/office-asar-compat.test.mjs packaging/update-source.test.mjs packaging/assemble-release.test.mjs
       - name: Verify isolated Linux Secret Service lifecycle
         if: runner.os == 'Linux'
         run: node scripts/desktop/linux-session-smoke.mjs

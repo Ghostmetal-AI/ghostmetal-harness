@@ -82,7 +82,7 @@ if (!skipLocks) {
 const steps = [
   ['Node GM test suite (npm test)', process.execPath, ['scripts/test.mjs']],
   ['Release tests (npm run test:release)', process.execPath, ['--test', 'tests/release/python-ci.test.mjs', 'tests/release/qualification.test.mjs', 'tests/release/upstream.test.mjs']],
-  ['Packaging & release safety tests', process.execPath, ['--test', 'packaging/desktop.test.mjs', 'packaging/narb-path-map.test.mjs', 'packaging/office-asar-compat.test.mjs', 'packaging/assemble-release.test.mjs']],
+  ['Packaging & release safety tests', process.execPath, ['--test', 'packaging/desktop.test.mjs', 'packaging/narb-path-map.test.mjs', 'packaging/office-asar-compat.test.mjs', 'packaging/update-source.test.mjs', 'packaging/assemble-release.test.mjs']],
   ['Python quality tests', PYTHON, ['-B', '-m', 'unittest', 'discover', '-s', 'evals/quality/tests', '-p', 'test_*.py', '-v']],
   ['Python assurance tests', PYTHON, ['-B', '-m', 'unittest', 'discover', '-s', 'plugins/ghostmetal-assurance/tests', '-p', 'test_*.py', '-v']],
   ['Python control tests', PYTHON, ['-B', '-m', 'unittest', 'discover', '-s', 'evals/control/tests', '-p', 'test_*.py', '-v']],
