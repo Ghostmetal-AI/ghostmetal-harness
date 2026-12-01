@@ -970,6 +970,21 @@ html body:not([data-ds-dark-theme]) [class*="_sidebarCol"] {
 }
 
 /* Sidebar breathing room around GhostMetal logo, compact New Session, uniform inner width (scoped to sidebarCol so chat DOM never matches) */
+/* The native update indicator shares the settings row; reserve a separate row
+   only while it is present so the session scrollport gets the remaining space. */
+[class*="_sidebarCol"] [class*="_footArea"]:has([class*="_triggerRow"] > button[class*="_indicator"]:not([data-phase])) {
+  position: relative;
+  padding-top: 34px;
+}
+[class*="_sidebarCol"] [class*="_footArea"]:has([class*="_triggerRow"] > button[class*="_indicator"]:not([data-phase])) [class*="_triggerRow"] {
+  position: static;
+}
+[class*="_sidebarCol"] [class*="_footArea"] [class*="_triggerRow"] > button[class*="_indicator"]:not([data-phase]) {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 4px;
+  max-width: calc(100% - 8px);
+}
 [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) {
   --dsh-sidebar-paint-inset: 4px;
 }
