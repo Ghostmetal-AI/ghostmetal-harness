@@ -81,6 +81,7 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     ...['plugin-manager', 'tool-plugin-manager', 'hmr', 'otel', 'desktop-product-telemetry', 'product-analytics', 'session-title-llm', 'deepseek-account', 'llm-deepseek', 'llm-deepseek-account', 'deepseek-llm-api-extensions', 'image-offload', 'ui-brand-official', 'ui-settings-account', 'ui-account-notifications', 'session-log-deepseek', 'plugin-package-inventory-deepseek'].map(id => ({ id, disabled: true })),
     { id: 'locale', config: { preference: 'en' } },
     { id: 'ui-theme', config: { preference: 'dark' } },
+    { id: 'office-kit', config: { timeoutMs: 180000 } },
     { id: 'ui-settings-models', config: { credentialOnboarding: false } },
     { id: 'session-telemetry-otel', disabled: true, config: { mode: 'DISABLED', exporter: { url: 'http://127.0.0.1:9/disabled' } } },
     { id: 'agent-team', config: { maxTasks: 256, defaultEnabled: true } },

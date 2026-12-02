@@ -6,6 +6,7 @@
     "apps/desktop/scripts/desktop-build-paths.d.mts": "b1145484af267a5f95df4fdc45a00e44957c6fc18608d639f43121e02412cbd3",
     "apps/desktop/scripts/prepare-runtime.ts": "ee9f6976361cbe8eceb698e7155ca76b3639a5b9f3d636af85f7337b07a956d2",
     "apps/desktop/scripts/prepare-dsh.ts": "66e7bb911212d7728fe18cd7079923696b7a72bf047b2b57aa19efd6930d2469",
+    "apps/desktop/scripts/smoke-runtime.ts": "713372e39e75803bda24b5e13f2e4a0d8702763b77317a8633ee6ed0bb56df47",
     "apps/desktop/scripts/electron-builder-config.mjs": "73608915307d975d582a93f434b2a00491c0cd219c8140af98ef614a19ebe6d2",
     "apps/desktop/src/main.ts": "d2464e5c6376967888b69c8bbdefae64f0dce84dc113b9b5ab16b5eedcad9adf",
     "apps/desktop/src/project-manager.ts": "45248e8e74fe5151947f4547521585701db081f11b46939b06d5f6b5723eba53",
