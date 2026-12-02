@@ -13,7 +13,7 @@ Until SignPath Foundation approval and configuration are complete, Windows Alpha
 ## Scope
 
 - **Covered binaries:** Only official Windows desktop installers (`GhostMetal-Alpha-win-x64-setup.exe` / Windows `.exe` release payloads) built from tagged commits on the public repository `https://github.com/Ghostmetal-AI/ghostmetal-harness`.
-- **Trusted build system:** All official releases are built exclusively on standard GitHub-hosted runners (`windows-2022`, `macos-26`, `macos-15-intel`, `ubuntu-24.04`) via [`.github/workflows/desktop-alpha-release.yml`](../.github/workflows/desktop-alpha-release.yml). Self-hosted runners are not used for signed builds.
+- **Trusted build system:** All official releases are built exclusively on standard GitHub-hosted runners (`windows-2022`, `macos-15`, `macos-15-intel`, `ubuntu-24.04`) via [`.github/workflows/desktop-alpha-release.yml`](../.github/workflows/desktop-alpha-release.yml). Self-hosted runners are not used for signed builds.
 - **License & composition:** GhostMetal Harness is licensed under the OSI-approved [MIT License](../LICENSE). All bundled components are open-source and pinned by lockfiles and SHA-256 receipts (`upstream.lock.json`, `patches/runtime-overlay.json`, `packaging/`). No proprietary closed-source components or third-party adware/malware are included.
 
 ## Team Roles & Security Controls

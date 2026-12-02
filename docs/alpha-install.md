@@ -2,7 +2,7 @@
 
 GhostMetal Desktop Alpha is distributed as native installers on [GitHub Releases](https://github.com/Ghostmetal-AI/ghostmetal-harness/releases) alongside `SHA256SUMS.txt` and `release-manifest.json`.
 
-> **Unsigned Alpha notice:** Installers are built and smoke-tested on native GitHub runners (`windows-2022`, `macos-26`, `macos-15-intel`, `ubuntu-24.04`), without Windows Authenticode or Apple Developer ID signing yet. OS security prompts on first launch are expected.
+> **Unsigned Alpha notice:** Installers are built and smoke-tested on native GitHub runners (`windows-2022`, `macos-15`, `macos-15-intel`, `ubuntu-24.04`), without Windows Authenticode or Apple Developer ID signing yet. OS security prompts on first launch are expected.
 
 ## Installers
 

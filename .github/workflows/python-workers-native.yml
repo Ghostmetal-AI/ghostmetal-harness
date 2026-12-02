@@ -33,7 +33,7 @@ jobs:
           - {target: win-x64, runner: windows-2022, arch: x64}
           - {target: linux-x64, runner: ubuntu-24.04, arch: x64}
           - {target: mac-x64, runner: macos-15-intel, arch: x64}
-          - {target: mac-arm64, runner: macos-26, arch: arm64}
+          - {target: mac-arm64, runner: macos-15, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:

@@ -19,7 +19,7 @@ jobs:
             platform: linux
             arch: x64
           - target: mac-arm64
-            runner: macos-26
+            runner: macos-15
             platform: darwin
             arch: arm64
           - target: mac-x64
