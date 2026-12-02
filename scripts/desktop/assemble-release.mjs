@@ -262,9 +262,9 @@ ${signPathAttribution}
 ## First-Launch Notes
 
 ${windowsInstallLine}
-- **macOS (Apple Silicon & Intel):** Open the \`.dmg\` and drag **GhostMetal Preview** to **Applications**. Before first launch, clear the quarantine flag in Terminal:
+- **macOS (Apple Silicon & Intel):** Open the \`.dmg\` and drag **GhostMetal** to **Applications**. Before first launch, clear the quarantine flag in Terminal:
   \`\`\`bash
-  xattr -cr "/Applications/GhostMetal Preview.app"
+  xattr -cr "/Applications/GhostMetal.app"
   \`\`\`
   *(Or right-click -> Open / allow in **System Settings -> Privacy & Security**.)*
 - **Linux (x64):**

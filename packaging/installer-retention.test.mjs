@@ -57,7 +57,7 @@ test('all shipped languages retain existing strings and add one non-destructive 
     const before = {nsisLanguage: 'FIXTURE', strings: {INSTALLER_TITLE: 'DeepSeek Harness'}, uninstaller: {welcome: 'fixture', finished: 'fixture'}};
     const after = JSON.parse(patchInstallerLocale(JSON.stringify(before), locale));
     assert.deepEqual(after.uninstaller, before.uninstaller);
-    assert.equal(after.strings.INSTALLER_TITLE, 'GhostMetal Preview');
+    assert.equal(after.strings.INSTALLER_TITLE, 'GhostMetal');
     assert.equal(after.strings.INSTALLER_PROFILE_RETAINED, retentionNotices[locale]);
     assert(!/\$|"|\r|\n|--delete-app-data/.test(retentionNotices[locale]));
     assert.throws(() => patchInstallerLocale(JSON.stringify(after), locale), /CONTEXT_MISMATCH/);

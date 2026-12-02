@@ -10,15 +10,15 @@ export async function verifyBuilderConfigurations(source){
  const {createElectronBuilderConfig}=await import(pathToFileURL(path.join(app,'scripts/electron-builder-config.mjs')));
  const logger={isEnabled:false,add(){}};const targets=[];
  for(const [platform,arch]of [['win32','x64'],['linux','x64'],['darwin','arm64'],['darwin','x64']]){
-  const config=createElectronBuilderConfig({DSH_DESKTOP_UNSIGNED:'1',DSH_DESKTOP_APP_ID:'io.ghostmetal.desktop.preview',
+  const config=createElectronBuilderConfig({DSH_DESKTOP_UNSIGNED:'1',DSH_DESKTOP_APP_ID:'io.ghostmetal.desktop',
    DSH_DESKTOP_TARGET_PLATFORM:platform,DSH_DESKTOP_TARGET_ARCH:arch},platform,arch);
   await validateConfiguration(config,logger);
-  assert.equal(config.extraMetadata.name,'ghostmetal-preview');assert.equal(config.productName,'GhostMetal Preview');
-  assert.equal(config.deb.packageName,'ghostmetal-preview');assert.equal(config.linux.executableName,'ghostmetal-preview');
+  assert.equal(config.extraMetadata.name,'ghostmetal');assert.equal(config.productName,'GhostMetal');
+  assert.equal(config.deb.packageName,'ghostmetal');assert.equal(config.linux.executableName,'ghostmetal');
   assert.equal(config.publish,null);
   if(platform==='darwin'){
    const signIgnore=(config.mac?.signIgnore??[]).map(pattern=>new RegExp(pattern));
-   const sample='/app/GhostMetal Preview.app/Contents/Resources/runtime/gm-python-workers/site-packages/pypdfium2_raw/libpdfium.dylib';
+   const sample='/app/GhostMetal.app/Contents/Resources/runtime/gm-python-workers/site-packages/pypdfium2_raw/libpdfium.dylib';
    assert(signIgnore.some(re=>re.test(sample)),'mac.signIgnore must preserve hash-verified runtime/gm-python-workers');
   }
   const filter=new FileMatcher(app,'unused',x=>x,config.asarUnpack).createFilter();

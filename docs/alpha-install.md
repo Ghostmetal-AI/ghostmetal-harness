@@ -19,15 +19,15 @@ GhostMetal Desktop Alpha is distributed as native installers on [GitHub Releases
 ### Windows (x64)
 1. Download `GhostMetal-Alpha-win-x64-setup.exe` from the latest Alpha release.
 2. Double-click the installer. If Windows SmartScreen warns about an unrecognized app, click **More info -> Run anyway**.
-3. Complete the per-user install and launch **GhostMetal Preview**.
+3. Complete the per-user install and launch **GhostMetal**.
 4. Uninstalling preserves all chats, attachments, local memory, settings, and encrypted credentials on your machine.
 
 ### macOS (Apple Silicon & Intel)
 1. Download `GhostMetal-Alpha-mac-arm64.dmg` (Apple Silicon) or `GhostMetal-Alpha-mac-x64.dmg` (Intel).
-2. Open the `.dmg` and drag **GhostMetal Preview.app** into **Applications**.
+2. Open the `.dmg` and drag **GhostMetal.app** into **Applications**.
 3. Because the Alpha build is ad-hoc signed (not Apple notarized yet), clear the Gatekeeper quarantine attribute before first launch:
    ```bash
-   xattr -cr "/Applications/GhostMetal Preview.app"
+   xattr -cr "/Applications/GhostMetal.app"
    ```
    *(Alternatively, open it once, then click **Open Anyway** under **System Settings -> Privacy & Security**.)*
 
@@ -35,7 +35,7 @@ GhostMetal Desktop Alpha is distributed as native installers on [GitHub Releases
 - **Debian / Ubuntu (`.deb`):**
   ```bash
   sudo apt install ./GhostMetal-Alpha-linux-amd64.deb
-  ghostmetal-preview
+  ghostmetal
   ```
 - **AppImage:**
   ```bash

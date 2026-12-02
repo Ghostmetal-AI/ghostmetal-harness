@@ -5,7 +5,7 @@ The Windows x64 preview is distributed as a ZIP containing the actual Desktop EX
 1. Download the Windows ZIP, `SHA256SUMS`, `SHA256SUMS.sig`, and `allowed_signers` from the same GitHub release.
 2. Verify the Ed25519 signature (`cmd /c "ssh-keygen -Y verify -f allowed_signers -I 278373753+dentalaart-bit@users.noreply.github.com -n file -s SHA256SUMS.sig < SHA256SUMS"`) and compare the archive hash with `Get-FileHash <archive.zip> -Algorithm SHA256`.
 3. Extract into a new, short directory such as `C:\GMPreview`, separate from an existing GhostMetal or DSH installation.
-4. Run `GhostMetal Preview.exe` inside the extracted `GhostMetal Preview` directory.
+4. Run `GhostMetal.exe` inside the extracted `GhostMetal` directory.
 5. Open the GhostMetal account control and enter a GhostMetal API key. A DeepSeek account is not required. API calls use the key's provider account and are billed by the provider.
 
 The preview creates its own profile and does not import an existing operator profile. Chats, attachments and the OS-encrypted key are stored outside the application payload. Do not copy another person's profile or credentials into a distribution.

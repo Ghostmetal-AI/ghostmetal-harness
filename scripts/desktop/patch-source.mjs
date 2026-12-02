@@ -51,10 +51,10 @@ export function desktopTargetPlatform(target: DesktopAutoUpdateTarget): {`);
    return once(s,'export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(import.meta.dirname, \'..\')): Promise<string> {\n  const target = resolveDesktopBuildTarget(env)','export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(import.meta.dirname, \'..\')): Promise<string> {\n  const target = resolveDesktopBuildTarget(env)\n'+guard);
  },
  'apps/desktop/scripts/prepare-cli.ts':s=>s.replaceAll("'darwin' | 'win32'","'darwin' | 'win32' | 'linux'").replace("if (platform === 'darwin') chmodSync","if (platform !== 'win32') chmodSync"),
- 'apps/desktop/cli/dsh.cmd':s=>once(s,'DeepSeek Harness.exe','GhostMetal Preview.exe'),
+ 'apps/desktop/cli/dsh.cmd':s=>once(s,'DeepSeek Harness.exe','GhostMetal.exe'),
  'apps/desktop/cli/dsh':s=>once(s,'ELECTRON_RUN_AS_NODE=1 exec "$resources/../MacOS/DeepSeek Harness"',`case "$(uname -s)" in
-  Darwin) executable="$resources/../MacOS/GhostMetal Preview" ;;
-  Linux) executable="$resources/../ghostmetal-preview" ;;
+  Darwin) executable="$resources/../MacOS/GhostMetal" ;;
+  Linux) executable="$resources/../ghostmetal" ;;
   *) echo 'Unsupported GhostMetal platform' >&2; exit 1 ;;
 esac
 ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
@@ -64,22 +64,22 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
    s=patchInstallerConfiguration(s);
    s=once(s,"      if (resolvedPlatform !== 'win32') return true","      // Directory previews do not contain or execute the NSIS installer helper.\n      if (resolvedPlatform !== 'win32' || env.GM_DESKTOP_PACKAGE_MODE === 'directory') return true");
    s=once(s,"const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)","const policy = unsigned ? undefined : resolveDesktopPolicyEnvironment(env)");
-   s=once(s,"protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],","protocols: [{ name: 'GhostMetal Preview', schemes: ['ghostmetal-preview'] }],");
-   s=once(s,"productName: 'DeepSeek Harness',","productName: 'GhostMetal Preview',");
+   s=once(s,"protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],","protocols: [{ name: 'GhostMetal', schemes: ['ghostmetal'] }],");
+   s=once(s,"productName: 'DeepSeek Harness',","productName: 'GhostMetal',");
    s=once(s,"NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',","NSMicrophoneUsageDescription: 'GhostMetal uses your microphone to transcribe speech into message drafts.',");
-   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal-preview',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
+   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
    s=once(s,'    asarUnpack: unpack,',"    // External Python processes cannot read ASAR; keep public plugin workers/assets physical.\n    asarUnpack: [...unpack, '**/dsh/plugins/**/*'],");
    // Keep the hash-verified GM Python worker layer untouched by @electron/osx-sign
    // (ad-hoc signing mutates .so/.dylib bytes and invalidates manifest.json hashes).
    s=once(s,"'/Contents/Resources/runtime/primary-runtime(?:/|$)'","'/Contents/Resources/runtime/primary-runtime(?:/|$)', '/Contents/Resources/runtime/gm-python-workers(?:/|$)'");
-   s=once(s,"artifactName: `deepseek-harness-","artifactName: `ghostmetal-preview-");
-   s=once(s,"linux: {\n      category: 'Development',\n      target: ['AppImage'],","deb: { packageName: 'ghostmetal-preview' },\n    linux: {\n      executableName: 'ghostmetal-preview',\n      maintainer: 'GhostMetal',\n      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),\n      category: 'Development',\n      target: ['AppImage', 'deb'],");
+   s=once(s,"artifactName: `deepseek-harness-","artifactName: `ghostmetal-");
+   s=once(s,"linux: {\n      category: 'Development',\n      target: ['AppImage'],","deb: { packageName: 'ghostmetal' },\n    linux: {\n      executableName: 'ghostmetal',\n      maintainer: 'GhostMetal',\n      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),\n      category: 'Development',\n      target: ['AppImage', 'deb'],");
    return s;
  },
  'apps/desktop/src/main.ts':s=>{
    s=patchMandatoryStatus(s);
    s=patchAbsentUpdateSource(s);
-   s=once(s,"applicationName: 'DeepSeek Harness',","applicationName: 'GhostMetal Preview',");
+   s=once(s,"applicationName: 'DeepSeek Harness',","applicationName: 'GhostMetal',");
    s=once(s,"import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'","import type { WelcomeNotice } from './welcome-api.ts'");
    for(const line of ['  let openedAttempt: string | undefined\n','  let returnedAttempt: string | undefined\n','  let previousAccountStatus: string | undefined\n','  let stopAccount: (() => void) | undefined\n'])s=once(s,line,'');
    const accountStart=s.indexOf('        stopAccount?.()\n        const accountBackend = welcomeBackend.account');
@@ -96,9 +96,9 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
     }`,`    // The native shell opens the full workspace even before a GM key is saved.
     // Existing GM account UI owns onboarding; a DeepSeek account is never required.
     await enterWorkspace()`);
-   s=once(s,"let focusPrimaryWindow = (): void => {}",`// A preview must never inherit the installed DSH/GM user's profile.
-app.setName('GhostMetal Preview')
-process.env.DSH_HOME = process.env.GM_PREVIEW_HOME || join(app.getPath('userData'), 'harness')
+   s=once(s,"let focusPrimaryWindow = (): void => {}",`// Keep GhostMetal's profile isolated from upstream DSH installations.
+app.setName('GhostMetal')
+process.env.DSH_HOME = process.env.GM_HOME || process.env.GM_PREVIEW_HOME || join(app.getPath('userData'), 'harness')
 process.env.DSH_TELEMETRY_DISABLED = '1'
 let focusPrimaryWindow = (): void => {}`);
    s=once(s,"    if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())",`    if (process.platform === 'win32') {
@@ -106,8 +106,8 @@ let focusPrimaryWindow = (): void => {}`);
       window.setTitleBarOverlay({ color: chromeFallbackFill(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' })
     }`);
    s=once(s,"  mainWindow = createMainWindow()","  nativeTheme.themeSource = 'dark'\n  mainWindow = createMainWindow()");
-   s=once(s,"app.setAsDefaultProtocolClient('dsh')","app.setAsDefaultProtocolClient('ghostmetal-preview')");
-   return once(s,"url === 'dsh://open' || url === 'dsh://open/'","url === 'ghostmetal-preview://open' || url === 'ghostmetal-preview://open/'");
+   s=once(s,"app.setAsDefaultProtocolClient('dsh')","app.setAsDefaultProtocolClient('ghostmetal')");
+   return once(s,"url === 'dsh://open' || url === 'dsh://open/'","url === 'ghostmetal://open' || url === 'ghostmetal://open/'");
  },
  'apps/desktop/src/welcome-backend.ts':s=>{
    s=once(s,"loggedIn: (await account.state()).status === 'credential-stored',","loggedIn: false, // GhostMetal does not authenticate through DeepSeek accounts.");
@@ -117,9 +117,9 @@ let focusPrimaryWindow = (): void => {}`);
  },
  'apps/desktop/src/locale.ts':s=>{
    if([...s.matchAll(/^  welcomeDescription: .+,$/gm)].length!==8)throw Error('GM_NATIVE_LOCALE_COUNT_MISMATCH');
-   return s.replaceAll('DeepSeek Harness','GhostMetal Preview').replace(/^  welcomeDescription: .+,$/gm,"  welcomeDescription: 'Private AI. On hardware we own.',");
+   return s.replaceAll('DeepSeek Harness','GhostMetal').replace(/^  welcomeDescription: .+,$/gm,"  welcomeDescription: 'Private AI. On hardware we own.',");
  },
- 'apps/desktop/installer/extract-report.h':s=>once(s,'DeepSeek Harness installer: extraction failed','GhostMetal Preview installer: extraction failed'),
+ 'apps/desktop/installer/extract-report.h':s=>once(s,'DeepSeek Harness installer: extraction failed','GhostMetal installer: extraction failed'),
  'apps/desktop/installer/pages.nsh':s=>patchInstallerPages(s),
  'apps/desktop/installer/uninstall.nsh':patchInstallerRetention,
  'apps/desktop/scripts/installer.nsh':s=>patchInstallerTheme(patchInstallerEntry(s)),

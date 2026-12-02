@@ -52,19 +52,19 @@ export function patchInstallerEntry(source) {
 }
 
 export const retentionNotices = Object.freeze({
-  en_US: 'This will uninstall GhostMetal Preview. Your chats, attachments, settings and saved credentials will stay on this computer.',
-  ru_RU: 'Приложение GhostMetal Preview будет удалено. История чатов, вложения, настройки и сохранённые ключи доступа останутся на компьютере.',
-  de_DE: 'GhostMetal Preview wird deinstalliert. Ihre Chats, Anhänge, Einstellungen und gespeicherten Zugangsdaten bleiben auf diesem Computer erhalten.',
-  es_ES: 'Se desinstalará GhostMetal Preview. Tus chats, archivos adjuntos, ajustes y credenciales guardadas permanecerán en este equipo.',
-  fr_FR: 'GhostMetal Preview sera désinstallé. Vos conversations, pièces jointes, paramètres et identifiants enregistrés resteront sur cet ordinateur.',
-  ja_JP: 'GhostMetal Preview をアンインストールします。チャット履歴、添付ファイル、設定、保存済みの認証情報はこのコンピューターに残ります。',
-  pt_BR: 'O GhostMetal Preview será desinstalado. Seus chats, anexos, configurações e credenciais salvas permanecerão neste computador.',
-  zh_CN: '将卸载 GhostMetal Preview。聊天记录、附件、设置和已保存的凭据将保留在此计算机上。',
+  en_US: 'This will uninstall GhostMetal. Your chats, attachments, settings and saved credentials will stay on this computer.',
+  ru_RU: 'Приложение GhostMetal будет удалено. История чатов, вложения, настройки и сохранённые ключи доступа останутся на компьютере.',
+  de_DE: 'GhostMetal wird deinstalliert. Ihre Chats, Anhänge, Einstellungen und gespeicherten Zugangsdaten bleiben auf diesem Computer erhalten.',
+  es_ES: 'Se desinstalará GhostMetal. Tus chats, archivos adjuntos, ajustes y credenciales guardadas permanecerán en este equipo.',
+  fr_FR: 'GhostMetal sera désinstallé. Vos conversations, pièces jointes, paramètres et identifiants enregistrés resteront sur cet ordinateur.',
+  ja_JP: 'GhostMetal をアンインストールします。チャット履歴、添付ファイル、設定、保存済みの認証情報はこのコンピューターに残ります。',
+  pt_BR: 'O GhostMetal será desinstalado. Seus chats, anexos, configurações e credenciais salvas permanecerão neste computador.',
+  zh_CN: '将卸载 GhostMetal。聊天记录、附件、设置和已保存的凭据将保留在此计算机上。',
 });
 
 export function patchInstallerLocale(source, locale) {
   if (!Object.hasOwn(retentionNotices, locale)) throw new Error('INSTALLER_RETENTION_LOCALE_UNKNOWN');
-  const value = JSON.parse(source.replaceAll('DeepSeek Harness', 'GhostMetal Preview'));
+  const value = JSON.parse(source.replaceAll('DeepSeek Harness', 'GhostMetal'));
   if (!value.strings || Object.hasOwn(value.strings, 'INSTALLER_PROFILE_RETAINED')) throw new Error('INSTALLER_RETENTION_LOCALE_CONTEXT_MISMATCH');
   value.strings.INSTALLER_PROFILE_RETAINED = retentionNotices[locale];
   return JSON.stringify(value, null, 2) + '\n';

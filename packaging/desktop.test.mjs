@@ -35,7 +35,7 @@ test('build environment has one canonical PATH and cannot inherit model or signi
   assert.equal(env.GHOSTMETAL_API_KEY,undefined);assert.equal(env.CSC_IDENTITY_AUTO_DISCOVERY,'false');
   assert.equal(Object.keys(env).filter(k=>k.toUpperCase()==='PATH').length,1);
   assert.equal(env.PATH.split(path.delimiter)[0],path.dirname(process.execPath));
-  assert.equal(env.DSH_DESKTOP_APP_ID,'io.ghostmetal.desktop.preview');
+  assert.equal(env.DSH_DESKTOP_APP_ID,'io.ghostmetal.desktop');
   assert.equal(env.ELECTRON_BUILDER_7Z_FILTER,'BCJ');
   assert.equal(env.pnpm_config_package_import_method,'copy');
   assert.equal(env.PYTHONDONTWRITEBYTECODE,'1');
@@ -113,7 +113,7 @@ print('safe extraction passed')
 test('directory archive preserves Unicode bytes and refuses an output within its own payload',async t=>{
  const temporary=await fs.mkdtemp(path.join(os.tmpdir(),'gm-directory-archive-'));t.after(()=>fs.rm(temporary,{recursive:true,force:true}));
  const directory=path.join(temporary,'unsigned-artifacts/win-unpacked');await fs.mkdir(path.join(directory,'resources'),{recursive:true});
- await fs.writeFile(path.join(directory,'GhostMetal Preview.exe'),'synthetic test bytes');
+ await fs.writeFile(path.join(directory,'GhostMetal.exe'),'synthetic test bytes');
  await fs.writeFile(path.join(directory,'resources/app.asar'),'synthetic ASAR fixture');
  await fs.writeFile(path.join(directory,'resources/текст.txt'),'Русский текст');
  const python=pythonCandidates({environmentKey:'GM_BUILD_PYTHON'})[0];assert(python,'Python required');
@@ -123,7 +123,7 @@ test('directory archive preserves Unicode bytes and refuses an output within its
  await assert.rejects(fs.stat(path.join(directory,'unsafe.zip')),{code:'ENOENT'});
  const result=run(archive);assert.equal(result.status,0,result.stderr);
  const inventory=JSON.parse(await fs.readFile(manifest));assert.equal(inventory.files.length,3);
- assert(inventory.files.some(row=>row.file==='GhostMetal Preview/resources/текст.txt'&&row.bytes===Buffer.byteLength('Русский текст')));
+ assert(inventory.files.some(row=>row.file==='GhostMetal/resources/текст.txt'&&row.bytes===Buffer.byteLength('Русский текст')));
 });
 
 test('Windows build temp root prefers shorter RUNNER_TEMP so packaged LibreOffice paths stay under MAX_PATH',()=>{

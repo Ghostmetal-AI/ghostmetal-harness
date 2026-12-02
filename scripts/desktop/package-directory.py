@@ -9,7 +9,7 @@ import zipfile
 root, archive, manifest = map(lambda value: pathlib.Path(value).resolve(), sys.argv[1:4])
 if root.name != 'win-unpacked' or root.parent.name != 'unsigned-artifacts':
     raise ValueError('UNPACKED_DIRECTORY_SCOPE_MISMATCH')
-if not (root / 'GhostMetal Preview.exe').is_file() or not (root / 'resources/app.asar').is_file():
+if not (root / 'GhostMetal.exe').is_file() or not (root / 'resources/app.asar').is_file():
     raise ValueError('UNPACKED_DIRECTORY_INCOMPLETE')
 if archive.is_relative_to(root) or manifest.is_relative_to(root):
     raise ValueError('ARCHIVE_OUTPUT_INSIDE_PAYLOAD')
@@ -22,7 +22,7 @@ with zipfile.ZipFile(archive, 'x', compression=zipfile.ZIP_DEFLATED, compresslev
             raise ValueError('UNPACKED_REPARSE_POINT_NOT_ALLOWED')
         if not entry.is_file():
             continue
-        name = 'GhostMetal Preview/' + entry.relative_to(root).as_posix()
+        name = 'GhostMetal/' + entry.relative_to(root).as_posix()
         with entry.open('rb') as source:
             digest = hashlib.file_digest(source, 'sha256').hexdigest()
         target.write(entry, name)

@@ -7,9 +7,9 @@ export async function smoke(source,targetName){
  const target=nativeTarget(targetName),base=path.join(source,'apps/desktop/.desktop-build/targets',targetName);
  const artifacts=path.join(base,'unsigned-artifacts');
  const app=target.platform==='win32'?path.join(artifacts,'win-unpacked'):target.platform==='linux'?path.join(artifacts,'linux-unpacked'):
-  path.join(artifacts,target.arch==='arm64'?'mac-arm64':'mac','GhostMetal Preview.app','Contents');
+  path.join(artifacts,target.arch==='arm64'?'mac-arm64':'mac','GhostMetal.app','Contents');
  const resources=path.join(app,target.platform==='darwin'?'Resources':'resources');
- const executable=target.platform==='win32'?path.join(app,'GhostMetal Preview.exe'):target.platform==='linux'?path.join(app,'ghostmetal-preview'):path.join(app,'MacOS','GhostMetal Preview');
+ const executable=target.platform==='win32'?path.join(app,'GhostMetal.exe'):target.platform==='linux'?path.join(app,'ghostmetal'):path.join(app,'MacOS','GhostMetal');
  const {readDesktopRuntime,verifyDesktopRuntime}=await import(pathToFileURL(path.join(source,'apps/desktop/src/runtime-tree.ts')).href);
  const descriptor=readDesktopRuntime(path.join(base,'dsh'));
  await verifyDesktopRuntime(path.join(base,'dsh'),descriptor.release.version,target);

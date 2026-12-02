@@ -117,9 +117,9 @@ export async function smokeExternalWorkers(source,targetName){
  const target=nativeTarget(targetName),base=path.join(source,'apps/desktop/.desktop-build/targets',targetName);
  const out=path.join(base,'unsigned-artifacts');
  const app=target.platform==='win32'?path.join(out,'win-unpacked'):target.platform==='linux'?path.join(out,'linux-unpacked'):
-  path.join(out,target.arch==='arm64'?'mac-arm64':'mac','GhostMetal Preview.app','Contents');
+  path.join(out,target.arch==='arm64'?'mac-arm64':'mac','GhostMetal.app','Contents');
  const resources=path.join(app,target.platform==='darwin'?'Resources':'resources');
- const electron=target.platform==='win32'?path.join(app,'GhostMetal Preview.exe'):target.platform==='linux'?path.join(app,'ghostmetal-preview'):path.join(app,'MacOS/GhostMetal Preview');
+ const electron=target.platform==='win32'?path.join(app,'GhostMetal.exe'):target.platform==='linux'?path.join(app,'ghostmetal'):path.join(app,'MacOS/GhostMetal');
  const home=await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()),'gm-packaged-workers-'));
  try{
   const env={...buildEnvironment(home),ELECTRON_RUN_AS_NODE:'1',DSH_HOME:home,NODE_OPTIONS:'',PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',PYTHONDONTWRITEBYTECODE:'1'};

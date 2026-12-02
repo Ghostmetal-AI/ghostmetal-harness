@@ -36,12 +36,12 @@ test('assembleRelease verifies hashes and emits canonical Alpha installers, SHA2
   const inputDir = path.join(root, 'in');
   const outputDir = path.join(root, 'out');
 
-  await seedTarget(inputDir, 'win-x64', { 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_NSIS_' });
-  await seedTarget(inputDir, 'mac-arm64', { 'ghostmetal-preview-0.2.2-rc.5-mac-arm64-unsigned.dmg': 'MAC_ARM_' });
-  await seedTarget(inputDir, 'mac-x64', { 'ghostmetal-preview-0.2.2-rc.5-mac-x64-unsigned.dmg': 'MAC_X64_' });
+  await seedTarget(inputDir, 'win-x64', { 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_NSIS_' });
+  await seedTarget(inputDir, 'mac-arm64', { 'ghostmetal-0.2.2-rc.5-mac-arm64-unsigned.dmg': 'MAC_ARM_' });
+  await seedTarget(inputDir, 'mac-x64', { 'ghostmetal-0.2.2-rc.5-mac-x64-unsigned.dmg': 'MAC_X64_' });
   await seedTarget(inputDir, 'linux-x64', {
-    'ghostmetal-preview-0.2.2-rc.5-linux-x86_64-unsigned.AppImage': 'LNX_APPIMAGE_',
-    'ghostmetal-preview-0.2.2-rc.5-linux-amd64-unsigned.deb': 'LNX_DEB_',
+    'ghostmetal-0.2.2-rc.5-linux-x86_64-unsigned.AppImage': 'LNX_APPIMAGE_',
+    'ghostmetal-0.2.2-rc.5-linux-amd64-unsigned.deb': 'LNX_DEB_',
   });
 
   const res = await assembleRelease({
@@ -75,7 +75,8 @@ test('assembleRelease verifies hashes and emits canonical Alpha installers, SHA2
   const notes = await fs.readFile(path.join(outputDir, 'RELEASE_NOTES.md'), 'utf8');
   assert.match(notes, /GhostMetal Desktop v0\.2\.2-alpha\.1 \(Alpha\)/);
   assert.match(notes, /Sign in with browser/);
-  assert.match(notes, /xattr -cr/);
+  assert.match(notes, /xattr -cr "\/Applications\/GhostMetal\.app"/);
+  assert.doesNotMatch(notes, /GhostMetal Preview/);
   assert.match(notes, /gh attestation verify/);
 });
 
@@ -86,11 +87,11 @@ test('applySignedWindowsInstaller verifies signature, updates build.json, and as
   const signedDir = path.join(root, 'signed');
   const outputDir = path.join(root, 'out');
 
-  const winDir = await seedTarget(inputDir, 'win-x64', { 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_UNSIGNED_' });
-  await seedTarget(inputDir, 'mac-arm64', { 'ghostmetal-preview-0.2.2-rc.5-mac-arm64-unsigned.dmg': 'MAC_ARM_' });
+  const winDir = await seedTarget(inputDir, 'win-x64', { 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_UNSIGNED_' });
+  await seedTarget(inputDir, 'mac-arm64', { 'ghostmetal-0.2.2-rc.5-mac-arm64-unsigned.dmg': 'MAC_ARM_' });
   await fs.mkdir(path.join(signedDir, 'nested'), { recursive: true });
   const signedBytes = Buffer.from('WIN_SIGNPATH_SIGNED_'.repeat(200));
-  await fs.writeFile(path.join(signedDir, 'nested', 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe'), signedBytes);
+  await fs.writeFile(path.join(signedDir, 'nested', 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe'), signedBytes);
 
   // Invalid signature must fail closed before mutating build.json
   await assert.rejects(
@@ -137,14 +138,14 @@ test('assembleRelease fails closed on tampered artifact bytes or missing require
   const inputDir = path.join(root, 'in');
   const outputDir = path.join(root, 'out');
 
-  const dir = await seedTarget(inputDir, 'win-x64', { 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_NSIS_' });
+  const dir = await seedTarget(inputDir, 'win-x64', { 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_NSIS_' });
 
   await assert.rejects(
     assembleRelease({ inputDir, outputDir, tag: 'v0.2.2-alpha.1', requireTargets: ['win-x64', 'mac-arm64'] }),
     /MISSING_REQUIRED_TARGET:mac-arm64/
   );
 
-  await fs.appendFile(path.join(dir, 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe'), 'TAMPER');
+  await fs.appendFile(path.join(dir, 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe'), 'TAMPER');
   await assert.rejects(
     assembleRelease({ inputDir, outputDir, tag: 'v0.2.2-alpha.1', requireTargets: ['win-x64'] }),
     /ARTIFACT_HASH_MISMATCH/
@@ -156,13 +157,13 @@ test('assembleRelease merges prior tag manifest when backfilling a late target w
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   const firstIn = path.join(root, 'in-1');
   const firstOut = path.join(root, 'out-1');
-  await seedTarget(firstIn, 'win-x64', { 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_V1_' });
-  await seedTarget(firstIn, 'linux-x64', { 'ghostmetal-preview-0.2.2-rc.5-linux-x64.AppImage': 'LIN_V1_' });
+  await seedTarget(firstIn, 'win-x64', { 'ghostmetal-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_V1_' });
+  await seedTarget(firstIn, 'linux-x64', { 'ghostmetal-0.2.2-rc.5-linux-x64.AppImage': 'LIN_V1_' });
   await assembleRelease({ inputDir: firstIn, outputDir: firstOut, tag: 'v0.2.2-alpha.3', requireTargets: ['win-x64', 'linux-x64'] });
 
   const backfillIn = path.join(root, 'in-2');
   const backfillOut = path.join(root, 'out-2');
-  await seedTarget(backfillIn, 'mac-arm64', { 'ghostmetal-preview-0.2.2-rc.5-mac-arm64.dmg': 'MAC_ARM_' });
+  await seedTarget(backfillIn, 'mac-arm64', { 'ghostmetal-0.2.2-rc.5-mac-arm64.dmg': 'MAC_ARM_' });
   const merged = await assembleRelease({
     inputDir: backfillIn,
     outputDir: backfillOut,

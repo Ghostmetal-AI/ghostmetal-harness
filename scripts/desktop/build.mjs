@@ -55,7 +55,7 @@ export function desktopEnvironment(directory,pnpmDirectory,lock,target){
  const inheritedPath=Object.entries(env).find(([name])=>name.toUpperCase()==='PATH')?.[1];
  for(const key of Object.keys(env))if(key.toUpperCase()==='PATH')delete env[key];
  env.PATH=[path.dirname(process.execPath),pnpmDirectory,inheritedPath].filter(Boolean).join(path.delimiter);
- return {...env,PYTHONDONTWRITEBYTECODE:'1',DSH_TELEMETRY_DISABLED:'1',DSH_DESKTOP_APP_ID:'io.ghostmetal.desktop.preview',DSH_DESKTOP_UNSIGNED:'1',
+ return {...env,PYTHONDONTWRITEBYTECODE:'1',DSH_TELEMETRY_DISABLED:'1',DSH_DESKTOP_APP_ID:'io.ghostmetal.desktop',DSH_DESKTOP_UNSIGNED:'1',
   CSC_IDENTITY_AUTO_DISCOVERY:'false',DSH_DESKTOP_TARGET_PLATFORM:target.platform,DSH_DESKTOP_TARGET_ARCH:target.arch,
   DSH_DESKTOP_BUILD_COMMIT:lock.commit,DSH_DESKTOP_BUILD_DIRTY:'1',DSH_CLIENT_COMMIT_HASH:lock.commit,DSH_CLIENT_GIT_DIRTY:'true',
   DSH_DESKTOP_PACKAGE_CACHE_DIR:path.join(ROOT,'.build/desktop-cache'),DSH_RESOURCE_DOWNLOAD_TIMEOUT_MS:'300000'};
@@ -190,12 +190,12 @@ export async function buildDesktop({targetName,id,compileOnly=false,packageMode=
   await pnpmRun('packaged-smoke',['exec','tsx',path.join(ROOT,'scripts/desktop/smoke.mjs'),source,targetName]);
   await invoke('external-workers',process.execPath,[path.join(ROOT,'scripts/desktop/external-workers-smoke.mjs'),source,targetName]);
   const packagedRoot=path.join(outputs,'unsigned-artifacts',target.platform==='win32'?'win-unpacked':target.platform==='linux'?'linux-unpacked':target.arch==='arm64'?'mac-arm64':'mac');
-  const packagedRuntime=target.platform==='darwin'?path.join(packagedRoot,'GhostMetal Preview.app/Contents/Resources/runtime/primary-runtime'):path.join(packagedRoot,'resources/runtime/primary-runtime');
+  const packagedRuntime=target.platform==='darwin'?path.join(packagedRoot,'GhostMetal.app/Contents/Resources/runtime/primary-runtime'):path.join(packagedRoot,'resources/runtime/primary-runtime');
   receipt.packagedBytecode=await sanitizeBytecode({directory:packagedRuntime,scopeRoot:outputs,checkOnly:true});
   await save();
   if(packageMode==='directory'){
    const unpacked=path.join(outputs,'unsigned-artifacts/win-unpacked');
-   const archive=path.join(receiptDir,'ghostmetal-preview-'+lock.toolchain.dsh+'-win-x64-unpacked.zip');
+   const archive=path.join(receiptDir,'ghostmetal-'+lock.toolchain.dsh+'-win-x64-unpacked.zip');
    const inventory=path.join(receiptDir,'unpacked-inventory.json');
    await invoke('archive-directory',path.join(outputs,'runtime/primary-runtime/dependencies/python/python.exe'),
     ['-I','-B',path.join(ROOT,'scripts/desktop/package-directory.py'),unpacked,archive,inventory],ROOT);
