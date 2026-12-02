@@ -17,7 +17,7 @@ export function readinessTimeout(candidate, {installRoot, resourceRoot=process.r
 }
 
 export async function discoverPython(candidates, {probe, budget=()=>15000, signal}={}) {
-  let fallback, timedOut;
+  let fallback, timedOut, lastError;
   for(const candidate of candidates){
     signal?.throwIfAborted();
     const timeoutMs=budget(candidate);
@@ -27,6 +27,7 @@ export async function discoverPython(candidates, {probe, budget=()=>15000, signa
       fallback??={command:candidate,capabilities};
     }catch(error){
       signal?.throwIfAborted();
+      lastError=error;
       if(error.code==='deadline')timedOut??=Object.assign(new Error(
         `Python readiness verification exceeded its ${timeoutMs/1000}-second deadline.`,{cause:error}),
         {name:'DocumentError',code:'python_readiness_timeout',timeoutMs});
@@ -34,6 +35,7 @@ export async function discoverPython(candidates, {probe, budget=()=>15000, signa
   }
   if(fallback)return fallback;
   if(timedOut)throw timedOut;
-  throw Object.assign(new Error('No usable Python runtime was found. Set GM_DOCUMENT_PYTHON to the interpreter path.'),
+  throw Object.assign(new Error('No usable Python runtime was found. Set GM_DOCUMENT_PYTHON to the interpreter path.',
+    lastError?{cause:lastError}:undefined),
     {name:'DocumentError',code:'python_unavailable'});
 }

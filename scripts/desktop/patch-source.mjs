@@ -69,6 +69,9 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
    s=once(s,"NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',","NSMicrophoneUsageDescription: 'GhostMetal uses your microphone to transcribe speech into message drafts.',");
    s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal-preview',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
    s=once(s,'    asarUnpack: unpack,',"    // External Python processes cannot read ASAR; keep public plugin workers/assets physical.\n    asarUnpack: [...unpack, '**/dsh/plugins/**/*'],");
+   // Keep the hash-verified GM Python worker layer untouched by @electron/osx-sign
+   // (ad-hoc signing mutates .so/.dylib bytes and invalidates manifest.json hashes).
+   s=once(s,"'/Contents/Resources/runtime/primary-runtime(?:/|$)'","'/Contents/Resources/runtime/primary-runtime(?:/|$)', '/Contents/Resources/runtime/gm-python-workers(?:/|$)'");
    s=once(s,"artifactName: `deepseek-harness-","artifactName: `ghostmetal-preview-");
    s=once(s,"linux: {\n      category: 'Development',\n      target: ['AppImage'],","deb: { packageName: 'ghostmetal-preview' },\n    linux: {\n      executableName: 'ghostmetal-preview',\n      maintainer: 'GhostMetal',\n      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),\n      category: 'Development',\n      target: ['AppImage', 'deb'],");
    return s;

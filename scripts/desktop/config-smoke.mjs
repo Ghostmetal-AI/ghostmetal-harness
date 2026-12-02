@@ -16,6 +16,11 @@ export async function verifyBuilderConfigurations(source){
   assert.equal(config.extraMetadata.name,'ghostmetal-preview');assert.equal(config.productName,'GhostMetal Preview');
   assert.equal(config.deb.packageName,'ghostmetal-preview');assert.equal(config.linux.executableName,'ghostmetal-preview');
   assert.equal(config.publish,null);
+  if(platform==='darwin'){
+   const signIgnore=(config.mac?.signIgnore??[]).map(pattern=>new RegExp(pattern));
+   const sample='/app/GhostMetal Preview.app/Contents/Resources/runtime/gm-python-workers/site-packages/pypdfium2_raw/libpdfium.dylib';
+   assert(signIgnore.some(re=>re.test(sample)),'mac.signIgnore must preserve hash-verified runtime/gm-python-workers');
+  }
   const filter=new FileMatcher(app,'unused',x=>x,config.asarUnpack).createFilter();
   for(const relative of ['ghostmetal-laya/worker.py','ghostmetal-workbench/documents/document_worker.py','ghostmetal-assurance/third_party/terraphim/binary-pins.json']){
    assert(filter(path.join(app,'.desktop-build/targets/win-x64/dsh/plugins',relative),{isDirectory:()=>false}),'External resource must be unpacked: '+relative);

@@ -24,8 +24,9 @@ test('bundled cold readiness succeeds past the old limit; custom interpreter kee
  await assert.rejects(discoverPython(['bundled'],{budget:()=>60000,probe:async()=>{throw Object.assign(Error('Past cold limit'),{code:'deadline'});}}),{code:'python_readiness_timeout',timeoutMs:60000});
 });
 
-test('readiness preserves no-runtime and cancellation distinctions',async()=>{
- await assert.rejects(discoverPython(['missing'],{probe:async()=>{throw Object.assign(Error('missing'),{code:'ENOENT'});}}),{code:'python_unavailable'});
+test('readiness preserves no-runtime, underlying cause, and cancellation distinctions',async()=>{
+ const rootCause=Object.assign(Error('GM_PYTHON_LAYER_INTEGRITY_FAILED'),{code:'invalid_worker_response'});
+ await assert.rejects(discoverPython(['missing'],{probe:async()=>{throw rootCause;}}),err=>err.code==='python_unavailable'&&err.cause===rootCause);
  const controller=new AbortController();controller.abort(Error('caller stopped'));
  await assert.rejects(discoverPython(['x'],{signal:controller.signal,probe:async()=>assert.fail('must not probe')}),/caller stopped/);
 });

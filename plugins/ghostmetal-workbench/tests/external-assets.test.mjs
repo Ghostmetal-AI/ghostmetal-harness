@@ -11,8 +11,9 @@ import {createHash} from 'node:crypto';
 
 const plugins=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 async function fixture(t,{qualityOnly=false}={}){
-  const root=await fs.mkdtemp(path.join(os.tmpdir(),'gm-external-assets-'));
-  t.after(async()=>{assert.equal(path.dirname(root),path.resolve(os.tmpdir()));assert(path.basename(root).startsWith('gm-external-assets-'));await fs.rm(root,{recursive:true,force:true});});
+  const tempRoot=await fs.realpath(os.tmpdir());
+  const root=await fs.mkdtemp(path.join(tempRoot,'gm-external-assets-'));
+  t.after(async()=>{assert.equal(path.dirname(root),tempRoot);assert(path.basename(root).startsWith('gm-external-assets-'));await fs.rm(root,{recursive:true,force:true});});
   const virtual=path.join(root,'app.asar/dsh/plugins'),physical=path.join(root,'app.asar.unpacked/dsh/plugins');
   // Node imports source from a synthetic archive directory; workers must still
   // receive the distinct physical path. No user files or real Office apps run.

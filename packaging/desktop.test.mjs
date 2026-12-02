@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
-import {nativeTarget,desktopEnvironment,desktopBuilderArgs,desktopTempRoot,runDesktopStep,TARGETS} from '../scripts/desktop/build.mjs';
+import {nativeTarget,desktopEnvironment,desktopBuilderArgs,desktopTempRoot,runDesktopStep,shouldRetryWindowsTypert,TARGETS} from '../scripts/desktop/build.mjs';
 import {packIco} from '../scripts/desktop/brand.mjs';
 import {pythonCandidates} from '../plugins/ghostmetal-workbench/runtime-paths.mjs';
 
@@ -155,4 +155,12 @@ test('Linux and macOS CI session shell scripts stay LF-only and keep Chromium sa
  }
  const prep=await fs.readFile(path.resolve('scripts/desktop/prepare-linux.sh'),'utf8');
  assert.match(prep,/apparmor_restrict_unprivileged_userns=0/);
+});
+
+test('Windows Host Typert retry guard matches only transient unknown-symbol analysis misses on win32',()=>{
+ const transient='generate-typert: Typert analysis or emission failed; no artifact file changed (D:\\a\\_temp\\gm-test\\source)\n  TypertAnalysisError: typert(host): packages/experimental/action-cards/src/index.ts:91:21: type symbol unknown has no declaration';
+ assert.equal(shouldRetryWindowsTypert(transient,'win32'),true);
+ assert.equal(shouldRetryWindowsTypert(transient,'linux'),false);
+ assert.equal(shouldRetryWindowsTypert(transient,'darwin'),false);
+ assert.equal(shouldRetryWindowsTypert('TS2322: Type string is not assignable to number','win32'),false);
 });

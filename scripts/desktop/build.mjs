@@ -78,6 +78,22 @@ export async function runDesktopStep(command,args,{cwd,env,log,timeoutMs=1800000
   stream.once('error',error=>{clearTimeout(timer);child.kill('SIGKILL');reject(error);});
  });
 }
+export function shouldRetryWindowsTypert(logText,platform=process.platform){
+ return platform==='win32'
+  &&typeof logText==='string'
+  &&logText.includes('Typert analysis or emission failed; no artifact file changed')
+  &&logText.includes('type symbol unknown has no declaration');
+}
+async function inspectZodDeclarations(source){
+ const entry=path.join(source,'packages/experimental/action-cards/node_modules/zod/index.d.cts');
+ try{
+  const real=await fs.realpath(entry);
+  const info=await fs.stat(real);
+  return {readable:info.isFile()&&info.size>0,entry,real,bytes:info.size};
+ }catch(error){
+  return {readable:false,entry,code:error.code??'ERR',message:error.message};
+ }
+}
 export async function buildDesktop({targetName,id,compileOnly=false,packageMode='installer',narbReuseDirectory,waitForCandidate}){
  const target=nativeTarget(targetName);
  desktopBuilderArgs(target,{packageMode});
@@ -113,7 +129,20 @@ export async function buildDesktop({targetName,id,compileOnly=false,packageMode=
   await pnpmRun('dependencies',['install','--frozen-lockfile']);
   await invoke('builder-config',process.execPath,[path.join(ROOT,'scripts/desktop/config-smoke.mjs'),source],ROOT);
   await invoke('branding',process.execPath,[path.join(ROOT,'scripts/desktop/brand.mjs'),source]);
-  await pnpmRun('compile',['run','build','--profile','local']);
+  const compileStepNumber=step+1;
+  try{
+   await pnpmRun('compile',['run','build','--profile','local']);
+  }catch(compileError){
+   if(target.platform!=='win32')throw compileError;
+   const compileLog=await fs.readFile(path.join(receiptDir,String(compileStepNumber).padStart(2,'0')+'-compile.log'),'utf8').catch(()=>'');
+   const zodCheck=await inspectZodDeclarations(source);
+   console.log('GM WIN32 COMPILE DIAGNOSTIC:',JSON.stringify(zodCheck));
+   if(!shouldRetryWindowsTypert(compileLog,target.platform)||!zodCheck.readable)throw compileError;
+   // TypeScript 6 ts.sys.readFile swallows transient Windows EBUSY/EACCES locks
+   // as undefined; retry once when zod declarations are verified readable on disk.
+   await new Promise(resolve=>setTimeout(resolve,2000));
+   await pnpmRun('compile-retry',['run','build','--profile','local']);
+  }
   await invoke('client-slots',process.execPath,[path.join(ROOT,'scripts/desktop/client-slots-smoke.mjs'),source],ROOT);
   await invoke('client-locale',process.execPath,[path.join(ROOT,'scripts/desktop/client-locale-smoke.mjs'),source],ROOT);
   await invoke('mandatory-status',process.execPath,[path.join(ROOT,'scripts/desktop/mandatory-status-smoke.mjs'),source],ROOT);
