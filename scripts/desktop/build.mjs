@@ -44,7 +44,13 @@ export function desktopEnvironment(directory,pnpmDirectory,lock,target){
  if(target.platform==='darwin')for(const name of ['GM_QUALIFICATION_MACOS_KEYCHAIN','GM_QUALIFICATION_MACOS_PLIST'])if(process.env[name])env[name]=process.env[name];
  // Match the pinned upstream package driver: NSIS cannot decode automatically
  // selected ARM64 filters found in a mixed-architecture dependency payload.
- if(target.platform==='win32')env.ELECTRON_BUILDER_7Z_FILTER='BCJ';
+ // Also avoid NTFS hardlinks from the pnpm store on Windows: GetFinalPathNameByHandleW
+ // (Node fs.realpathSync / TypeScript ts.sys.realpath) can return an extensionless
+ // store path like D:\.pnpm-store\v11\files\..., breaking zod relative re-exports in Typert.
+ if(target.platform==='win32'){
+  env.ELECTRON_BUILDER_7Z_FILTER='BCJ';
+  env.pnpm_config_package_import_method='copy';
+ }
  delete env.npm_config_ignore_scripts;
  const inheritedPath=Object.entries(env).find(([name])=>name.toUpperCase()==='PATH')?.[1];
  for(const key of Object.keys(env))if(key.toUpperCase()==='PATH')delete env[key];
@@ -126,7 +132,7 @@ export async function buildDesktop({targetName,id,compileOnly=false,packageMode=
    '--archive',archive.archive,'--destination',source,'--lock',path.join(ROOT,'upstream.lock.json')],ROOT);
   for(const name of ['.npmrc.empty','.npmrc.global.empty'])await fs.writeFile(path.join(source,name),'');
   const patched=await patchSource(source);receipt.sourcePatches=patched.changes;await save();
-  await pnpmRun('dependencies',['install','--frozen-lockfile']);
+  await pnpmRun('dependencies',['install','--frozen-lockfile',...(target.platform==='win32'?['--config.package-import-method=copy']:[])]);
   await invoke('builder-config',process.execPath,[path.join(ROOT,'scripts/desktop/config-smoke.mjs'),source],ROOT);
   await invoke('branding',process.execPath,[path.join(ROOT,'scripts/desktop/brand.mjs'),source]);
   const compileStepNumber=step+1;

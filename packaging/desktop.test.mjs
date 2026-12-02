@@ -37,6 +37,7 @@ test('build environment has one canonical PATH and cannot inherit model or signi
   assert.equal(env.PATH.split(path.delimiter)[0],path.dirname(process.execPath));
   assert.equal(env.DSH_DESKTOP_APP_ID,'io.ghostmetal.desktop.preview');
   assert.equal(env.ELECTRON_BUILDER_7Z_FILTER,'BCJ');
+  assert.equal(env.pnpm_config_package_import_method,'copy');
   assert.equal(env.PYTHONDONTWRITEBYTECODE,'1');
  }finally{if(previous===undefined)delete process.env.GHOSTMETAL_API_KEY;else process.env.GHOSTMETAL_API_KEY=previous;}
 });
@@ -59,6 +60,7 @@ test('Linux qualification forwards display and Secret Service session references
    for(const key of keys)assert.equal(other[key],undefined,`${name} must not inherit ${key}`);
   }
   assert.equal(linux.ELECTRON_BUILDER_7Z_FILTER,undefined);
+  assert.equal(linux.pnpm_config_package_import_method,undefined);
  }finally{for(const [key,value]of Object.entries(old)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });
 test('ICO entries retain distinct image bytes and valid offsets including 256px',()=>{
