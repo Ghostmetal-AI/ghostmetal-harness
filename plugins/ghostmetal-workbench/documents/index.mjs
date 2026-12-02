@@ -95,7 +95,7 @@ export async function documentCapabilities(options={}) {
   const runtime = await python(options);
   let ocr = { available: false };
   if (process.platform === 'win32') {
-    try { ocr = await run(path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'), ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',externalResourcePath(path.join(here,'windows-ocr.ps1')),'-ImagePath','unused','-Capabilities'], {}, {timeoutMs:15000}); }
+    try { ocr = await run(path.join(process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'), ['-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',externalResourcePath(path.join(here,'windows-ocr.ps1')),'-ImagePath','unused','-Capabilities'], {}, {timeoutMs:30000}); }
     catch(e) { ocr = { available: false, error: e.message }; }
   }
   // The extraction runtime does not require Office or OCR for OOXML files.

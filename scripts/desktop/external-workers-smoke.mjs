@@ -83,14 +83,14 @@ async function runInsideElectron(root,resourcesRuntime,home){
  if(process.platform==='win32'){
   const powershell=path.join(process.env.SystemRoot??'C:/Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
   const ocrScript=externalResourcePath(path.join(root,'plugins/ghostmetal-workbench/documents/windows-ocr.ps1'));
-  const ocr=await execute(powershell,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',ocrScript,'-ImagePath','unused','-Capabilities'],
-   {windowsHide:true,timeout:15000,env:process.env}).catch(error=>{if(error.code===1&&error.stdout)return error;throw error;});
+  const ocr=await execute(powershell,['-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',ocrScript,'-ImagePath','unused','-Capabilities'],
+   {windowsHide:true,timeout:30000,env:process.env}).catch(error=>{if(error.code===1&&error.stdout)return error;throw error;});
   const ocrResult=JSON.parse(ocr.stdout.replace(/^\uFEFF/,''));windowsOcrCapability=ocrResult.result??ocrResult;
   assert.equal(windowsOcrCapability.engine,'windows-media-ocr');assert.equal(typeof windowsOcrCapability.available,'boolean');
   const script=externalResourcePath(path.join(root,'plugins/ghostmetal-quality/native-render.ps1'));
   const parser=path.join(home,'parse-powershell.ps1');
   await fs.writeFile(parser,"param([string]$SourcePath)\n$tokens=$null; $errors=$null; $null=[System.Management.Automation.Language.Parser]::ParseFile($SourcePath,[ref]$tokens,[ref]$errors)\n@{errors=@($errors).Count} | ConvertTo-Json -Compress\n");
-  const parsed=await execute(powershell,['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',parser,'-SourcePath',script],{windowsHide:true,timeout:15000,env:process.env});
+  const parsed=await execute(powershell,['-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',parser,'-SourcePath',script],{windowsHide:true,timeout:30000,env:process.env});
   assert.equal(JSON.parse(parsed.stdout).errors,0);nativeRenderScriptSyntax='parsed-only-no-PowerPoint-execution';
  }
  const pdf=path.join(home,'pdf-fixture.pdf');await fs.writeFile(pdf,syntheticPdf());
@@ -124,7 +124,7 @@ export async function smokeExternalWorkers(source,targetName){
  try{
   const env={...buildEnvironment(home),ELECTRON_RUN_AS_NODE:'1',DSH_HOME:home,NODE_OPTIONS:'',PYTHONUTF8:'1',PYTHONIOENCODING:'utf-8',PYTHONDONTWRITEBYTECODE:'1'};
   const {stdout}=await execute(electron,[fileURLToPath(import.meta.url),'--inside',path.join(resources,'app.asar/dsh'),path.join(resources,'runtime'),home],
-   {windowsHide:true,timeout:120000,maxBuffer:1024*1024,env});
+   {windowsHide:true,timeout:300000,maxBuffer:1024*1024,env});
   const result=JSON.parse(stdout);
   assert.equal(result.status,'PACKAGED_EXTERNAL_WORKERS_PASSED');
   await fs.writeFile(path.join(base,'gm-external-workers-smoke.json'),JSON.stringify(result,null,2)+'\n');return result;

@@ -2,10 +2,35 @@ param([Parameter(Mandatory=$true)][string]$ImagePath, [string]$Language = 'ru', 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
 try {
+    $ocrDll = Join-Path $env:SystemRoot 'System32\Windows.Media.Ocr.dll'
+    if (-not (Test-Path $ocrDll)) {
+        @{ available = $false; error = 'Windows Media OCR runtime is not installed.'; engine = 'windows-media-ocr' } | ConvertTo-Json -Compress
+        exit 1
+    }
+    if ($Capabilities) {
+        # Bound the WinRT OCR enumeration in-process so Windows Server SKUs
+        # without OCR language packs cannot hang non-interactive sessions.
+        $probe = [powershell]::Create()
+        $null = $probe.AddScript({
+            Add-Type -AssemblyName System.Runtime.WindowsRuntime
+            $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
+            @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag })
+        })
+        $async = $probe.BeginInvoke()
+        if (-not $async.AsyncWaitHandle.WaitOne(10000)) {
+            [Console]::Out.WriteLine((@{ available = $false; error = 'Windows Media OCR capability probe timed out.'; engine = 'windows-media-ocr' } | ConvertTo-Json -Compress))
+            [Console]::Out.Flush()
+            [Environment]::Exit(1)
+        }
+        $languages = @($probe.EndInvoke($async))
+        if ($probe.HadErrors) { $err = $probe.Streams.Error[0].Exception; $probe.Dispose(); throw $err }
+        $probe.Dispose()
+        @{ ok = $true; result = @{ available = $true; engine = 'windows-media-ocr'; languages = $languages } } | ConvertTo-Json -Depth 4 -Compress
+        exit 0
+    }
     Add-Type -AssemblyName System.Runtime.WindowsRuntime
     $null = [Windows.Media.Ocr.OcrEngine, Windows.Foundation, ContentType=WindowsRuntime]
     $languages = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | ForEach-Object { $_.LanguageTag })
-    if ($Capabilities) { @{ ok = $true; result = @{ available = $true; engine = 'windows-media-ocr'; languages = $languages } } | ConvertTo-Json -Depth 4 -Compress; exit 0 }
     function Await-Operation($Operation, [Type]$ResultType) {
         $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
             $_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetGenericArguments().Count -eq 1 -and
