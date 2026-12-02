@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import os from 'node:os';
 import {patchMandatoryStatus} from './mandatory-status.mjs';
 import {patchAbsentUpdateSource} from './update-source.mjs';
-import {patchInstallerPages} from './installer-pages.mjs';
+import {patchInstallerPages,patchInstallerTheme} from './installer-pages.mjs';
 import {patchInstallerRetention,patchInstallerConfiguration,patchInstallerEntry,patchInstallerLocale} from './installer-retention.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 export function desktopTempRoot({platform=process.platform,env=process.env,tmpdir=os.tmpdir()}={}){
@@ -101,6 +101,11 @@ app.setName('GhostMetal Preview')
 process.env.DSH_HOME = process.env.GM_PREVIEW_HOME || join(app.getPath('userData'), 'harness')
 process.env.DSH_TELEMETRY_DISABLED = '1'
 let focusPrimaryWindow = (): void => {}`);
+   s=once(s,"    if (process.platform === 'win32') window.setBackgroundColor(chromeFallbackFill())",`    if (process.platform === 'win32') {
+      window.setBackgroundColor(chromeFallbackFill())
+      window.setTitleBarOverlay({ color: chromeFallbackFill(), symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' })
+    }`);
+   s=once(s,"  mainWindow = createMainWindow()","  nativeTheme.themeSource = 'dark'\n  mainWindow = createMainWindow()");
    s=once(s,"app.setAsDefaultProtocolClient('dsh')","app.setAsDefaultProtocolClient('ghostmetal-preview')");
    return once(s,"url === 'dsh://open' || url === 'dsh://open/'","url === 'ghostmetal-preview://open' || url === 'ghostmetal-preview://open/'");
  },
@@ -117,7 +122,7 @@ let focusPrimaryWindow = (): void => {}`);
  'apps/desktop/installer/extract-report.h':s=>once(s,'DeepSeek Harness installer: extraction failed','GhostMetal Preview installer: extraction failed'),
  'apps/desktop/installer/pages.nsh':s=>patchInstallerPages(s),
  'apps/desktop/installer/uninstall.nsh':patchInstallerRetention,
- 'apps/desktop/scripts/installer.nsh':patchInstallerEntry,
+ 'apps/desktop/scripts/installer.nsh':s=>patchInstallerTheme(patchInstallerEntry(s)),
  'apps/desktop/src/project-manager.ts':s=>{
    s=once(s,"import { join } from 'node:path'","import { join, dirname } from 'node:path'\nimport { pathToFileURL } from 'node:url'");
    s=once(s,"async applyRelease(): Promise<void> {\n    await this.withLock(() => {","async applyRelease(): Promise<void> {\n    await this.withLock(async () => {");

@@ -29,6 +29,7 @@ test('shared full-profile components remain the same across native platforms', (
       assert(entries.some(e => e.id === id && e.disabled), `${id} must be disabled`);
     }
     assert.equal(entries.find(e => e.id === 'agent-team')?.config?.defaultEnabled, true);
+    assert.equal(entries.find(e => e.id === 'ui-theme')?.config?.preference, 'dark');
     const skill = entries.find(e => e.id === preset.id).config.plugins.find(p => p.id === 'skill-filesystem');
     assert.equal(skill.config.includeDefaultRoots, false); assert.deepEqual(skill.config.customSkillDirs, [path.join(root, 'skills')]);
   }

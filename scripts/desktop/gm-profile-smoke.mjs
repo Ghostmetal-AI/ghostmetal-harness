@@ -64,12 +64,15 @@ export async function smokeGmProfile({source,root,node,resourcesRuntime,environm
   if(!Array.isArray(settings.namespaces))throw Error('GM_PROFILE_SETTINGS_MISSING');
   const names=settings.namespaces.map(x=>x.ns);
   for(const name of ['deepseek-account','llm-deepseek','llm-deepseek-account'])if(names.includes(name))throw Error('GM_PROFILE_LEGACY_ACCOUNT_ENABLED');
+  const uiTheme=settings.namespaces.find(x=>x.ns==='ui-theme');
+  if(uiTheme?.value?.preference!=='dark')throw Error('GM_PROFILE_DEFAULT_THEME_NOT_DARK: '+JSON.stringify(uiTheme?.value??null));
   const credentials=await rpc('credentials','describe',{refs:['GHOSTMETAL_API_KEY']});
   if(credentials.GHOSTMETAL_API_KEY?.configured!==false)throw Error('GM_PROFILE_MUST_START_WITHOUT_CREDENTIAL');
   const html=await fetch(new URL('/',ready.url),{headers:{cookie},signal:AbortSignal.timeout(15000)});
   if(!html.ok||!(await html.text()).includes('<html'))throw Error('GM_PROFILE_FRONTEND_MISSING');
   return {schema:1,status:'GM_FRESH_PROFILE_HOST_PASSED',accountStatus:account.status??account.state??null,
    gmAccountRpc:true,gmLayaSettingsRpc:true,gmConnectorsRpc:true,gmTerraphimSettingsRpc:true,
+   defaultTheme:uiTheme.value.preference,
    optionalModelDownloaded:false,connectorConfigured:false,
    credentialConfigured:false,legacyAccountDisabled:true,frontendServed:true,
    rootKind:root.includes('app.asar')?'packaged-asar':'prepared',interactiveGuiVerified:false};

@@ -68,7 +68,7 @@ test('all shipped languages retain existing strings and add one non-destructive 
 test('public source patch actually wires retention into installer, configuration and locales', async () => {
   const source = await fs.readFile(new URL('../scripts/desktop/patch-source.mjs', import.meta.url), 'utf8');
   assert.match(source, /'apps\/desktop\/installer\/uninstall\.nsh':patchInstallerRetention/);
-  assert.match(source, /'apps\/desktop\/scripts\/installer\.nsh':patchInstallerEntry/);
+  assert.match(source, /'apps\/desktop\/scripts\/installer\.nsh':.*patchInstallerEntry/);
   assert.match(source, /s=patchInstallerConfiguration\(s\)/);
   assert.match(source, /patchInstallerLocale\(s,locale\)/);
 });
