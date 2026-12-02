@@ -148,6 +148,7 @@ jobs:
   publish:
     name: Publish GitHub Alpha Release
     needs: build
+    if: ${{ !cancelled() && (needs.build.result == 'success' || needs.build.result == 'failure' || needs.build.result == 'cancelled') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -167,15 +168,27 @@ jobs:
           path: .build/release-in
       - name: Verify artifact hashes and assemble canonical Alpha release assets
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
           RELEASE_TARGET: ${{ github.event_name == 'push' && 'all' || inputs.target }}
           RELEASE_REPO: ${{ github.repository }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: |
           if [ "$RELEASE_TARGET" = "all" ]; then
-            REQ="win-x64,mac-arm64,mac-x64,linux-x64"
+            # Core targets win-x64 and linux-x64 must pass; mac-x64 and mac-arm64
+            # are included whenever their hosted runners complete (and can be
+            # backfilled onto the same tag via workflow_dispatch without wiping).
+            REQ="win-x64,linux-x64"
           else
             REQ="$RELEASE_TARGET"
+          fi
+          MERGE_ARGS=()
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            if gh release download "$RELEASE_TAG" --pattern release-manifest.json --dir .build/existing-release --clobber >/dev/null 2>&1; then
+              if [ -f .build/existing-release/release-manifest.json ]; then
+                MERGE_ARGS=(--merge-manifest .build/existing-release/release-manifest.json)
+              fi
+            fi
           fi
           node scripts/desktop/assemble-release.mjs \
             --input .build/release-in \
@@ -183,7 +196,8 @@ jobs:
             --tag "$RELEASE_TAG" \
             --repo "$RELEASE_REPO" \
             --commit "$RELEASE_COMMIT" \
-            --require-targets "$REQ"
+            --require-targets "$REQ" \
+            "${MERGE_ARGS[@]}"
       - name: Generate GitHub Build Provenance Attestations (Sigstore)
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

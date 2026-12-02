@@ -96,6 +96,7 @@ export async function assembleRelease({
   requireTargets = [],
   channel = 'alpha',
   publishedAt = new Date().toISOString(),
+  mergeManifest = '',
 }) {
   if (!inputDir || !outputDir) throw new Error('INPUT_AND_OUTPUT_REQUIRED');
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,64}$/.test(tag || '')) throw new Error('INVALID_RELEASE_TAG');
@@ -167,6 +168,30 @@ export async function assembleRelease({
       assets.push(entry);
       downloads[spec.key] = entry;
     }
+  }
+
+  if (mergeManifest) {
+    const prevManifest = JSON.parse(await fs.readFile(path.resolve(mergeManifest), 'utf8'));
+    if (prevManifest?.schema !== 1 || prevManifest.tag !== tag || prevManifest.repository !== repository) {
+      throw new Error('MERGE_MANIFEST_IDENTITY_MISMATCH');
+    }
+    const allowedFiles = new Set(Object.values(ASSET_MAP).map((spec) => spec.file));
+    for (const prev of Array.isArray(prevManifest.assets) ? prevManifest.assets : []) {
+      if (!prev || typeof prev !== 'object' || !allowedFiles.has(prev.file)) continue;
+      if (seenFiles.has(prev.file) || downloads[prev.key]) continue;
+      if (!/^[a-f0-9]{64}$/.test(prev.sha256 || '') || !Number.isSafeInteger(prev.bytes) || prev.bytes < 1024) {
+        throw new Error(`MERGE_MANIFEST_INVALID_ASSET:${prev.file}`);
+      }
+      const expectedUrl = `https://github.com/${repository}/releases/download/${tag}/${prev.file}`;
+      if (prev.downloadUrl !== expectedUrl) {
+        throw new Error(`MERGE_MANIFEST_URL_MISMATCH:${prev.file}`);
+      }
+      seenFiles.add(prev.file);
+      if (prev.target) targetsSeen.add(String(prev.target));
+      assets.push(prev);
+      downloads[prev.key] = prev;
+    }
+    if (!upstreamCommit && prevManifest.upstreamCommit) upstreamCommit = prevManifest.upstreamCommit;
   }
 
   for (const reqTarget of requireTargets) {
@@ -285,6 +310,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     repository: readArg('--repo') || 'Ghostmetal-AI/ghostmetal-harness',
     commit: readArg('--commit') || '',
     requireTargets,
+    mergeManifest: readArg('--merge-manifest') || '',
   })
     .then((res) => { console.log(JSON.stringify(res, null, 2)); })
     .catch((err) => { console.error(err.message); process.exitCode = 1; });

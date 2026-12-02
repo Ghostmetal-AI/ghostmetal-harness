@@ -69,7 +69,7 @@ function dpapi(action, value) {
     catch { reject(new Error('STORE_UNAVAILABLE')); return; }
     const child = spawn(executable, ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script], { windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     let output = '', failed = false;
-    const timer = setTimeout(() => { failed = true; child.kill(); reject(new Error('STORE_UNAVAILABLE')); }, 10000);
+    const timer = setTimeout(() => { failed = true; child.kill(); reject(new Error('STORE_UNAVAILABLE')); }, 30000);
     child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { output += chunk; if (output.length > 65536) { failed = true; child.kill(); } });
     child.stderr.resume(); child.stdin.on('error', () => {});
     child.on('error', () => { clearTimeout(timer); reject(new Error('STORE_UNAVAILABLE')); });

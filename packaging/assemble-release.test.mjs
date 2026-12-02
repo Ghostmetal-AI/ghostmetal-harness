@@ -150,3 +150,48 @@ test('assembleRelease fails closed on tampered artifact bytes or missing require
     /ARTIFACT_HASH_MISMATCH/
   );
 });
+
+test('assembleRelease merges prior tag manifest when backfilling a late target without overwriting existing targets', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-rel-merge-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const firstIn = path.join(root, 'in-1');
+  const firstOut = path.join(root, 'out-1');
+  await seedTarget(firstIn, 'win-x64', { 'ghostmetal-preview-0.2.2-rc.5-win-x64-unsigned.exe': 'WIN_V1_' });
+  await seedTarget(firstIn, 'linux-x64', { 'ghostmetal-preview-0.2.2-rc.5-linux-x64.AppImage': 'LIN_V1_' });
+  await assembleRelease({ inputDir: firstIn, outputDir: firstOut, tag: 'v0.2.2-alpha.3', requireTargets: ['win-x64', 'linux-x64'] });
+
+  const backfillIn = path.join(root, 'in-2');
+  const backfillOut = path.join(root, 'out-2');
+  await seedTarget(backfillIn, 'mac-arm64', { 'ghostmetal-preview-0.2.2-rc.5-mac-arm64.dmg': 'MAC_ARM_' });
+  const merged = await assembleRelease({
+    inputDir: backfillIn,
+    outputDir: backfillOut,
+    tag: 'v0.2.2-alpha.3',
+    requireTargets: ['mac-arm64'],
+    mergeManifest: path.join(firstOut, 'release-manifest.json'),
+  });
+
+  assert.equal(merged.assetCount, 3);
+  assert.ok(merged.manifest.downloads['win-x64']);
+  assert.ok(merged.manifest.downloads['linux-x64-appimage']);
+  assert.ok(merged.manifest.downloads['mac-arm64']);
+  const sums = await fs.readFile(path.join(backfillOut, 'SHA256SUMS.txt'), 'utf8');
+  assert.match(sums, /GhostMetal-Alpha-win-x64-setup\.exe/);
+  assert.match(sums, /GhostMetal-Alpha-linux-x64\.AppImage/);
+  assert.match(sums, /GhostMetal-Alpha-mac-arm64\.dmg/);
+  // Only the newly built binary is staged for upload; prior binaries stay on the existing GitHub Release
+  const outFiles = await fs.readdir(backfillOut);
+  assert.ok(outFiles.includes('GhostMetal-Alpha-mac-arm64.dmg'));
+  assert.ok(!outFiles.includes('GhostMetal-Alpha-win-x64-setup.exe'));
+
+  await assert.rejects(
+    assembleRelease({
+      inputDir: backfillIn,
+      outputDir: path.join(root, 'out-3'),
+      tag: 'v0.2.2-alpha.9',
+      requireTargets: ['mac-arm64'],
+      mergeManifest: path.join(firstOut, 'release-manifest.json'),
+    }),
+    /MERGE_MANIFEST_IDENTITY_MISMATCH/
+  );
+});
