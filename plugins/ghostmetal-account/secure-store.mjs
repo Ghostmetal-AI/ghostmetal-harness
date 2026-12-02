@@ -67,7 +67,7 @@ function dpapi(action, value) {
       if(!statSync(script).isFile())throw new Error('Missing physical DPAPI helper');
     }
     catch { reject(new Error('STORE_UNAVAILABLE')); return; }
-    const child = spawn(executable, ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script], { windowsHide: true, stdio: ['pipe','pipe','pipe'] });
+    const child = spawn(executable, ['-NoProfile','-NonInteractive','-InputFormat','None','-ExecutionPolicy','Bypass','-File',script], { windowsHide: true, stdio: ['pipe','pipe','pipe'] });
     let output = '', failed = false;
     const timer = setTimeout(() => { failed = true; child.kill(); reject(new Error('STORE_UNAVAILABLE')); }, 30000);
     child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { output += chunk; if (output.length > 65536) { failed = true; child.kill(); } });
