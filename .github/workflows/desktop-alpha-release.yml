@@ -16,7 +16,7 @@ on:
         description: Native installer targets to build
         required: true
         default: all
-        options: [all, win-x64, mac-arm64, mac-x64, linux-x64]
+        options: [all, x64, win-x64, mac-arm64, mac-x64, linux-x64]
       prerelease:
         type: boolean
         description: Mark GitHub Release as pre-release (Alpha/Beta)
@@ -31,10 +31,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: desktop-alpha-release-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
     name: Build ${{ matrix.target }} installer
@@ -44,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     steps:
@@ -149,6 +145,9 @@ jobs:
     name: Publish GitHub Alpha Release
     needs: build
     if: ${{ always() && (needs.build.result == 'success' || needs.build.result == 'failure' || needs.build.result == 'cancelled') }}
+    concurrency:
+      group: desktop-alpha-release-publish-${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -174,7 +173,7 @@ jobs:
           RELEASE_REPO: ${{ github.repository }}
           RELEASE_COMMIT: ${{ github.sha }}
         run: |
-          if [ "$RELEASE_TARGET" = "all" ]; then
+          if [ "$RELEASE_TARGET" = "all" ] || [ "$RELEASE_TARGET" = "x64" ]; then
             # Core targets win-x64 and linux-x64 must pass; mac-x64 and mac-arm64
             # are included whenever their hosted runners complete (and can be
             # backfilled onto the same tag via workflow_dispatch without wiping).
