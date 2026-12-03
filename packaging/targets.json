@@ -3,7 +3,7 @@
   "targets": [
     { "id": "win-x64", "platform": "win32", "arch": "x64", "runner": "windows-2022", "format": ".exe", "upstreamPackaging": true, "implemented": true, "releaseQualified": false },
     { "id": "linux-x64", "platform": "linux", "arch": "x64", "runner": "ubuntu-24.04", "format": ".AppImage", "additionalFormats": [".deb"], "upstreamPackaging": false, "implemented": true, "releaseQualified": false },
-    { "id": "mac-arm64", "platform": "darwin", "arch": "arm64", "runner": "macos-15", "format": ".dmg", "upstreamPackaging": true, "implemented": true, "releaseQualified": false },
+    { "id": "mac-arm64", "platform": "darwin", "arch": "arm64", "runner": "macos-26", "format": ".dmg", "upstreamPackaging": true, "implemented": true, "releaseQualified": false },
     { "id": "mac-x64", "platform": "darwin", "arch": "x64", "runner": "macos-15-intel", "format": ".dmg", "upstreamPackaging": true, "implemented": true, "releaseQualified": false }
   ],
   "pendingTargets": [],

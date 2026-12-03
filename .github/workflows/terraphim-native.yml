@@ -29,7 +29,7 @@ jobs:
           - {target: win-x64, runner: windows-2022, platform: win32, arch: x64}
           - {target: linux-x64, runner: ubuntu-24.04, platform: linux, arch: x64}
           - {target: mac-x64, runner: macos-15-intel, platform: darwin, arch: x64}
-          - {target: mac-arm64, runner: macos-15, platform: darwin, arch: arm64}
+          - {target: mac-arm64, runner: macos-26, platform: darwin, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:

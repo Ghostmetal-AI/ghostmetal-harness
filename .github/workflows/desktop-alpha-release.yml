@@ -27,6 +27,12 @@ on:
         description: Create as draft release for manual review before publishing
         required: true
         default: false
+      macos_arm64_runner:
+        type: choice
+        description: GitHub-hosted runner image for mac-arm64
+        required: false
+        default: macos-26
+        options: [macos-26, macos-15, macos-latest]
 
 permissions:
   contents: read
@@ -40,8 +46,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
-    runs-on: ${{ matrix.runner }}
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-26","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-26","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
+    runs-on: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner || matrix.runner }}
     timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
