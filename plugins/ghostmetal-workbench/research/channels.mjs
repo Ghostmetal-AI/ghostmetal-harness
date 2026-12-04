@@ -34,7 +34,7 @@ export function parseAssessment(text,sources) {
     const quote=String(e.quote || '').replace(/\s+/g,' ').trim();
     const passages=[{locator:'abstract',text:source.abstract || ''},...(source.excerpts || [])];
     const match=passages.find(p=>p.locator===e.locator && String(p.text).replace(/\s+/g,' ').toLocaleLowerCase().includes(quote.toLocaleLowerCase()));
-    if(!quote || quote.split(' ').length>55 || !match)continue;
+    if(!quote || quote.length<12 || quote.split(' ').length<3 || quote.split(' ').length>55 || !match)continue;
     validEvidence.push({sourceId:source.id,relation:['supports','contradicts','insufficient'].includes(e.relation)?e.relation:data.verdict,primary:e.primary===true && source.primaryCandidate,quote,locator:match.locator});
   }
   return {verdict:data.verdict,reasoning:String(data.reasoning || '').slice(0,4000),evidence:validEvidence,limitations:(Array.isArray(data.limitations)?data.limitations:[]).slice(0,10).map(x=>String(x).slice(0,700))};

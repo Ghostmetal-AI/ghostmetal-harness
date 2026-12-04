@@ -2,7 +2,7 @@
   "schema": 1,
   "packageSha256": "c7312cfb4a41f091702cf452cb4962bb340937e22ab283c53cbba48db05cb75d",
   "packageLockSha256": "c2f1fdd2ca139ae63738c5cda3646c94bb1fcf6ce1f9f1e2439c674797c23107",
-  "overlaySha256": "aff6846d353108d8d8f8eb5e24bc31b5949a1b93afd7b20cc9e860d2be8bacc7",
+  "overlaySha256": "ecf1c78a7a68b4d67ab9aff340dfb0ba0c279c432409b8179c3157853fb36849",
   "npmVersion": "11.12.1",
   "nodeVersion": "v24.15.0",
   "packages": 755

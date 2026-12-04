@@ -462,7 +462,7 @@ def _ddg_results(raw, lite=False):
             href = a.get("href") or ""
             if href.startswith("//duckduckgo.com/l/"):
                 from urllib.parse import parse_qs
-                target = (parse_qs(href).get("uddg") or [""])[0]
+                target = (parse_qs(urlsplit(href).query).get("uddg") or [""])[0]
             else:
                 target = href
             if not target:
@@ -476,7 +476,7 @@ def _ddg_results(raw, lite=False):
             href = a[0].get("href") or ""
             if href.startswith("//duckduckgo.com/l/"):
                 from urllib.parse import parse_qs
-                href = (parse_qs(href).get("uddg") or [""])[0]
+                href = (parse_qs(urlsplit(href).query).get("uddg") or [""])[0]
             sn = block.xpath(".//*[contains(@class,'result__snippet')]")
             out.append({"title": " ".join(a[0].text_content().split())[:200], "url": href,
                         "snippet": (" ".join(sn[0].text_content().split())[:300]) if sn else ""})

@@ -32,7 +32,8 @@ export function createResearchService(config={}) {
       if(input.tier==='light')throw new Error('Use the own DeepSeek MCP directly for Light requests; this tool runs the three-family substantive verification protocol');
       if(active>=2)throw new Error('Two verification tasks are already running; wait for them before submitting another');
       const runtime=resolveResearchConfig(config);
-      const artifact=fingerprintArtifact(input.artifactPath,config.allowedRoots || [workspaceRoot]);
+      const allowedRoots=Array.isArray(config.allowedRoots) && config.allowedRoots.length ? config.allowedRoots : [workspaceRoot];
+      const artifact=fingerprintArtifact(input.artifactPath,allowedRoots);
       const startedAt=new Date().toISOString();active++;
       try {
         // Model decisions depend on the retrieved source text. Independent source requests are batched inside collectSources; all three reviews are then batched.
@@ -49,7 +50,8 @@ export function createResearchService(config={}) {
     },
     async recordEvidence(input={}) {
       // A manually recorded item is provenance, not an automatically verified scientific result.
-      const artifact=fingerprintArtifact(input.artifactPath,config.allowedRoots || [workspaceRoot]);
+      const allowedRoots=Array.isArray(config.allowedRoots) && config.allowedRoots.length ? config.allowedRoots : [workspaceRoot];
+      const artifact=fingerprintArtifact(input.artifactPath,allowedRoots);
       const sourceResult=await (config.collectSources || collectSources)({query:input.query,citations:input.citations || [],maxSources:input.maxSources || 5},{fetchImpl:config.fetchImpl,timeoutMs:config.sourceTimeoutMs || 30000});
       return store.record({claim:String(input.claim || '').trim(),sources:sourceResult.sources,searches:sourceResult.searches,sourceErrors:sourceResult.errors,artifact,artifactLocator:input.locator ? String(input.locator).slice(0,500) : null,note:String(input.note || '').slice(0,4000),scopeLimit:'Manual evidence link; source metadata was checked but the claim was not independently verified.'});
     },
