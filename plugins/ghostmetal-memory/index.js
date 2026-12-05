@@ -31,6 +31,9 @@ const info = record => ({ id: record.id, key: record.key, text: redactSecrets(re
   scope: record.scope, project: record.scope === 'global' ? '' : pseudonymizeProjectPath(record.project),
   source: record.source ? { ...record.source, ...(typeof record.source.quote === 'string' ? { quote: redactSecrets(record.source.quote) } : {}) } : record.source,
   confidence: record.confidence, updatedAt: record.updatedAt });
+const recallInfo = record => ({ key: record.key, text: redactSecrets(record.text), category: record.category,
+  scope: record.scope, project: record.scope === 'global' ? '' : pseudonymizeProjectPath(record.project),
+  updatedAt: record.updatedAt });
 
 /** Briefly catch up with previous writes without holding a new chat behind other chats' model calls. */
 function waitBriefly(pending, signal, timeoutMs = 1000) {
@@ -149,7 +152,7 @@ export function apply(ctx, config = {}) {
       if (!matches.length) return decision;
       let lines = '';
       for (const record of matches) {
-        const line = JSON.stringify(info(record)) + '\n';
+        const line = JSON.stringify(recallInfo(record)) + '\n';
         if (lines.length + line.length > maxContextChars) break;
         lines += line;
       }

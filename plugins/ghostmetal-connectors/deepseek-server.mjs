@@ -67,4 +67,9 @@ export function serve({input=process.stdin,output=process.stdout,key=process.env
     let at;while((at=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,at);buffer=buffer.slice(at+1);try{const message=JSON.parse(line);if(message?.jsonrpc!=='2.0'||typeof message.method!=='string'||(message.id!==undefined&&typeof message.id!=='string'&&!(typeof message.id==='number'&&Number.isFinite(message.id))))throw Error();void handle(message).catch(()=>send({id:message.id??null,error:{code:-32603,message:'INTERNAL_ERROR'}}));}catch{send({id:null,error:{code:-32700,message:'INVALID_JSON_RPC'}});}}});
   input.on('end',()=>{closed=true;for(const c of active.values())c.abort();});
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)serve();
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+  import('../ghostmetal-network-route/index.v2.mjs')
+    .then(({installNetworkRoute})=>installNetworkRoute({hosts:['api.deepseek.com'],settingsPath:process.env.GM_PROXY_SETTINGS_PATH,preferDirect:false}))
+    .catch(()=>{})
+    .finally(()=>serve());
+}

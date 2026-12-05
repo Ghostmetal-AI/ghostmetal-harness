@@ -276,7 +276,19 @@ export class Workbench extends TypertRemoteService {
     }
     const entries = Array.isArray(hits) ? hits : hits.results ?? hits.hits ?? [];
     if (!entries.length) return null;
-    const safePayload = redactSecrets(JSON.stringify(entries).slice(0, 6500));
+    const baseRoot = session?.header?.cwd || this.project || '';
+    const relPath = raw => {
+      if (typeof raw !== 'string' || !baseRoot || !path.isAbsolute(raw)) return raw;
+      const rel = path.relative(baseRoot, raw);
+      return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.replaceAll('\\', '/') : path.basename(raw);
+    };
+    const sanitizedEntries = entries.map(entry => {
+      if (!entry || typeof entry !== 'object') return entry;
+      const copy = { ...entry };
+      for (const k of ['path', 'filePath', 'sourcePath', 'file']) if (typeof copy[k] === 'string') copy[k] = relPath(copy[k]);
+      return copy;
+    });
+    const safePayload = redactSecrets(JSON.stringify(sanitizedEntries).slice(0, 6500));
     return createUserMessage({ source: { kind: 'ghostmetal-workbench', form: 'document-recall' }, content: [{ type: 'text', text: wrapUntrustedContent('local-document-recall', safePayload) }] });
   }
 }

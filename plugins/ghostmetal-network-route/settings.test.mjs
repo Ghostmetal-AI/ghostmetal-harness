@@ -8,7 +8,7 @@ import { Context } from '@deepseek-ai/cordis';
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry';
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
 import { ProxySettingsStore, buildCustomProxyUrl, normalizeProxySettings } from './settings.mjs';
-import { resolvePolicy, proxyFor } from './index.v2.mjs';
+import { resolvePolicy, proxyFor, parseScutilProxy } from './index.v2.mjs';
 import { socks5Handshake } from './socks5.mjs';
 import { registerNetworkSettings } from './settings-service.js';
 
@@ -129,4 +129,29 @@ test('gmNetworkSettings RPC enforces OWNER_REQUIRED for remote peers', async t =
   const updated = await ctx.typertGateway.invoke({ namespace: 'gmNetworkSettings', method: 'configure', args: { args: { mode: 'direct' } }, peer: ownerPeer });
   assert.equal(updated.mode, 'user_direct');
   assert.deepEqual(configured, { mode: 'direct' });
+});
+
+test('parseScutilProxy parses macOS HTTP, HTTPS, SOCKS proxies and ExceptionsList', () => {
+  const sample = [
+    '<dictionary> {',
+    '  ExceptionsList : <array> {',
+    '    0 : *.local',
+    '    1 : 169.254/16',
+    '  }',
+    '  HTTPEnable : 1',
+    '  HTTPPort : 8080',
+    '  HTTPProxy : 127.0.0.1',
+    '  HTTPSEnable : 1',
+    '  HTTPSPort : 8443',
+    '  HTTPSProxy : 127.0.0.1',
+    '}',
+  ].join('\n');
+  const parsed = parseScutilProxy(sample);
+  assert.equal(parsed.ProxyEnable, 1);
+  assert.equal(parsed.ProxyServer, 'http=127.0.0.1:8080;https=127.0.0.1:8443');
+  assert.equal(parsed.ProxyOverride, '*.local;169.254/16');
+  const policy = resolvePolicy(parsed, {});
+  assert.equal(policy.mode, 'windows_proxy');
+  assert.equal(proxyFor(policy, 'https://api.ghostmetal.io/v1/models', ['*']), 'http://127.0.0.1:8443/');
+  assert.equal(proxyFor(policy, 'https://printer.local/status', ['*']), null);
 });

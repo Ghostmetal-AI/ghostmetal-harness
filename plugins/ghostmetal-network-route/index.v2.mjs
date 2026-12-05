@@ -67,6 +67,52 @@ export async function readWindowsProxy(){
  const {stdout}=await run(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:4000,maxBuffer:65536,encoding:'utf8',env:sanitizedChildEnv({},{includeUserDirs:true})});
  return JSON.parse(stdout.replace(/^\uFEFF/,''));
 }
+export function parseScutilProxy(text){
+ const map=new Map(),exceptions=[];let inExceptions=false;
+ for(const raw of String(text??'').split(/\r?\n/)){
+  const line=raw.trim();
+  if(/^ExceptionsList\s*:\s*<array>/i.test(line)){inExceptions=true;continue;}
+  if(inExceptions){if(line==='}'){inExceptions=false;continue;}const m=line.match(/^\d+\s*:\s*(.+)$/);if(m)exceptions.push(m[1].trim());continue;}
+  const m=line.match(/^([A-Za-z0-9_]+)\s*:\s*(.+)$/);if(m)map.set(m[1],m[2].trim());
+ }
+ const parts=[];
+ if(map.get('HTTPEnable')==='1'&&map.get('HTTPProxy'))parts.push(`http=${map.get('HTTPProxy')}:${map.get('HTTPPort')||'80'}`);
+ if(map.get('HTTPSEnable')==='1'&&map.get('HTTPSProxy'))parts.push(`https=${map.get('HTTPSProxy')}:${map.get('HTTPSPort')||'443'}`);
+ if(map.get('SOCKSEnable')==='1'&&map.get('SOCKSProxy'))parts.push(`socks=${map.get('SOCKSProxy')}:${map.get('SOCKSPort')||'1080'}`);
+ const pac=map.get('ProxyAutoConfigEnable')==='1'?map.get('ProxyAutoConfigURLString'):'';
+ if(!parts.length)return pac?{ProxyEnable:0,AutoConfigURL:pac}:{};
+ return {ProxyEnable:1,ProxyServer:parts.join(';'),ProxyOverride:exceptions.join(';'),AutoConfigURL:pac||undefined};
+}
+export async function readMacOsProxy(){
+ if(process.platform!=='darwin')return {};
+ try{const {stdout}=await run('/usr/sbin/scutil',['--proxy'],{timeout:4000,maxBuffer:65536,encoding:'utf8',env:sanitizedChildEnv()});return parseScutilProxy(stdout);}catch{return {};}
+}
+export async function readLinuxProxy(){
+ if(process.platform!=='linux')return {};
+ const gget=async(schema,key)=>{const {stdout}=await run('gsettings',['get',schema,key],{timeout:2500,maxBuffer:16384,encoding:'utf8',env:sanitizedChildEnv({},{includeUserDirs:true})});return stdout.trim().replace(/^'|'$/g,'');};
+ try{
+  const mode=await gget('org.gnome.system.proxy','mode');
+  if(mode==='auto'){const url=await gget('org.gnome.system.proxy','autoconfig-url').catch(()=>'');return url?{ProxyEnable:0,AutoConfigURL:url}:{};}
+  if(mode!=='manual')return {};
+  const parts=[];
+  const httpH=await gget('org.gnome.system.proxy.http','host').catch(()=>''),httpP=await gget('org.gnome.system.proxy.http','port').catch(()=>'0');
+  if(httpH&&Number(httpP)>0)parts.push(`http=${httpH}:${httpP}`);
+  const httpsH=await gget('org.gnome.system.proxy.https','host').catch(()=>''),httpsP=await gget('org.gnome.system.proxy.https','port').catch(()=>'0');
+  if(httpsH&&Number(httpsP)>0)parts.push(`https=${httpsH}:${httpsP}`);
+  const socksH=await gget('org.gnome.system.proxy.socks','host').catch(()=>''),socksP=await gget('org.gnome.system.proxy.socks','port').catch(()=>'0');
+  if(socksH&&Number(socksP)>0)parts.push(`socks=${socksH}:${socksP}`);
+  if(!parts.length)return {};
+  const ignoreRaw=await gget('org.gnome.system.proxy','ignore-hosts').catch(()=>'');
+  const bypass=[...ignoreRaw.matchAll(/'([^']+)'/g)].map(m=>m[1]).join(';');
+  return {ProxyEnable:1,ProxyServer:parts.join(';'),ProxyOverride:bypass};
+ }catch{return {};}
+}
+export async function readSystemProxy(){
+ if(process.platform==='win32')return readWindowsProxy();
+ if(process.platform==='darwin')return readMacOsProxy();
+ if(process.platform==='linux')return readLinuxProxy();
+ return {};
+}
 export class ScopedProxyDispatcher extends Dispatcher{
  constructor(previous,policy,hosts,{agentFactory,preferDirect=false,fallbackTtlMs=120000,bodyTimeoutMs=600000}={}){
   super();this.previous=previous;this.policy=policy;this.hosts=hosts;this.agents=new Map();this.retired=new Map();this.agentFactory=agentFactory??(url=>createProxyAgentFor(url,bodyTimeoutMs));
@@ -139,7 +185,7 @@ export async function installNetworkRoute(config={}){
  let stopped=false,refreshing=false,status={mode:'initializing'},timer;
  const refresh=async()=>{if(stopped||refreshing)return;refreshing=true;try{
    const userSettings=store.get();
-   const systemSettings=userSettings.mode==='system'?await readWindowsProxy():{};
+   const systemSettings=userSettings.mode==='system'?await readSystemProxy():{};
    const next=resolvePolicy(systemSettings,process.env,userSettings);if(stopped)return;wrapper.policy=next;
    status={mode:next.mode,settings:store.publicView(),hosts,httpProxy:visibleProxy(next.http),httpsProxy:visibleProxy(next.https),checkedAt:new Date().toISOString(),scope:'All external hosts (loopback direct); in-flight requests are preserved',recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper};
    if(config.statusPath){fs.mkdirSync(path.dirname(config.statusPath),{recursive:true});fs.writeFileSync(config.statusPath,JSON.stringify(status,null,2)+'\n');}
