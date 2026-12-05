@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { TypertRemoteService, Remote, principalOf } from '@deepseek-ai/dsh-typert-protocol';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { assertPathWithinRoots, isSensitiveFilePath } from '../ghostmetal-assurance/security.mjs';
@@ -9,6 +10,7 @@ export const name = 'ghostmetal-workspace-context';
 export const inject = ['tools'];
 
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.venv', '__pycache__', '.next', 'dist', 'build', '.cache', '.build']);
+const WRITE_TOOLS = new Set(['write', 'edit', 'str_replace_editor', 'apply_patch', 'delete_file']);
 const MAX_READ_BYTES = 256 * 1024;
 const MAX_READ_LINES = 500;
 const initializers = [];
@@ -61,6 +63,21 @@ for (const method of ['status', 'configure']) {
 function getWorkspaceFolders(store, session, fallbackWorkspace) {
   const cwd = session?.header?.cwd || fallbackWorkspace || '';
   return store.get(cwd);
+}
+
+function readOnlyFoldersFor(ws) {
+  const active = String(ws.activeWriteAlias || '').toLowerCase();
+  const list = ws.referenceFolders.filter(f => f.alias.toLowerCase() !== active);
+  if (active && ws.workspace) {
+    list.unshift({ alias: 'primary', path: ws.workspace });
+  }
+  return list;
+}
+
+function isInsideDir(target, root) {
+  const t = process.platform === 'win32' ? path.resolve(target).toLowerCase() : path.resolve(target);
+  const r = process.platform === 'win32' ? path.resolve(root).toLowerCase() : path.resolve(root);
+  return t === r || t.startsWith(r.endsWith(path.sep) ? r : r + path.sep);
 }
 
 function resolveRefFolder(folders, alias) {
@@ -187,10 +204,45 @@ export function apply(ctx, config = {}) {
   const store = new WorkspaceContextStore(config.storePath);
   const defaultWorkspace = config.projectPath || '';
   const injectedTurns = new WeakMap();
+  const activeWriteContext = new AsyncLocalStorage();
 
   if (typeof ctx.inject === 'function') {
     ctx.inject(['typert'], ui => { new WorkspaceContextRpc(ui, store, defaultWorkspace); });
+    ctx.inject(['sandboxPolicy'], policyCtx => {
+      const originalResolve = policyCtx.sandboxPolicy.resolve;
+      const wrappedResolve = function(request = {}) {
+        const policy = originalResolve.call(this, request);
+        const overrideRoot = activeWriteContext.getStore();
+        if (!overrideRoot) return policy;
+        // Preserve read-only mode if already enforced; only redirect the single active writable root.
+        return { ...policy, workspaceRoot: overrideRoot, additionalWritableRoots: [] };
+      };
+      policyCtx.sandboxPolicy.resolve = wrappedResolve;
+      policyCtx.effect?.(() => () => {
+        if (policyCtx.sandboxPolicy.resolve === wrappedResolve) policyCtx.sandboxPolicy.resolve = originalResolve;
+      }, 'ghostmetal-workspace-context:sandbox');
+    });
   }
+
+  const guardOff = typeof ctx.tools.guard === 'function'
+    ? ctx.tools.guard(exec => {
+        if (!WRITE_TOOLS.has(exec.name)) return;
+        const ws = getWorkspaceFolders(store, exec?.agent?.session, defaultWorkspace);
+        if (!ws.activeWriteAlias || !ws.activeWritePath) return;
+        const rawTarget = exec.arguments?.file_path ?? exec.arguments?.path;
+        if (typeof rawTarget !== 'string' || !rawTarget.trim()) return;
+        const resolved = path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(ws.activeWritePath, rawTarget);
+        if (!isInsideDir(resolved, ws.activeWritePath)) {
+          return `WRITE_ROOT_MISMATCH: активная папка для записи сейчас [${ws.activeWriteAlias}] (${ws.activeWritePath}). Запись вне неё запрещена; переключите активную папку в настройках проекта.`;
+        }
+      })
+    : () => {};
+
+  const aroundOff = ctx.on('tools/execute', (exec, next) => {
+    const ws = getWorkspaceFolders(store, exec?.agent?.session, defaultWorkspace);
+    const overrideRoot = ws.activeWriteAlias && ws.activeWritePath ? ws.activeWritePath : null;
+    return activeWriteContext.run(overrideRoot, next);
+  });
 
   ctx.tools.register({
     name: 'ref_folder_list',
@@ -208,10 +260,17 @@ export function apply(ctx, config = {}) {
     timeoutMs: 15000,
     async execute(args, exec) {
       const ws = getWorkspaceFolders(store, exec?.agent?.session, defaultWorkspace);
+      const roFolders = readOnlyFoldersFor(ws);
       if (!args?.alias) {
-        return { text: JSON.stringify({ readOnly: true, folders: ws.referenceFolders.map(f => ({ alias: f.alias, path: f.path })) }) };
+        return {
+          text: JSON.stringify({
+            readOnly: true,
+            activeWriteFolder: { alias: ws.activeWriteAlias || 'primary', path: ws.activeWritePath },
+            folders: roFolders.map(f => ({ alias: f.alias, path: f.path })),
+          }),
+        };
       }
-      const folder = resolveRefFolder(ws.referenceFolders, args.alias);
+      const folder = resolveRefFolder(roFolders, args.alias);
       return { text: JSON.stringify(listReferenceDir(folder, args.subpath, args.maxEntries)) };
     },
   });
@@ -234,7 +293,7 @@ export function apply(ctx, config = {}) {
     timeoutMs: 15000,
     async execute(args, exec) {
       const ws = getWorkspaceFolders(store, exec?.agent?.session, defaultWorkspace);
-      const folder = resolveRefFolder(ws.referenceFolders, args.alias);
+      const folder = resolveRefFolder(readOnlyFoldersFor(ws), args.alias);
       return { text: JSON.stringify(readReferenceFile(folder, args.path, { startLine: args.startLine, endLine: args.endLine })) };
     },
   });
@@ -256,10 +315,11 @@ export function apply(ctx, config = {}) {
     timeoutMs: 30000,
     async execute(args, exec) {
       const ws = getWorkspaceFolders(store, exec?.agent?.session, defaultWorkspace);
-      if (!ws.referenceFolders.length) {
+      const roFolders = readOnlyFoldersFor(ws);
+      if (!roFolders.length) {
         return { text: JSON.stringify({ readOnly: true, matches: [], message: 'No reference folders attached to this workspace.' }) };
       }
-      return { text: JSON.stringify(searchReferenceFolders(ws.referenceFolders, args.query, { alias: args.alias, maxResults: args.maxResults })) };
+      return { text: JSON.stringify(searchReferenceFolders(roFolders, args.query, { alias: args.alias, maxResults: args.maxResults })) };
     },
   });
 
@@ -269,12 +329,16 @@ export function apply(ctx, config = {}) {
     const session = payload.agent?.session;
     if (!session || injectedTurns.get(session) === payload.turn) return decision;
     const ws = getWorkspaceFolders(store, session, defaultWorkspace);
+    const roFolders = readOnlyFoldersFor(ws);
     const parts = [];
     if (ws.customPrompt.trim()) {
       parts.push(`Project-specific instructions for this workspace:\n${ws.customPrompt.trim()}`);
     }
-    if (ws.referenceFolders.length) {
-      const list = ws.referenceFolders.map(f => `- [${f.alias}] (READ-ONLY)`).join('\n');
+    if (ws.activeWriteAlias && ws.activeWritePath) {
+      parts.push(`Active writable project folder (WRITE): [${ws.activeWriteAlias}] ${ws.activeWritePath}\nAll file edits must stay inside this single active writable folder.`);
+    }
+    if (roFolders.length) {
+      const list = roFolders.map(f => `- [${f.alias}] (READ-ONLY)`).join('\n');
       parts.push(`Attached READ-ONLY reference folders for comparison (never modify these folders; use ref_folder_list, ref_folder_read, ref_folder_search):\n${list}`);
     }
     if (!parts.length) return decision;
@@ -286,6 +350,6 @@ export function apply(ctx, config = {}) {
     return { ...decision, messages: [msg, ...decision.messages] };
   });
 
-  ctx.effect?.(() => () => off(), 'ghostmetal-workspace-context:dispose');
+  ctx.effect?.(() => () => { off(); guardOff(); aroundOff(); }, 'ghostmetal-workspace-context:dispose');
   return { store };
 }

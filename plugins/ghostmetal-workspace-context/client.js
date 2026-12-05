@@ -21,7 +21,11 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
       workspacePlaceholder: 'Absolute path to workspace',
       promptLabel: 'Custom project prompt',
       promptPlaceholder: 'Instructions applied only to this workspace (architecture notes, style rules, comparison goals)…',
-      refsTitle: 'Read-only reference folders',
+      activeWriteLabel: 'Active writable folder (exactly one folder can be edited at a time)',
+      activeWritePrimary: 'Primary workspace (default)',
+      badgeWrite: 'WRITE',
+      badgeReadOnly: 'READ-ONLY',
+      refsTitle: 'Additional project folders',
       refsEmpty: 'No reference folders attached.',
       aliasPlaceholder: 'Alias (e.g. upstream-fork)',
       pathPlaceholder: 'Absolute folder path',
@@ -48,7 +52,11 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
       workspacePlaceholder: 'Полный путь к папке проекта',
       promptLabel: 'Кастомный промпт проекта',
       promptPlaceholder: 'Инструкции только для этого проекта (правила архитектуры, стиль, контекст)…',
-      refsTitle: 'Дополнительные папки (только чтение)',
+      activeWriteLabel: 'Активная папка для записи (изменять можно ровно одну папку)',
+      activeWritePrimary: 'Основная папка проекта (по умолчанию)',
+      badgeWrite: 'ЗАПИСЬ',
+      badgeReadOnly: 'ТОЛЬКО ЧТЕНИЕ',
+      refsTitle: 'Дополнительные папки проекта',
       refsEmpty: 'Дополнительные папки не подключены.',
       aliasPlaceholder: 'Имя (например, upstream-fork)',
       pathPlaceholder: 'Полный путь к папке',
@@ -93,6 +101,7 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
         const [workspace, setWorkspace] = React.useState('');
         const [customPrompt, setCustomPrompt] = React.useState('');
         const [folders, setFolders] = React.useState([]);
+        const [activeWriteAlias, setActiveWriteAlias] = React.useState('');
         const [newAlias, setNewAlias] = React.useState('');
         const [newPath, setNewPath] = React.useState('');
         const [busy, setBusy] = React.useState(false);
@@ -106,6 +115,7 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
             setWorkspace(val.current?.workspace || val.defaultWorkspace || targetWs || '');
             setCustomPrompt(val.current?.customPrompt || '');
             setFolders(val.current?.referenceFolders || []);
+            setActiveWriteAlias(val.current?.activeWriteAlias || '');
             setLoaded(true);
           } catch (e) {
             setError(e.message);
@@ -127,10 +137,11 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
         async function save() {
           setBusy(true); setError(''); setNotice('');
           try {
-            const val = await call('configure', { workspace, customPrompt, referenceFolders: folders });
+            const val = await call('configure', { workspace, customPrompt, referenceFolders: folders, activeWriteAlias });
             setWorkspace(val.current.workspace);
             setCustomPrompt(val.current.customPrompt);
             setFolders(val.current.referenceFolders);
+            setActiveWriteAlias(val.current.activeWriteAlias || '');
             setNotice(t.saved);
           } catch (e) {
             setError(e.message);
@@ -152,18 +163,29 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-workspace-context', fact
             t.promptLabel,
             h('textarea', { style: { ...field, minHeight: 92, resize: 'vertical', fontFamily: 'var(--dsw-font-family)' }, value: customPrompt, disabled: busy, placeholder: t.promptPlaceholder, onChange: e => setCustomPrompt(e.target.value) }),
           ),
+          h('label', { style: { display: 'block', marginTop: 12, fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } },
+            t.activeWriteLabel,
+            h('select', { style: { ...field, cursor: 'pointer' }, value: activeWriteAlias, disabled: busy, onChange: e => setActiveWriteAlias(e.target.value) },
+              h('option', { value: '' }, t.activeWritePrimary),
+              folders.map((item, idx) => h('option', { key: item.alias + idx, value: item.alias }, `${item.alias} — ${item.path}`)),
+            ),
+          ),
           h('div', { style: { marginTop: 14 } },
             h('div', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)', marginBottom: 6 } }, t.refsTitle),
             folders.length === 0
               ? h('p', { style: { fontSize: 12, color: 'var(--dsw-alias-label-tertiary)', margin: '0 0 8px' } }, t.refsEmpty)
               : h('ul', { style: { listStyle: 'none', padding: 0, margin: '0 0 8px', display: 'grid', gap: 6 } },
-                  folders.map((item, idx) => h('li', { key: item.path + idx, style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)' } },
-                    h('div', { style: { minWidth: 0, fontSize: 12.5 } },
-                      h('strong', { style: { fontWeight: 500, marginRight: 6 } }, item.alias),
-                      h('span', { style: { fontFamily: 'var(--ds-font-family-code)', color: 'var(--dsw-alias-label-secondary)' } }, item.path),
-                    ),
-                    h('button', { type: 'button', style: { ...control, minHeight: 28, padding: '2px 8px', fontSize: 12 }, disabled: busy, onClick: () => setFolders(prev => prev.filter((_, i) => i !== idx)) }, t.btnRemove),
-                  ))),
+                  folders.map((item, idx) => {
+                    const isWrite = activeWriteAlias && item.alias.toLowerCase() === activeWriteAlias.toLowerCase();
+                    return h('li', { key: item.path + idx, style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '6px 10px', borderRadius: 6, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-1)' } },
+                      h('div', { style: { minWidth: 0, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
+                        h('strong', { style: { fontWeight: 500 } }, item.alias),
+                        h('span', { style: { fontSize: 10.5, fontWeight: 500, padding: '1px 6px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l3)', color: isWrite ? 'var(--dsw-alias-label-primary)' : 'var(--dsw-alias-label-tertiary)' } }, isWrite ? t.badgeWrite : t.badgeReadOnly),
+                        h('span', { style: { fontFamily: 'var(--ds-font-family-code)', color: 'var(--dsw-alias-label-secondary)' } }, item.path),
+                      ),
+                      h('button', { type: 'button', style: { ...control, minHeight: 28, padding: '2px 8px', fontSize: 12 }, disabled: busy, onClick: () => { if (isWrite) setActiveWriteAlias(''); setFolders(prev => prev.filter((_, i) => i !== idx)); } }, t.btnRemove),
+                    );
+                  })),
             h('div', { style: { display: 'grid', gridTemplateColumns: '150px 1fr auto', gap: 8, alignItems: 'end' } },
               h('input', { style: { ...field, marginTop: 0 }, value: newAlias, disabled: busy, placeholder: t.aliasPlaceholder, onChange: e => setNewAlias(e.target.value) }),
               h('input', { style: { ...field, marginTop: 0 }, value: newPath, disabled: busy, placeholder: t.pathPlaceholder, onChange: e => setNewPath(e.target.value) }),

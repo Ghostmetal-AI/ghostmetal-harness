@@ -122,6 +122,77 @@ test('gmWorkspaceContext RPC enforces OWNER_REQUIRED and pre-step injects worksp
   assert(tools.has('ref_folder_list') && tools.has('ref_folder_read') && tools.has('ref_folder_search'));
 });
 
+test('switching activeWriteAlias redirects sandboxPolicy to one writable folder and guards non-active roots', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-ws-write-switch-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const ws = path.join(tmp, 'primary-ws');
+  const fork1 = path.join(tmp, 'fork-one');
+  const fork2 = path.join(tmp, 'fork-two');
+  await Promise.all([ws, fork1, fork2].map(d => fs.mkdir(d, { recursive: true })));
+  await fs.writeFile(path.join(ws, 'primary.txt'), 'from primary');
+
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const tools = new Map();
+  const guards = [];
+  ctx.provide('tools', {
+    register(def) { tools.set(def.name, def); },
+    guard(fn) { guards.push(fn); return () => {}; },
+  });
+  ctx.provide('sandboxPolicy', { resolve: () => ({ mode: 'workspace-write', workspaceRoot: ws, additionalWritableRoots: [] }) });
+  ctx.provide('remoteAccess', { decide() { return { kind: 'allow' }; } });
+  await ctx.plugin(TypertRegistry);
+  await ctx.plugin(TypertGatewayService, {});
+  await ctx.plugin({ name: 'ghostmetal-workspace-context', inject: ['tools'], apply: applyWorkspaceContext }, {
+    storePath: path.join(tmp, 'projects.json'),
+    projectPath: ws,
+  });
+
+  const ownerPeer = { id: 'o1', ctx, principal: { kind: 'owner' }, interactions: 'none', signal: new AbortController().signal };
+  const realFork1 = await fs.realpath(fork1);
+  const res = await ctx.typertGateway.invoke({
+    namespace: 'gmWorkspaceContext',
+    method: 'configure',
+    args: { args: { workspace: ws, referenceFolders: [{ alias: 'fork-one', path: fork1 }, { alias: 'fork-two', path: fork2 }], activeWriteAlias: 'fork-one' } },
+    peer: ownerPeer,
+  });
+  assert.equal(res.current.activeWriteAlias, 'fork-one');
+  assert.equal(res.current.activeWritePath, realFork1);
+
+  const session = { id: 's2', header: { cwd: ws } };
+  const agent = { session };
+
+  // During tools/execute, sandboxPolicy.resolve points strictly to fork-one with no extra writable roots.
+  let resolvedPolicy;
+  await ctx.serial('tools/execute', { agent, name: 'edit', arguments: { path: path.join(realFork1, 'a.txt') } }, async () => {
+    resolvedPolicy = ctx.sandboxPolicy.resolve();
+  });
+  assert.equal(resolvedPolicy.workspaceRoot, realFork1);
+  assert.deepEqual(resolvedPolicy.additionalWritableRoots, []);
+
+  // Guard allows writing inside fork-one, blocks writing to primary-ws or fork-two.
+  assert.equal(guards[0]({ agent, name: 'write', arguments: { file_path: path.join(realFork1, 'ok.txt') } }), undefined);
+  assert.match(guards[0]({ agent, name: 'write', arguments: { file_path: path.join(ws, 'nope.txt') } }), /WRITE_ROOT_MISMATCH/);
+  assert.match(guards[0]({ agent, name: 'edit', arguments: { path: path.join(fork2, 'nope.txt') } }), /WRITE_ROOT_MISMATCH/);
+
+  // Primary workspace is still readable via ref_folder_read under alias 'primary'.
+  const listed = JSON.parse((await tools.get('ref_folder_list').execute({}, { agent })).text);
+  assert.equal(listed.activeWriteFolder.alias, 'fork-one');
+  assert(listed.folders.some(f => f.alias === 'primary'));
+  assert(listed.folders.some(f => f.alias === 'fork-two'));
+  assert(!listed.folders.some(f => f.alias === 'fork-one'));
+
+  // Removing fork-one safely resets activeWriteAlias back to primary workspace.
+  const reset = await ctx.typertGateway.invoke({
+    namespace: 'gmWorkspaceContext',
+    method: 'configure',
+    args: { args: { workspace: ws, referenceFolders: [{ alias: 'fork-two', path: fork2 }] } },
+    peer: ownerPeer,
+  });
+  assert.equal(reset.current.activeWriteAlias, '');
+  assert.equal(reset.current.activeWritePath, path.resolve(ws));
+});
+
 test('patchLinuxTray injects Linux tray handler cleanly and brand Plugins tab omits green status dots', async () => {
   const sampleMain = 'const x = 1\nlet focusPrimaryWindow = (): void => {}\nconst y = 2\n';
   const patched = patchLinuxTray(sampleMain);

@@ -75,6 +75,7 @@ export class WorkspaceContextStore {
           referenceFolders: Array.isArray(value.referenceFolders)
             ? value.referenceFolders.filter(f => f && typeof f.path === 'string' && typeof f.alias === 'string').slice(0, MAX_REF_FOLDERS)
             : [],
+          activeWriteAlias: typeof value.activeWriteAlias === 'string' ? value.activeWriteAlias : '',
           updatedAt: value.updatedAt ?? null,
         });
       }
@@ -91,17 +92,24 @@ export class WorkspaceContextStore {
   }
   get(workspacePath) {
     if (!workspacePath || !path.isAbsolute(String(workspacePath))) {
-      return { workspace: '', customPrompt: '', referenceFolders: [], updatedAt: null };
+      return { workspace: '', customPrompt: '', referenceFolders: [], activeWriteAlias: '', activeWritePath: '', updatedAt: null };
     }
     const key = normalizeWorkspaceKey(workspacePath);
     const existing = this.projects.get(key);
     if (!existing) {
-      return { workspace: path.resolve(workspacePath), customPrompt: '', referenceFolders: [], updatedAt: null };
+      const resolved = path.resolve(workspacePath);
+      return { workspace: resolved, customPrompt: '', referenceFolders: [], activeWriteAlias: '', activeWritePath: resolved, updatedAt: null };
     }
+    const folders = existing.referenceFolders.map(f => ({ ...f }));
+    const activeMatch = existing.activeWriteAlias
+      ? folders.find(f => f.alias.toLowerCase() === existing.activeWriteAlias.toLowerCase())
+      : null;
     return {
       workspace: existing.workspace,
       customPrompt: existing.customPrompt,
-      referenceFolders: existing.referenceFolders.map(f => ({ ...f })),
+      referenceFolders: folders,
+      activeWriteAlias: activeMatch ? activeMatch.alias : '',
+      activeWritePath: activeMatch ? activeMatch.path : existing.workspace,
       updatedAt: existing.updatedAt,
     };
   }
@@ -110,6 +118,7 @@ export class WorkspaceContextStore {
       workspace: item.workspace,
       hasCustomPrompt: item.customPrompt.trim().length > 0,
       referenceFolderCount: item.referenceFolders.length,
+      activeWriteAlias: item.activeWriteAlias || '',
       updatedAt: item.updatedAt,
     }));
   }
@@ -146,10 +155,26 @@ export class WorkspaceContextStore {
       }
     }
 
+    let activeWriteAlias = patch.activeWriteAlias !== undefined
+      ? String(patch.activeWriteAlias ?? '').trim()
+      : prev.activeWriteAlias;
+    if (activeWriteAlias) {
+      const matched = referenceFolders.find(f => f.alias.toLowerCase() === activeWriteAlias.toLowerCase());
+      if (!matched) {
+        if (patch.activeWriteAlias !== undefined) {
+          throw Object.assign(new Error(`Unknown activeWriteAlias "${activeWriteAlias}".`), { code: 'INVALID_ACTIVE_WRITE_ALIAS' });
+        }
+        activeWriteAlias = '';
+      } else {
+        activeWriteAlias = matched.alias;
+      }
+    }
+
     const record = {
       workspace: path.resolve(workspacePath),
       customPrompt,
       referenceFolders,
+      activeWriteAlias,
       updatedAt: new Date().toISOString(),
     };
     if (!record.customPrompt.trim() && record.referenceFolders.length === 0) {
