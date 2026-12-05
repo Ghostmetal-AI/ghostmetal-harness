@@ -72,9 +72,12 @@ export function apply(ctx,config={}){
     if(gm)controller.active++;
     try{yield*next();}finally{if(gm){controller.active--;controller.sync().catch(()=>{});}}
   })());
+  const hasCredential=async()=>Boolean((await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value);
+  const refreshIfSignedIn=async()=>{if(controller.closed)return;if(config.allowUnauthenticatedRefresh===true||await hasCredential())await controller.catalog.refresh();};
   const interval=Math.max(60_000,Math.min(24*60*60_000,Number(config.refreshIntervalMs)||15*60_000));
-  const timer=setInterval(()=>controller.catalog.refresh().catch(()=>{}),interval);timer.unref?.();
+  const timer=setInterval(()=>refreshIfSignedIn().catch(()=>{}),interval);timer.unref?.();
   // Does not block plugin boot, model requests, or foreground UI on network I/O.
-  controller.catalog.ready.then(()=>{controller.sync().catch(()=>{});if(config.startup!==false&&!controller.closed)controller.catalog.refresh().catch(()=>{});});
+  // Avoid pre-login network beacons until the user has signed in.
+  controller.catalog.ready.then(()=>{controller.sync().catch(()=>{});if(config.startup!==false&&!controller.closed)refreshIfSignedIn().catch(()=>{});});
   ctx.effect(()=>async()=>{clearInterval(timer);await controller.close();},'gm-catalog:dispose');
 }

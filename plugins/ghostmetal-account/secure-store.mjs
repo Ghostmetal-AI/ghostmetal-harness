@@ -6,6 +6,13 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID, createHash } from 'node:crypto';
 import os from 'node:os';
 
+const DPAPI_ENV_KEYS = ['PATH','Path','SystemRoot','SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','SYSTEMDRIVE','TEMP','TMP','USERPROFILE','HOMEDRIVE','HOMEPATH','APPDATA','LOCALAPPDATA','USERNAME','USERDOMAIN'];
+function dpapiEnv(source = process.env) {
+  const env = {};
+  for (const key of DPAPI_ENV_KEYS) if (typeof source[key] === 'string' && source[key]) env[key] = source[key];
+  return env;
+}
+
 export function defaultKeyPath({ platform = process.platform, env = process.env, home = os.homedir() } = {}) {
   // Explicit DSH_HOME is the profile boundary. No dependency on the install path.
   if (env.DSH_HOME) return path.join(env.DSH_HOME, 'credentials', 'ghostmetal.dpapi');
@@ -67,7 +74,7 @@ function dpapi(action, value) {
       if(!statSync(script).isFile())throw new Error('Missing physical DPAPI helper');
     }
     catch { reject(new Error('STORE_UNAVAILABLE')); return; }
-    const child = spawn(executable, ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script], { windowsHide: true, stdio: ['pipe','pipe','pipe'] });
+    const child = spawn(executable, ['-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',script], { windowsHide: true, stdio: ['pipe','pipe','pipe'], env: dpapiEnv() });
     let output = '', failed = false;
     const timer = setTimeout(() => { failed = true; child.kill(); reject(new Error('STORE_UNAVAILABLE')); }, 30000);
     child.stdout.setEncoding('utf8'); child.stdout.on('data', chunk => { output += chunk; if (output.length > 65536) { failed = true; child.kill(); } });

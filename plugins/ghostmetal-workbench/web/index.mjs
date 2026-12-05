@@ -5,13 +5,21 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {pythonCandidates,dataHome,externalResourcePath} from '../runtime-paths.mjs';
+import {sanitizedChildEnv} from '../../ghostmetal-assurance/security.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_PYTHON = path.join(HERE, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
 const clone = value => JSON.parse(JSON.stringify(value));
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 const SECRET_KEYS = new Set(['apikey','accesstoken','refreshtoken','idtoken','authorization','auth','token','password','passwd','secret','session','sessionid','jwt','signature','sig']);
-const hasSecretQuery = parsed => [...parsed.searchParams.keys()].some(key => SECRET_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')));
+const SECRET_VALUE_RE = /(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)/;
+const hasSecretQuery = parsed => {
+  if ([...parsed.searchParams.keys()].some(key => SECRET_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')))) return true;
+  const combined = `${parsed.pathname}?${parsed.search}`;
+  let decoded = combined;
+  try { decoded = decodeURIComponent(combined); } catch {}
+  return SECRET_VALUE_RE.test(combined) || SECRET_VALUE_RE.test(decoded);
+};
 const cancelledError = (beforeDispatch = false) => Object.assign(
   new Error(beforeDispatch ? 'Cancelled by user/steering before dispatch.' : 'Cancelled by user/steering.'),
   { name: 'AbortError', code: 'cancelled', cancelled: true }
@@ -28,9 +36,13 @@ export class Worker {
     if (this.child) return;
     const script=externalResourcePath(path.join(HERE, 'reader_worker.py'));
     mkdirSync(this.stateDir, { recursive: true });
+    const proxySettingsPath = path.resolve(this.stateDir, '..', '..', 'performance', 'network-proxy.json');
     const child = this.launchProcess(this.pythonPath, ['-I', '-B', '-X', 'utf8', script], {
       cwd: this.stateDir, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
-      env: { ...process.env, GM_WEB_STATE_DIR: this.stateDir, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONNOUSERSITE: '1' },
+      env: sanitizedChildEnv(
+        { GM_WEB_STATE_DIR: this.stateDir, GM_PROXY_SETTINGS_PATH: proxySettingsPath, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONNOUSERSITE: '1' },
+        { includeUserDirs: true, includeProxy: true, includeWeb: true },
+      ),
     });
     this.child = child;
     const run = { child, closed: false };
@@ -114,7 +126,7 @@ export class Worker {
       if (process.platform === 'win32' && child.pid) {
         // Keep the owned tree termination bounded; wait for this helper too so
         // it cannot outlive close() and later act on a recycled process ID.
-        await new Promise(resolve => execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 2000 }, () => resolve()));
+        await new Promise(resolve => execFile('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 2000, env: sanitizedChildEnv() }, () => resolve()));
       } else child.kill('SIGTERM');
       if (await wait(1000)) return;
       child.kill('SIGKILL');

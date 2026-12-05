@@ -1,16 +1,12 @@
 /** Distill explicit user evidence. Model output is untrusted data, never commands. */
+import { redactSecrets as sharedRedactSecrets, pseudonymizeProjectPath } from '../ghostmetal-assurance/security.mjs';
 const MAX_INPUT = 12000;
 const MAX_RECORDS = 6;
 const CATEGORIES = new Set(['preference', 'project', 'fact']);
 
 export function redactSecrets(value) {
-  return String(value ?? '')
-    .replace(/(?<![A-Za-z0-9_-])gm1_[A-Za-z0-9_-]{10,4092}(?![A-Za-z0-9_-])/g, '[REDACTED]')
-    .replace(/\b(?:sk|ghp|gho|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{12,}\b/g, '[REDACTED]')
-    .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]{12,}/gi, 'Bearer [REDACTED]')
-    .replace(/([?&](?:api_key|apikey|access_token|token|key)=)[^\s&#]{8,}/gi, '$1[REDACTED]')
-    .replace(/((?:api[_ -]?key|access[_ -]?token|secret[_ -]?key|password|passwd|пароль|токен|секретный\s+ключ)\s*[:=]\s*)[^\r\n,;]+/gi, '$1[REDACTED]')
-    .replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED]');
+  return sharedRedactSecrets(value)
+    .replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?(?:-----END [^-]+-----|$)/gi, '[REDACTED]');
 }
 
 function messageText(message) {
@@ -86,7 +82,7 @@ export async function extractMemories({ userMessages = [], assistantText = '', e
     return { records: [], rejected: 0 };
   }
   const previous = existing.slice(0, 20).map(record => ({ key: record.key, text: redactSecrets(record.text), scope: record.scope }));
-  const prompt = JSON.stringify({ project, userMessages: messages, assistantContext: redactSecrets(assistantText).slice(0, 2000), existingMemories: previous });
+  const prompt = JSON.stringify({ project: pseudonymizeProjectPath(project), userMessages: messages, assistantContext: redactSecrets(assistantText).slice(0, 2000), existingMemories: previous });
   const raw = await complete({ system: SYSTEM, prompt, maxTokens: 1800 });
   const text = String(raw ?? '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   let result;

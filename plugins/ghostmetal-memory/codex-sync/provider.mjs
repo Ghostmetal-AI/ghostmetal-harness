@@ -5,7 +5,7 @@ export function makeCompletion({apiKey, model='qwen-3.8-next', timeoutMs=45000, 
     let response;
     try {
       response=await fetchImpl('https://api.ghostmetal.io/v1/chat/completions', {
-        method:'POST', headers:{'Authorization':`Bearer ${apiKey}`,'Content-Type':'application/json'},
+        method:'POST', redirect:'error', headers:{'Authorization':`Bearer ${apiKey}`,'Content-Type':'application/json'},
         body:JSON.stringify({model,messages:[{role:'system',content:system},{role:'user',content:prompt}],max_tokens:Math.min(2200,maxTokens),temperature:0,stream:false}),
         signal:AbortSignal.timeout(timeoutMs),
       });

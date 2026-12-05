@@ -62,6 +62,20 @@ CURRENT_DEADLINE = None
 CURRENT_REQUEST_ID = None
 CURRENT_REQUEST_STARTED = None
 SECRET_KEYS = {"apikey", "accesstoken", "refreshtoken", "idtoken", "authorization", "auth", "token", "password", "passwd", "secret", "session", "sessionid", "jwt", "signature", "sig"}
+SECRET_VALUE_RE = re.compile(r"(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)")
+
+
+def _contains_secret_value(text):
+    if not text:
+        return False
+    if SECRET_VALUE_RE.search(text):
+        return True
+    try:
+        from urllib.parse import unquote
+        decoded = unquote(text)
+        return decoded != text and bool(SECRET_VALUE_RE.search(decoded))
+    except Exception:
+        return False
 
 
 def network_diagnostics():
@@ -127,29 +141,41 @@ def safe_url(raw, allow_private=False):
         raise ReadError("invalid_url", "URLs containing credentials are not allowed.")
     if any(re.sub(r"[^a-z0-9]", "", key.lower()) in SECRET_KEYS for key, _ in parse_qsl(value.query)):
         raise ReadError("credential_url", "Authentication tokens in URL parameters are not accepted.")
+    if _contains_secret_value(f"{value.path}?{value.query}"):
+        raise ReadError("credential_url", "Secret material in URL path or parameters is not accepted.")
     host = value.hostname.rstrip(".").lower()
     if not allow_private:
         if host in ("localhost", "metadata.google.internal") or host.endswith((".localhost", ".local", ".internal")):
             raise ReadError("private_address", "Local and private network destinations are disabled.")
         try:
-            now = time.monotonic()
-            record = DNS_CACHE.get(host)
-            if record and now - record[0] < 300:
-                addresses = record[1]
-            else:
-                progress("dns_lookup")
-                lookup = DNS_POOL.submit(socket.getaddrinfo, host, value.port or (443 if value.scheme == "https" else 80), 0, socket.SOCK_STREAM)
-                try:
-                    dns_budget = min(8, max(0.1, CURRENT_DEADLINE - time.monotonic())) if CURRENT_DEADLINE else 8
-                    addresses = {entry[4][0] for entry in lookup.result(timeout=dns_budget)}
-                except FutureTimeout as exc:
-                    lookup.cancel()
-                    raise ReadError("dns_timeout", "Public hostname lookup exceeded its time budget.") from exc
-                DNS_CACHE[host] = (now, addresses)
-            if not addresses or any(not ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
+            literal_ip = ipaddress.ip_address(host.split("%")[0])
+        except ValueError:
+            literal_ip = None
+        if literal_ip is not None:
+            if not literal_ip.is_global:
                 raise ReadError("private_address", "Local and private network destinations are disabled.")
-        except socket.gaierror as exc:
-            raise ReadError("connection_failed", "The public hostname could not be resolved.") from exc
+        elif not system_proxy(urlunsplit((value.scheme, value.netloc, "/", "", "")), allow_private):
+            # Only perform local DNS resolution when connecting directly; when a proxy is active,
+            # let the proxy resolve public hostnames to avoid local DNS leaks.
+            try:
+                now = time.monotonic()
+                record = DNS_CACHE.get(host)
+                if record and now - record[0] < 300:
+                    addresses = record[1]
+                else:
+                    progress("dns_lookup")
+                    lookup = DNS_POOL.submit(socket.getaddrinfo, host, value.port or (443 if value.scheme == "https" else 80), 0, socket.SOCK_STREAM)
+                    try:
+                        dns_budget = min(8, max(0.1, CURRENT_DEADLINE - time.monotonic())) if CURRENT_DEADLINE else 8
+                        addresses = {entry[4][0] for entry in lookup.result(timeout=dns_budget)}
+                    except FutureTimeout as exc:
+                        lookup.cancel()
+                        raise ReadError("dns_timeout", "Public hostname lookup exceeded its time budget.") from exc
+                    DNS_CACHE[host] = (now, addresses)
+                if not addresses or any(not ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
+                    raise ReadError("private_address", "Local and private network destinations are disabled.")
+            except socket.gaierror as exc:
+                raise ReadError("connection_failed", "The public hostname could not be resolved.") from exc
     return urlunsplit((value.scheme, value.netloc, value.path or "/", value.query, ""))
 
 
@@ -162,11 +188,68 @@ def safe_output_url(raw):
     return urlunsplit((value.scheme, value.netloc, value.path or "/", value.query, ""))
 
 
+def _user_proxy_settings():
+    settings_path = os.environ.get("GM_PROXY_SETTINGS_PATH", "").strip()
+    if not settings_path:
+        return None
+    try:
+        p = Path(settings_path)
+        if not p.is_file():
+            return None
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _matches_bypass(host, bypass_raw):
+    if not host or not bypass_raw:
+        return False
+    h = host.lower()
+    for pat in re.split(r"[;,\s]+", str(bypass_raw)):
+        pat = pat.strip().lower()
+        if not pat:
+            continue
+        if pat == "<local>" and "." not in h:
+            return True
+        if pat.startswith(".") and (h == pat[1:] or h.endswith(pat)):
+            return True
+        regex = "^" + re.escape(pat).replace(r"\*", ".*") + "$"
+        if re.match(regex, h):
+            return True
+    return False
+
+
 def system_proxy(url, allow_private=False):
     if allow_private:
         return None
-    value = urllib.request.getproxies().get(urlsplit(url).scheme)
-    if value and urlsplit(value).scheme in ("http", "https", "socks5"):
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    user = _user_proxy_settings()
+    if user:
+        mode = str(user.get("mode") or "system").strip().lower()
+        if mode == "direct":
+            return None
+        if mode == "custom":
+            if _matches_bypass(host, user.get("bypass", "")) or (host and urllib.request.proxy_bypass(host)):
+                return None
+            proto = str(user.get("protocol") or "http").strip().lower()
+            phost = str(user.get("host") or "").strip()
+            pport = str(user.get("port") or "").strip()
+            if proto in ("http", "https", "socks5", "socks5h") and phost and pport:
+                puser = str(user.get("username") or "").strip()
+                ppass = str(user.get("password") or "")
+                auth = ""
+                if puser:
+                    auth = quote_plus(puser) + (":" + quote_plus(ppass) if ppass else "") + "@"
+                host_part = f"[{phost}]" if ":" in phost and not phost.startswith("[") else phost
+                return f"{proto}://{auth}{host_part}:{pport}"
+            return None
+    if host and urllib.request.proxy_bypass(host):
+        return None
+    proxies = urllib.request.getproxies()
+    value = proxies.get(parsed.scheme) or proxies.get("all")
+    if value and urlsplit(value).scheme in ("http", "https", "socks5", "socks5h", "socks4", "socks4a"):
         return value
     return None
 
@@ -292,8 +375,10 @@ def fetch_browser(url, seconds, allow_private):
         proxy_url = system_proxy(url, allow_private)
         if proxy_url:
             proxy = urlsplit(proxy_url)
-            if proxy.scheme in ("http", "https", "socks5") and proxy.hostname:
-                launch["proxy"] = {"server": f"{proxy.scheme}://{proxy.hostname}:{proxy.port or 80}"}
+            if proxy.scheme in ("http", "https", "socks5", "socks5h") and proxy.hostname:
+                default_port = 443 if proxy.scheme == "https" else (1080 if proxy.scheme.startswith("socks") else 80)
+                scheme = "socks5" if proxy.scheme == "socks5h" else proxy.scheme
+                launch["proxy"] = {"server": f"{scheme}://{proxy.hostname}:{proxy.port or default_port}"}
                 if proxy.username:
                     launch["proxy"].update(username=proxy.username, password=proxy.password or "")
         BROWSER_CONTEXT = Camoufox(**launch)
@@ -320,10 +405,7 @@ def fetch_browser(url, seconds, allow_private):
             parsed = urlsplit(target)
             if parsed.scheme in ("data", "blob", "about"):
                 return route.continue_()
-            host = parsed.hostname or ""
-            if host not in route_cache:
-                safe_url(target, allow_private)
-                route_cache.add(host)
+            safe_url(target, allow_private)
             route.continue_()
         except Exception:
             blocked_private.append(target[:250])
@@ -728,6 +810,8 @@ def search_page(request):
     query = str(request.get("query", "")).strip()[:400]
     if not query:
         raise ReadError("invalid_query", "The search query is empty.")
+    if _contains_secret_value(query):
+        raise ReadError("credential_url", "Search queries containing secret material are not accepted.")
     max_results = max(1, min(10, int(request.get("maxResults", 5))))
     total = max(1.0, min(60.0, float(request.get("timeoutMs", 35000)) / 1000.0))
     refresh = request.get("refresh") is True

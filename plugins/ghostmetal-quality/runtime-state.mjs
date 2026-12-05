@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFile} from 'node:child_process';
+import {sanitizedChildEnv} from '../ghostmetal-assurance/security.mjs';
 
 // Runtime readiness must never decide whether the plugin and its diagnostics exist.
 // Keep registration synchronous; run the bounded preflight after registration.
@@ -32,7 +33,7 @@ export function createRuntimeReadiness(runtime, config = {}, notify = () => {}) 
       }
       checkFile(runtime.preflight, 'ARTIFACT_RUNTIME_PREFLIGHT');
       const stdout = await new Promise((resolve, reject) => {
-        execFile(runtime.python, [runtime.preflight, '--repair'], {encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 1024 * 1024}, (error, output) => {
+        execFile(runtime.python, [runtime.preflight, '--repair'], {encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 1024 * 1024, env: sanitizedChildEnv({PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8'}, {includeUserDirs: true, includeProxy: true})}, (error, output) => {
           if (error) {
             const failure = new Error(error.killed ? `Preflight exceeded ${timeout}ms` : `Preflight exited unsuccessfully (${error.code ?? 'unknown'})`);
             failure.code = error.killed ? 'ARTIFACT_RUNTIME_PREFLIGHT_TIMEOUT' : 'ARTIFACT_RUNTIME_PREFLIGHT_EXEC_FAILED';

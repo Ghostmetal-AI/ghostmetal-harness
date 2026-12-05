@@ -3,6 +3,7 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {Dispatcher,ProxyAgent,getGlobalDispatcher,setGlobalDispatcher} from 'undici';
+import {sanitizedChildEnv} from '../ghostmetal-assurance/security.mjs';
 
 export const name='ghostmetal-network-route';
 const run=promisify(execFile);
@@ -40,7 +41,7 @@ export async function readWindowsProxy(){
  if(process.platform!=='win32')return {};
  const ps=path.join(process.env.SystemRoot??'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
  const script="$p=Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';[pscustomobject]@{ProxyEnable=$p.ProxyEnable;ProxyServer=$p.ProxyServer;ProxyOverride=$p.ProxyOverride;AutoConfigURL=$p.AutoConfigURL}|ConvertTo-Json -Compress";
- const {stdout}=await run(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:4000,maxBuffer:65536,encoding:'utf8'});
+ const {stdout}=await run(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:4000,maxBuffer:65536,encoding:'utf8',env:sanitizedChildEnv({},{includeUserDirs:true})});
  return JSON.parse(stdout.replace(/^\uFEFF/,''));
 }
 export class ScopedProxyDispatcher extends Dispatcher{

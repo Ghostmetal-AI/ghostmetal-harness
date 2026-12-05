@@ -1,7 +1,36 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
+import {sanitizedChildEnv} from '../../ghostmetal-assurance/security.mjs';
+
+const DEFAULT_OPENROUTER_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+const ALLOWED_AUTH_ENVS = new Set(['OPENROUTER_API_KEY', 'GM_OPENROUTER_API_KEY']);
+
+function validateEndpoint(raw, config = {}) {
+  const endpoint = raw || DEFAULT_OPENROUTER_ENDPOINT;
+  let parsed;
+  try { parsed = new URL(endpoint); } catch { throw new Error('Invalid OpenRouter endpoint URL'); }
+  if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+    throw new Error('OpenRouter endpoint must use HTTPS without embedded credentials');
+  }
+  const allowedHosts = new Set(['openrouter.ai', ...(Array.isArray(config.allowedOpenRouterHosts) ? config.allowedOpenRouterHosts : [])].map(h => String(h).toLowerCase()));
+  if (!allowedHosts.has(parsed.hostname.toLowerCase())) {
+    throw new Error('OpenRouter endpoint host is not in the allowlist');
+  }
+  return parsed.toString();
+}
+
+function validateAuthEnv(raw, config = {}) {
+  const name = raw || 'OPENROUTER_API_KEY';
+  const allowed = new Set([...ALLOWED_AUTH_ENVS, ...(Array.isArray(config.allowedAuthEnvs) ? config.allowedAuthEnvs : [])]);
+  if (!/^[A-Z][A-Z0-9_]{2,80}$/.test(name) || !allowed.has(name)) {
+    throw new Error('Configured auth_env is not permitted');
+  }
+  return name;
+}
+
 export function resolveResearchConfig(config={}) {
   const home=process.env.USERPROFILE || process.env.HOME || '';
   const candidates=[config.modelConfigPath,path.join(home,'.codex','research-models.json'),path.join(home,'.claude','research-models.json')].filter(Boolean);
@@ -11,15 +40,15 @@ export function resolveResearchConfig(config={}) {
   const ids=models.consensus_sets?.verify_claim?.openrouter_models;
   if(!Array.isArray(ids) || ids.length!==2 || !ids.some(x=>String(x).startsWith('openai/')) || !ids.some(x=>String(x).startsWith('google/'))) throw new Error('Configured verification set must contain one OpenAI and one Google model');
   if(models.consensus_sets.verify_claim.deepseek_via_own_mcp!==true)throw new Error('DeepSeek must use its own configured MCP');
-  return {modelConfigPath,models,openrouterModels:ids,openrouterEndpoint:models.openrouter_endpoint || 'https://openrouter.ai/api/v1/chat/completions',
-    authEnv:models.auth_env || 'OPENROUTER_API_KEY',deepseekLauncherPath:config.deepseekLauncherPath || path.join(home,'.codex','mcp','deepseek','launcher.cjs')};
+  return {modelConfigPath,models,openrouterModels:ids,openrouterEndpoint:validateEndpoint(models.openrouter_endpoint, config),
+    authEnv:validateAuthEnv(models.auth_env, config),deepseekLauncherPath:config.deepseekLauncherPath || path.join(home,'.codex','mcp','deepseek','launcher.cjs')};
 }
 function readSecret(name) {
   if(!/^[A-Z][A-Z0-9_]{2,80}$/.test(name))throw new Error('Invalid secret environment name');
   if(process.env[name])return process.env[name];
   if(process.platform!=='win32')return '';
   try {
-    return execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',"[Environment]::GetEnvironmentVariable('"+name+"','User')"],{windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:10000}).trim();
+    return execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),['-NoProfile','-NonInteractive','-Command',"[Environment]::GetEnvironmentVariable('"+name+"','User')"],{windowsHide:true,encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:10000,env:sanitizedChildEnv({},{includeUserDirs:true})}).trim();
   }catch{return '';}
 }
 export function parseAssessment(text,sources) {
@@ -53,7 +82,7 @@ async function openrouter(model,prompt,runtime,config) {
   if(!key)return {status:'unavailable',family:model.split('/')[0],model,error:'API key is not configured'};
   try{
     const response=await (config.fetchImpl || fetch)(runtime.openrouterEndpoint,{
-      method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','X-Title':'GM Research Workbench'},
+      method:'POST',redirect:'error',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json','X-Title':'GM Research Workbench'},
       signal:AbortSignal.timeout(config.channelTimeoutMs || 120000),
       body:JSON.stringify({model,messages:[{role:'user',content:prompt}],max_tokens:config.maxTokens || 1600,temperature:0,response_format:{type:'json_object'},reasoning:{effort:'low'}})
     });
@@ -65,13 +94,23 @@ async function openrouter(model,prompt,runtime,config) {
 }
 async function deepseek(prompt,runtime,config) {
   const base={family:'deepseek',model:'MCP configured default',transport:'own MCP'};
+  if(config.allowExternalDeepSeekLauncher!==true && !config.deepseekLauncherSha256){
+    return {...base,status:'unavailable',error:'External DeepSeek MCP launcher execution is disabled by default'};
+  }
   if(!fs.existsSync(runtime.deepseekLauncherPath))return {...base,status:'unavailable',error:'Own DeepSeek MCP launcher is missing'};
+  let lst;
+  try{lst=fs.lstatSync(runtime.deepseekLauncherPath);}catch{return {...base,status:'unavailable',error:'Own DeepSeek MCP launcher is inaccessible'};}
+  if(lst.isSymbolicLink() || !lst.isFile())return {...base,status:'unavailable',error:'Own DeepSeek MCP launcher must be a regular non-symlink file'};
+  if(config.deepseekLauncherSha256){
+    const actual=crypto.createHash('sha256').update(fs.readFileSync(runtime.deepseekLauncherPath)).digest('hex');
+    if(actual!==String(config.deepseekLauncherSha256).toLowerCase())return {...base,status:'unavailable',error:'Own DeepSeek MCP launcher SHA-256 verification failed'};
+  }
   let client,transport;
   try{
     const require=createRequire(path.join(config.harnessRoot,'runtime','package.json'));
     const {Client}=require('@modelcontextprotocol/client');
     const {StdioClientTransport}=require('@modelcontextprotocol/client/stdio');
-    transport=new StdioClientTransport({command:process.execPath,args:[runtime.deepseekLauncherPath],stderr:'pipe',cwd:path.dirname(runtime.deepseekLauncherPath)});
+    transport=new StdioClientTransport({command:process.execPath,args:[runtime.deepseekLauncherPath],stderr:'pipe',cwd:path.dirname(runtime.deepseekLauncherPath),env:sanitizedChildEnv({},{includeUserDirs:true,includeProxy:true})});
     // Drain but never log subprocess stderr: SDK or provider errors may contain request details.
     transport.stderr?.resume();
     client=new Client({name:'gm-research-workbench',version:'1.0.0'},{capabilities:{}});

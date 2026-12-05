@@ -30,7 +30,10 @@ test('native account emits only the credential reference after validated login a
   assert.equal((await ctx.typertGateway.invoke({namespace:'gmAccount',method:'status',args:{},peer:owner})).status,'signed-out');
   await assert.rejects(ctx.gmAccount.login({key:'invalid'}),/INVALID_KEY/);assert.equal(events.length,0);assert.equal(requests,0);
   const key='gm1_SYNTHETIC_NOT_A_REAL_KEY';
+  delete process.env.GHOSTMETAL_API_KEY;
   const status=await ctx.gmAccount.login({key});assert.equal(status.status,'ready');assert.equal(requests,1);
+  assert.equal(process.env.GHOSTMETAL_API_KEY,undefined);
+  assert.deepEqual(await ctx.credentials.resolve('GHOSTMETAL_API_KEY'),{value:key,source:'file'});
   assert.deepEqual(events,[['GHOSTMETAL_API_KEY']]);assert(!JSON.stringify(status).includes(key));
   // The restriction also applies while a real encrypted credential is configured.
   for(const method of ['status','refresh','login','logout','startBrowserLogin','pollBrowserLogin','cancelBrowserLogin']){

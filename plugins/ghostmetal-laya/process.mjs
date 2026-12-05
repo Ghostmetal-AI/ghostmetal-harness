@@ -1,5 +1,6 @@
 import {spawn,spawnSync} from 'node:child_process';
 import path from 'node:path';
+import {sanitizedChildEnv} from '../ghostmetal-assurance/security.mjs';
 
 export function childEnv(root,source=process.env) {
   const env={};for(const key of ['PATH','Path','SystemRoot','WINDIR','COMSPEC','PATHEXT','SYSTEMDRIVE','LANG','LC_ALL'])if(source[key])env[key]=source[key];
@@ -10,7 +11,7 @@ export function childEnv(root,source=process.env) {
 }
 export function killOwned(child) {
   if(!child?.pid||child.exitCode!==null)return;
-  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:5000});
+  if(process.platform==='win32')spawnSync('taskkill',['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:5000,env:sanitizedChildEnv()});
   else {try{process.kill(-child.pid,'SIGKILL');}catch(e){if(e.code!=='ESRCH')child.kill('SIGKILL');}}
 }
 export function launch(command,args,options={}) {return spawn(command,args,{stdio:['pipe','pipe','pipe'],windowsHide:true,detached:process.platform!=='win32',...options});}

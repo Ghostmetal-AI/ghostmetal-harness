@@ -71,7 +71,7 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     'ghostmetal-cache-affinity': { statusPath: file('performance/cache-affinity.json'), imageCacheRoot: file('performance/lossless-images'), requireReader: true },
     'ghostmetal-images': { stateDir: home }, 'ghostmetal-latency-telemetry': { outputPath: file('performance/latency.json') },
     'ghostmetal-memory': { databasePath: file('memory/memory.sqlite'), memoryProvider: 'ghostmetal', memoryModel: 'qwen-3.8-next', maxRetrieved: 6, maxContextChars: 5000, timeoutMs: 45000 },
-    'ghostmetal-network-route': { hosts: ['api.ghostmetal.io'], statusPath: file('performance/network-route.json'), pollIntervalMs: 30000, preferDirect: true },
+    'ghostmetal-network-route': { hosts: ['*'], statusPath: file('performance/network-route.json'), settingsPath: file('performance/network-proxy.json'), pollIntervalMs: 30000, preferDirect: false },
     'ghostmetal-next-prompt': { model: 'qwen-3.8-next', timeoutMs: 3000 },
     'ghostmetal-quality': { stateDir: file('quality'), configureShell: false, preflightOnBoot: false, forbidRuntimeInstalls: false, presentationScanPolicy:'task', maxRepairAttempts: 2 },
     'ghostmetal-startup-ready': { desktopOnly: false, required: ['quality_runtime', 'workspace_search', 'assurance_status', 'generate_image', 'specialist_roles', 'spawn_specialist'], maxWaitMs: 15000, statusPath: file('performance/startup-ready.json') },

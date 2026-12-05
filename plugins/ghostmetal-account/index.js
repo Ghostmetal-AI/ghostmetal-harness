@@ -16,10 +16,10 @@ class GMAccount extends TypertRemoteService {
     const keyPath = accountKeyPath(config, { installRoot, exists: existsSync });
     this.core = new AccountCore({ store: secureStore(keyPath),
       busy: () => this.active > 0,
-      onKey: key => {
-        if (key) process.env.GHOSTMETAL_API_KEY = key; else delete process.env.GHOSTMETAL_API_KEY;
-        // Native consumers refresh metadata after replacement/sign-out. The
-        // event contains only the reference name, never the credential value.
+      onKey: () => {
+        // Never export decrypted API keys into process.env where child processes
+        // could inherit them. All in-process consumers resolve via ctx.credentials.
+        // The event contains only the reference name, never the credential value.
         ctx.emit('credentials/reference-updated', 'GHOSTMETAL_API_KEY');
       } });
   }

@@ -157,8 +157,8 @@ async function boundedBytes(response, maxBytes) {
   return Buffer.concat(parts, total);
 }
 
-function apiKey() {
-  const key = process.env.GHOSTMETAL_API_KEY;
+async function resolveApiKey(getApiKey) {
+  const key = typeof getApiKey === 'function' ? await getApiKey() : process.env.GHOSTMETAL_API_KEY;
   if (typeof key !== 'string' || !key.trim() || /[\r\n]/.test(key)) throw new ImageApiError('GHOSTMETAL_API_KEY is not configured.', 'IMAGE_API_KEY_MISSING');
   return key.trim();
 }
@@ -171,14 +171,14 @@ function numericUsage(value) {
 }
 
 export function createImageClient({ fetch: fetchImpl = globalThis.fetch, sleep = defaultSleep, random = Math.random,
-  maxRetries = DEFAULT_MAX_RETRIES, getPreference = readImagePreference, getCatalog } = {}) {
+  maxRetries = DEFAULT_MAX_RETRIES, getPreference = readImagePreference, getCatalog, getApiKey } = {}) {
   if (typeof fetchImpl !== 'function') invalid('A fetch implementation is required.');
   integer(maxRetries, 'maxRetries', 0, 8);
   let catalogCache;
   const requestCatalogs = new WeakMap();
 
   async function request(url, { method = 'GET', body, contentType, signal, nonBillable = false, maxBytes = 2 * 1024 * 1024 } = {}) {
-    const key = apiKey();
+    const key = await resolveApiKey(getApiKey);
     const safe = method === 'GET' || nonBillable;
     let retryAfter = 0, possiblySent = false;
     for (let attempt = 0; ; attempt++) {

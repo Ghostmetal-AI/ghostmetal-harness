@@ -25,10 +25,13 @@ const STOPWORDS = new Set(`
 `.trim().split(/\s+/));
 const SECRET_PATTERNS = [
   /(?<![A-Za-z0-9_-])gm1_[A-Za-z0-9_-]{10,4092}(?![A-Za-z0-9_-])/,
-  /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----/i,
-  /\b(?:sk|ghp|gho|github_pat)[_-][a-z0-9_-]{16,}\b/i,
+  /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/i,
+  /\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+  /\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp|amqps|mssql|sqlserver):\/\/[^/\s:@]+:[^/\s@]+@/i,
+  /\b(?:sk|ghp|gho|github_pat|xox[baprs])[_-][a-z0-9_-]{12,}\b/i,
   /\bbearer\s+[a-z0-9._~+\/-]{12,}/i,
-  /\b(?:api[_ -]?key|access[_ -]?token|secret[_ -]?key|password|пароль|токен)\s*[:=]\s*["']?[^\s"']{8,}/i,
+  /\b(?:api[_ -]?key|access[_ -]?token|secret[_ -]?key|password|passwd|пароль|токен)\s*[:=]\s*["']?[^\s"']{8,}/i,
   /[?&](?:api_key|apikey|access_token|token|key)=[^\s&#]{8,}/i,
 ];
 

@@ -61,6 +61,11 @@ export function apply(ctx, config = {}) {
   const {generateImages, editImages, recoverImages, quoteImages, listImageModels} = createImageClient({
     getPreference:async sessionId => (await preferences.status(sessionId)).effectiveModel,
     getCatalog:async()=>ctx.get?.('gmCatalog')?.images(),
+    getApiKey:async()=>{
+      const creds = ctx.get?.('credentials') ?? ctx.credentials;
+      const resolved = await creds?.resolve?.('GHOSTMETAL_API_KEY');
+      return resolved?.value ?? process.env.GHOSTMETAL_API_KEY;
+    },
   });
   const latestImage = new WeakMap();
   let imageHistory, historyReady=Promise.resolve();
