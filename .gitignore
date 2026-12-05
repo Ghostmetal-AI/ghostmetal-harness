@@ -30,3 +30,4 @@ traces/
 !tests/**/fixtures/*.jsonl
 .DS_Store
 Thumbs.db
+TODO.md

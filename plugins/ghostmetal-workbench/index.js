@@ -69,7 +69,8 @@ export class Workbench extends TypertRemoteService {
     } });
     this.sessionLibraries = new SessionLibraries({ Library: library.Library, dataDir: this.dataDir, configuredProject: this.project, configuredLibrary: this.library, workspaces: () => this.ctx.get?.('workspaceRegistry')?.list?.() ?? [] });
     this.semantic = this.library.semantic;
-    const researchConfig = { harnessRoot: path.resolve(root, '../..'), workspaceRoot: this.project, allowedRoots: roots.map(r => r.path), stateDir: path.join(this.dataDir, 'evidence'), ...this.config.research };
+    const allowedRoots = roots.length ? roots.map(r => r.path) : (this.project ? [this.project] : []);
+    const researchConfig = { harnessRoot: path.resolve(root, '../..'), workspaceRoot: this.project, allowedRoots, stateDir: path.join(this.dataDir, 'evidence'), ...this.config.research };
     const researchUnavailable = () => { throw new Error('RESEARCH_WORKSPACE_NOT_CONFIGURED: Configure a research workspace before using evidence verification.'); };
     this.research = researchConfig.workspaceRoot ? research.createResearchService(researchConfig) : {
       status: () => ({ configured: false, reason: 'RESEARCH_WORKSPACE_NOT_CONFIGURED' }),
