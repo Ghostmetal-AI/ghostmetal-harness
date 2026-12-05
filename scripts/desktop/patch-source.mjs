@@ -4,6 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
 import {patchMandatoryStatus} from './mandatory-status.mjs';
+import {patchLinuxTray} from './linux-tray.mjs';
 import {patchAbsentUpdateSource} from './update-source.mjs';
 import {patchInstallerPages} from './installer-pages.mjs';
 import {patchInstallerRetention,patchInstallerConfiguration,patchInstallerEntry,patchInstallerLocale} from './installer-retention.mjs';
@@ -79,6 +80,7 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
  'apps/desktop/src/main.ts':s=>{
    s=patchMandatoryStatus(s);
    s=patchAbsentUpdateSource(s);
+   s=patchLinuxTray(s);
    s=once(s,"applicationName: 'DeepSeek Harness',","applicationName: 'GhostMetal Preview',");
    s=once(s,"import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'","import type { WelcomeNotice } from './welcome-api.ts'");
    for(const line of ['  let openedAttempt: string | undefined\n','  let returnedAttempt: string | undefined\n','  let previousAccountStatus: string | undefined\n','  let stopAccount: (() => void) | undefined\n'])s=once(s,line,'');

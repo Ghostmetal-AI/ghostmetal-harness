@@ -1,0 +1,4 @@
+- insert:
+    - id: ghostmetal-workspace-context-ui
+      name: '@ghostmetal/harness-workspace-context'
+      config: {}

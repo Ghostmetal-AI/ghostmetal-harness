@@ -1677,9 +1677,9 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
 .gm-plugins-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1687,24 +1687,23 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
 .gm-plugin-card {
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
   transition:
-    background-color 135ms cubic-bezier(0.23, 1, 0.32, 1),
-    border-color 135ms cubic-bezier(0.23, 1, 0.32, 1);
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .gm-plugin-card:hover {
   border-color: var(--dsw-alias-border-l4);
-  background: var(--dsw-alias-bg-layer-1);
-  transition-duration: 75ms;
+  background: var(--dsw-alias-bg-layer-2);
 }
 
 .gm-plugin-card-btn {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   padding: 14px 16px;
   border: 0;
@@ -1713,6 +1712,22 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
+}
+
+.gm-plugin-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
 }
 
 .gm-plugin-card-details {
@@ -3647,14 +3662,15 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                     onClick: () => setExpandedKey(prev => prev === item.key ? null : item.key),
                   },
                     h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' } },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
-                        h('span', { 'aria-hidden': true, style: { width: 6, height: 6, borderRadius: '50%', background: statusDotColor(item.status), flexShrink: 0 } }),
-                        h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title)),
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                        h('span', { className: 'gm-plugin-monogram', 'aria-hidden': true }, String(item.title || 'P').trim().charAt(0).toUpperCase()),
+                        h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+                          h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
+                          h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.moduleDisplay))),
                       h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
-                        item.status !== 'active' && h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 10.5, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
+                        item.status !== 'active' && h('span', { style: { fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
                         iconChevron(open))),
-                    item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.45, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description),
-                    h('div', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' } }, item.moduleDisplay)),
+                    item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description)),
                   open && h('div', { className: 'gm-plugin-card-details' },
                     h('div', { style: { display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '4px 10px' } },
                       h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailModule),

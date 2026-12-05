@@ -6,7 +6,7 @@ export const inject = ['tools', 'sandboxPolicy'];
 
 const localReadTools = new Set([
   'read', 'read_image', 'glob', 'grep', 'skill', 'load_workspace_dependencies',
-  'workspace_search',
+  'workspace_search', 'ref_folder_list', 'ref_folder_read', 'ref_folder_search',
   'memory_search', 'memory_list', 'memory_status', 'evidence_search', 'lessons_search',
   'artifact_status', 'assurance_status', 'quality_runtime', 'get_goal',
   'job_list', 'job_output', 'list_agents', 'team_task_get', 'team_task_list',
@@ -18,6 +18,7 @@ const networkReadTools = new Set([
 ]);
 const localDataSources = new Set([
   'read', 'read_image', 'glob', 'grep', 'workspace_search', 'document_extract', 'document_audit',
+  'ref_folder_list', 'ref_folder_read', 'ref_folder_search',
 ]);
 const untrustedContentSources = new Set([
   'web_read_page', 'web_search_local', 'web_fetch', 'web_search', 'document_extract',

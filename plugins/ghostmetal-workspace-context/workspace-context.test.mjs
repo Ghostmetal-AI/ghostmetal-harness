@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Context } from '@deepseek-ai/cordis';
+import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry';
+import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
+import { WorkspaceContextStore } from './store.mjs';
+import { listReferenceDir, readReferenceFile, searchReferenceFolders, apply as applyWorkspaceContext } from './index.mjs';
+import { patchLinuxTray } from '../../scripts/desktop/linux-tray.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+test('WorkspaceContextStore isolates per-project prompts and validates read-only reference folders', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-ws-ctx-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const wsA = path.join(tmp, 'project-a');
+  const wsB = path.join(tmp, 'project-b');
+  const fork1 = path.join(tmp, 'fork-one');
+  const fork2 = path.join(tmp, 'fork-two');
+  await Promise.all([wsA, wsB, fork1, fork2].map(d => fs.mkdir(d, { recursive: true })));
+
+  const storeFile = path.join(tmp, 'projects.json');
+  const store = new WorkspaceContextStore(storeFile);
+  store.update(wsA, {
+    customPrompt: 'Always compare against fork-one before proposing changes.',
+    referenceFolders: [{ alias: 'fork-one', path: fork1 }, { alias: 'fork-two', path: fork2 }],
+  });
+
+  // Project B does not inherit Project A's custom prompt or reference folders.
+  assert.equal(store.get(wsB).customPrompt, '');
+  assert.deepEqual(store.get(wsB).referenceFolders, []);
+
+  // Reloading from disk preserves Project A settings.
+  const reloaded = new WorkspaceContextStore(storeFile);
+  assert.equal(reloaded.get(wsA).customPrompt, 'Always compare against fork-one before proposing changes.');
+  assert.equal(reloaded.get(wsA).referenceFolders.length, 2);
+
+  // Disallowed directories (home dir, root dir, missing dir) are rejected.
+  assert.throws(() => store.update(wsA, { referenceFolders: [{ alias: 'home', path: os.homedir() }] }), /DISALLOWED_REF_FOLDER|cannot be attached/i);
+  assert.throws(() => store.update(wsA, { referenceFolders: [{ alias: 'missing', path: path.join(tmp, 'nope') }] }), /does not exist/i);
+});
+
+test('read-only reference folder tools allow browsing/reading/searching and block traversal and secrets', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-ws-ref-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const forkA = path.join(tmp, 'fork-a');
+  const forkB = path.join(tmp, 'fork-b');
+  const outside = path.join(tmp, 'outside.txt');
+  await Promise.all([fs.mkdir(path.join(forkA, 'src'), { recursive: true }), fs.mkdir(forkB, { recursive: true })]);
+  await Promise.all([
+    fs.writeFile(path.join(forkA, 'src', 'router.mjs'), 'export const mode = "alpha";\nexport const retries = 3;\n'),
+    fs.writeFile(path.join(forkA, '.env'), 'SECRET=should-never-be-read\n'),
+    fs.writeFile(path.join(forkB, 'router.mjs'), 'export const mode = "beta";\nexport const retries = 5;\n'),
+    fs.writeFile(outside, 'outside-secret'),
+  ]);
+
+  const folders = [
+    { alias: 'fork-a', path: await fs.realpath(forkA) },
+    { alias: 'fork-b', path: await fs.realpath(forkB) },
+  ];
+
+  const listed = listReferenceDir(folders[0]);
+  assert.equal(listed.readOnly, true);
+  assert(listed.entries.some(e => e.name === 'src' && e.type === 'dir'));
+  assert(!listed.entries.some(e => e.name === '.env'));
+
+  const read = readReferenceFile(folders[0], 'src/router.mjs', { startLine: 1, endLine: 2 });
+  assert.equal(read.readOnly, true);
+  assert.match(read.content, /1: export const mode = "alpha";/);
+
+  assert.throws(() => readReferenceFile(folders[0], '../outside.txt'), { code: 'path_outside_workspace' });
+  assert.throws(() => readReferenceFile(folders[0], '.env'), { code: 'sensitive_path_rejected' });
+
+  const found = searchReferenceFolders(folders, 'retries');
+  assert.equal(found.readOnly, true);
+  assert.equal(found.matches.filter(m => m.matchType === 'content').length, 2);
+});
+
+test('gmWorkspaceContext RPC enforces OWNER_REQUIRED and pre-step injects workspace context', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-ws-rpc-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const ws = path.join(tmp, 'workspace');
+  const ref = path.join(tmp, 'ref-fork');
+  await Promise.all([fs.mkdir(ws, { recursive: true }), fs.mkdir(ref, { recursive: true })]);
+
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  const tools = new Map();
+  ctx.provide('tools', { register(def) { tools.set(def.name, def); } });
+  ctx.provide('remoteAccess', { decide() { return { kind: 'allow' }; } });
+  await ctx.plugin(TypertRegistry);
+  await ctx.plugin(TypertGatewayService, {});
+  await ctx.plugin({ name: 'ghostmetal-workspace-context', inject: ['tools'], apply: applyWorkspaceContext }, {
+    storePath: path.join(tmp, 'projects.json'),
+    projectPath: ws,
+  });
+
+  const remotePeer = { id: 'r1', ctx, principal: { kind: 'fixture-remote' }, interactions: 'none', signal: new AbortController().signal };
+  const ownerPeer = { ...remotePeer, id: 'o1', principal: { kind: 'owner' } };
+
+  await assert.rejects(ctx.typertGateway.invoke({ namespace: 'gmWorkspaceContext', method: 'status', args: {}, peer: remotePeer }), /OWNER_REQUIRED/);
+  await ctx.typertGateway.invoke({
+    namespace: 'gmWorkspaceContext',
+    method: 'configure',
+    args: { args: { workspace: ws, customPrompt: 'Use strict TypeScript.', referenceFolders: [{ alias: 'ref', path: ref }] } },
+    peer: ownerPeer,
+  });
+
+  const decision = await ctx.serial('agent/pre-step', {
+    agent: { session: { id: 's1', header: { cwd: ws } } },
+    turn: 1,
+    messages: [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'Compare' }] }],
+  }, async () => ({ kind: 'enter', messages: [{ role: 'user', content: [{ type: 'text', text: 'Compare' }] }] }));
+
+  assert.equal(decision.messages.length, 2);
+  const injected = decision.messages[0].content[0].text;
+  assert.match(injected, /Use strict TypeScript\./);
+  assert.match(injected, /\[ref\] \(READ-ONLY\)/);
+  assert(tools.has('ref_folder_list') && tools.has('ref_folder_read') && tools.has('ref_folder_search'));
+});
+
+test('patchLinuxTray injects Linux tray handler cleanly and brand Plugins tab omits green status dots', async () => {
+  const sampleMain = 'const x = 1\nlet focusPrimaryWindow = (): void => {}\nconst y = 2\n';
+  const patched = patchLinuxTray(sampleMain);
+  assert.match(patched, /process\.platform === 'linux'/);
+  assert.match(patched, /new electron\.Tray/);
+  assert.match(patched, /closeEvent\.preventDefault\(\)/);
+  assert.throws(() => patchLinuxTray('no anchor here'), /LINUX_TRAY_PATCH_CONTEXT_MISMATCH/);
+
+  const brandClient = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-brand/client.js'), 'utf8');
+  assert(!brandClient.includes('background: statusDotColor(item.status)'));
+  assert(brandClient.includes('gm-plugin-monogram'));
+});
