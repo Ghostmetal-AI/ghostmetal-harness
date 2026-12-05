@@ -17,12 +17,13 @@ async function fixture(t,{qualityOnly=false}={}){
   const virtual=path.join(root,'app.asar/dsh/plugins'),physical=path.join(root,'app.asar.unpacked/dsh/plugins');
   // Node imports source from a synthetic archive directory; workers must still
   // receive the distinct physical path. No user files or real Office apps run.
-  for(const relative of ['ghostmetal-workbench/runtime-paths.mjs','ghostmetal-workbench/cancellation.mjs',
+  for(const relative of ['ghostmetal-assurance/security.mjs',
+    'ghostmetal-workbench/runtime-paths.mjs','ghostmetal-workbench/cancellation.mjs',
     'ghostmetal-workbench/documents/index.mjs','ghostmetal-workbench/documents/readiness.mjs',
     'ghostmetal-workbench/library/semantic.mjs','ghostmetal-workbench/library/semantic-runtime.mjs',
     'ghostmetal-quality/office-text.mjs','ghostmetal-quality/contract.mjs','ghostmetal-quality/resources.mjs',
     'ghostmetal-quality/presentation-gate.mjs','ghostmetal-quality/status-command.mjs']){
-    if(qualityOnly&&!relative.startsWith('ghostmetal-quality/'))continue;
+    if(qualityOnly&&!relative.startsWith('ghostmetal-quality/')&&relative!=='ghostmetal-assurance/security.mjs')continue;
     await fs.mkdir(path.dirname(path.join(virtual,relative)),{recursive:true});await fs.copyFile(path.join(plugins,relative),path.join(virtual,relative));
   }
   for(const relative of ['ghostmetal-workbench/documents/document_worker.py','ghostmetal-workbench/documents/windows-ocr.ps1',

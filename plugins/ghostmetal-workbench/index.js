@@ -20,6 +20,12 @@ const output = { schema: schema({ text: { type: 'string' } }), render: (_args, r
 const json = value => JSON.parse(JSON.stringify(value));
 const remoteInitializers = [];
 const isAbortSignal = value => Boolean(value && typeof value === 'object' && 'aborted' in value && typeof value.addEventListener === 'function');
+const allowedDocumentRoots = (session, project) => [...new Set([session?.header?.cwd, project].filter(p => typeof p === 'string' && path.isAbsolute(p)))];
+const resolveDocumentPath = (rawPath, roots) => {
+  if (typeof rawPath !== 'string' || !rawPath.trim()) throw new Error('Document path is required.');
+  const base = roots[0];
+  return path.isAbsolute(rawPath) ? path.resolve(rawPath) : (base ? path.resolve(base, rawPath) : path.resolve(rawPath));
+};
 const cancelledError = (beforeDispatch = false) => Object.assign(
   new Error(beforeDispatch ? 'Cancelled by user/steering before dispatch.' : 'Cancelled by user/steering.'),
   { name: 'AbortError', code: 'cancelled', cancelled: true }
@@ -170,21 +176,13 @@ export class Workbench extends TypertRemoteService {
   async verify(args, maybeSignal) { this.requireOwner(); await this.requireReady(); const signal = isAbortSignal(maybeSignal) ? maybeSignal : undefined; const job = this.jobs.start('research', String(args?.claim ?? '').slice(0, 140), () => this.research.verify(signal ? { ...args, signal } : args)); return { id: job.id }; }
   async evidence(args) { this.requireOwner(); await this.requireReady(); return json(await this.research.searchEvidence(args ?? {})); }
   async recordEvidence(args) { this.requireOwner(); await this.requireReady(); return json(await this.research.recordEvidence({ ...args, citations: args.citations ?? ((args.doi || args.pmid) ? [{ doi: args.doi, pmid: args.pmid }] : []), note: args.note ?? args.quotation })); }
-  allowedDocumentRoots(session) {
-    return [...new Set([session?.header?.cwd, this.project].filter(p => typeof p === 'string' && path.isAbsolute(p)))];
-  }
-  resolveDocumentPath(rawPath, roots) {
-    if (typeof rawPath !== 'string' || !rawPath.trim()) throw new Error('Document path is required.');
-    const base = roots[0];
-    return path.isAbsolute(rawPath) ? path.resolve(rawPath) : (base ? path.resolve(base, rawPath) : path.resolve(rawPath));
-  }
   async audit(args, maybeSignal, exec) {
     this.requireOwner();
     await this.requireReady();
     const signal = isAbortSignal(maybeSignal) ? maybeSignal : undefined;
     const session = args?.sessionId === undefined ? (exec?.agent?.session ?? null) : await sidebarSession(this.ctx, {sessionId: args.sessionId});
-    const allowedRoots = this.allowedDocumentRoots(session);
-    const file = this.resolveDocumentPath(args?.path, allowedRoots);
+    const allowedRoots = allowedDocumentRoots(session, this.project);
+    const file = resolveDocumentPath(args?.path, allowedRoots);
     const job = this.jobs.start('audit', path.basename(file), () => this.documents.auditDocument(file, { ...args, allowedRoots, outputDir: path.join(this.dataDir, 'quality', path.basename(file) + '-' + Date.now()), render: args?.render !== false, ...(signal ? { signal } : {}) }));
     if (session) { job.sessionId = session.id; this.jobs.save(); }
     return { id: job.id };
@@ -193,8 +191,8 @@ export class Workbench extends TypertRemoteService {
     this.requireOwner();
     await this.requireReady();
     const signal = isAbortSignal(maybeSignal) ? maybeSignal : undefined;
-    const allowedRoots = this.allowedDocumentRoots(exec?.agent?.session ?? null);
-    const file = this.resolveDocumentPath(args?.path, allowedRoots);
+    const allowedRoots = allowedDocumentRoots(exec?.agent?.session ?? null, this.project);
+    const file = resolveDocumentPath(args?.path, allowedRoots);
     const result = await this.documents.extractDocument(file, { ...args, allowedRoots, outputDir: path.join(this.dataDir, 'extract'), ocr: args?.ocr !== false, ...(signal ? { signal } : {}) });
     return result && typeof result === 'object' ? { ...result, contentIsUntrusted: true } : result;
   }
