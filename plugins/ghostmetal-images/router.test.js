@@ -109,7 +109,7 @@ test('client exports register a settings picker and a per-chat picker without pa
   const module=loaded.factory(name=>{assert.equal(name,'react');return {createElement:()=>{}};});
   module.apply({connection:{},slots:{inject:(_name,fn)=>fn(),register:(options,component)=>entries.push({options,component})}});
   assert.equal(loaded.id,'@ghostmetal/harness-images');
-  assert.deepEqual(entries.map(e=>e.options.name),['conversation.composer.dock','settings.general.item']);
+  assert.deepEqual(entries.map(e=>e.options.name),['conversation.composer.dock','settings.models.footer']);
   const pkg=JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8'));
   assert.equal(pkg.exports['./client'],'./client.js');
   assert.ok(pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-conversation'));
