@@ -1,6 +1,6 @@
 {
   "name": "ghostmetal-harness",
-  "version": "0.2.2-alpha.5",
+  "version": "0.2.2-alpha.6",
   "private": true,
   "type": "module",
   "description": "GhostMetal Desktop harness sources, portable adapters and release qualification",
