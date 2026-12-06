@@ -187,3 +187,15 @@ test('venv creation passes canonical path without Windows \\\\?\\ prefix so ensu
   assert.equal(core.phase,'installed');assert.equal(venvCalls.length,1);
   assert(!venvCalls[0].startsWith('\\\\?\\'),`expected venv path without \\\\?\\ prefix, got ${venvCalls[0]}`);
 });
+
+test('autoStart opt-in keeps worker loaded past idle timeout and starts automatically when enabled',async t=>{
+  const core=await fakeWorker(t,{idleMs:40});
+  await assert.rejects(core.configure({autoStart:'yes'}),/SETTINGS_INVALID/);
+  await core.configure({autoStart:true});
+  await new Promise(resolve=>setTimeout(resolve,120));
+  assert(core.child,'expected worker to remain loaded while autoStart is enabled');
+  assert.equal((await core.advise('fix code')).route,'coding');
+  await core.configure({autoStart:false});
+  await new Promise(resolve=>setTimeout(resolve,120));
+  assert.equal(core.child,null);
+});
