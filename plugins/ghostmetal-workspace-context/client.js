@@ -21,7 +21,7 @@ window.__ModuleLoader__.load({
         navPrompts: 'System Prompts',
         promptsTitle: 'System Prompts',
         promptsIntro: 'Create reusable system prompts and choose a default. You can pick any saved prompt or write a custom one per project.',
-        btnNewPrompt: 'New prompt',
+        btnNewPrompt: 'Add prompt',
         promptNameLabel: 'Prompt name',
         promptNamePlaceholder: 'e.g. Strict Code Reviewer, Rust Architecture…',
         promptContentLabel: 'Prompt instructions',
@@ -76,7 +76,7 @@ window.__ModuleLoader__.load({
         navPrompts: 'Системные промты',
         promptsTitle: 'Системные промты',
         promptsIntro: 'Создавайте переиспользуемые системные промты и выбирайте промт по умолчанию. Для каждого проекта можно выбрать шаблон из списка или написать свой.',
-        btnNewPrompt: 'Новый промт',
+        btnNewPrompt: 'Добавить промт',
         promptNameLabel: 'Название промта',
         promptNamePlaceholder: 'Например: Строгий код-ревьюер, Архитектура Rust…',
         promptContentLabel: 'Текст промта',
@@ -131,8 +131,8 @@ window.__ModuleLoader__.load({
 
     const btnBase = {
       font: '500 13px/20px var(--dsw-font-family)',
-      minHeight: 34,
-      padding: '6px 12px',
+      minHeight: 36,
+      padding: '7px 12px',
       color: 'var(--dsw-alias-label-primary)',
       background: 'var(--dsw-alias-button-elevated-fill)',
       border: '1px solid var(--dsw-alias-border-l3)',
@@ -146,10 +146,10 @@ window.__ModuleLoader__.load({
     };
     const btnPrimary = {
       ...btnBase,
-      background: 'var(--dsw-alias-button-primary-fill, #18181b)',
-      color: 'var(--dsw-alias-button-primary-label, #ffffff)',
+      background: 'var(--dsw-alias-label-primary, #18181b)',
+      color: 'var(--dsw-alias-bg-layer-2, #ffffff)',
       borderColor: 'transparent',
-      padding: '6px 16px',
+      padding: '7px 16px',
     };
     const btnGhost = {
       ...btnBase,
@@ -728,14 +728,69 @@ window.__ModuleLoader__.load({
 
           return h('section', {
             'data-gm-system-prompts': true,
-            style: { display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 640, color: 'var(--dsw-alias-label-primary)', font: '14px/1.5 var(--dsw-font-family)' },
+            style: { display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 0', maxWidth: 580, color: 'var(--dsw-alias-label-primary)', font: '14px/1.5 var(--dsw-font-family)' },
           },
-            h('div', { style: { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 } },
-              h('div', null,
-                h('h2', { style: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 500 } }, t.promptsTitle),
-                h('p', { style: { margin: '4px 0 0', fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' } }, t.promptsIntro),
-              ),
-              editingId === null && h('button', { type: 'button', disabled: busy, onClick: openNew, style: { ...btnPrimary, flexShrink: 0 } }, '+ ', t.btnNewPrompt),
+            h('strong', { style: { fontWeight: 500, fontSize: 15 } }, t.promptsTitle),
+            h('p', { style: { margin: 0, fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' } }, t.promptsIntro),
+            prompts.length > 0 && h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+              ...prompts.map(item => {
+                const isDef = defaultPromptId === item.id;
+                return h('div', {
+                  key: item.id,
+                  style: {
+                    padding: '12px 14px',
+                    borderRadius: 'var(--dsw-radius-md, 12px)',
+                    border: '1px solid var(--dsw-alias-border-l2)',
+                    background: 'var(--dsw-alias-bg-layer-1)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 8,
+                  },
+                },
+                  h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
+                    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+                      h('strong', { style: { fontSize: 14, fontWeight: 500 } }, item.name),
+                      isDef && h('span', {
+                        style: {
+                          fontSize: 11,
+                          fontWeight: 500,
+                          padding: '2px 7px',
+                          borderRadius: 6,
+                          background: 'var(--dsw-alias-bg-layer-2)',
+                          border: '1px solid var(--dsw-alias-border-l3)',
+                          color: 'var(--dsw-alias-label-primary)',
+                        },
+                      }, t.badgeDefault),
+                    ),
+                    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
+                      h('button', { type: 'button', disabled: busy, onClick: () => toggleDefault(item.id), style: { ...btnBase, minHeight: 28, padding: '2px 9px', fontSize: 12 } }, isDef ? t.btnClearDefault : t.btnSetDefault),
+                      h('button', { type: 'button', disabled: busy, onClick: () => openEdit(item), style: { ...btnBase, minHeight: 28, padding: '2px 9px', fontSize: 12 } }, t.btnEdit),
+                      h('button', { type: 'button', disabled: busy, onClick: () => removePrompt(item.id), style: { ...btnGhost, minHeight: 28, padding: '2px 8px', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t.btnDelete),
+                    ),
+                  ),
+                  h('p', {
+                    style: {
+                      margin: 0,
+                      fontSize: 12.5,
+                      lineHeight: '18px',
+                      color: 'var(--dsw-alias-label-secondary)',
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      whiteSpace: 'pre-wrap',
+                    },
+                  }, item.content),
+                );
+              }),
+            ),
+            h('div', null,
+              h('button', {
+                type: 'button',
+                disabled: busy,
+                onClick: () => { if (editingId !== null) setEditingId(null); else openNew(); },
+                style: btnBase,
+              }, editingId !== null ? t.btnCancel : t.btnNewPrompt),
             ),
             editingId !== null && h('div', {
               style: {
@@ -760,65 +815,10 @@ window.__ModuleLoader__.load({
                 h('input', { type: 'checkbox', checked: draftDefault, disabled: busy, onChange: e => setDraftDefault(e.target.checked) }),
                 t.promptDefaultCheck,
               ),
-              h('div', { style: { display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 4 } },
-                h('button', { type: 'button', disabled: busy, onClick: () => setEditingId(null), style: btnGhost }, t.btnCancel),
-                h('button', { type: 'button', disabled: busy, onClick: saveDraft, style: btnPrimary }, busy ? t.btnSaving : t.btnSave),
+              h('div', { style: { display: 'flex', gap: 8, marginTop: 4 } },
+                h('button', { type: 'button', disabled: busy, onClick: saveDraft, style: btnBase }, busy ? t.btnSaving : t.btnSave),
               ),
             ),
-            prompts.length === 0 && editingId === null
-              ? h('p', { style: { margin: 0, padding: '18px 14px', borderRadius: 'var(--dsw-radius-md, 12px)', border: '1px solid var(--dsw-alias-border-l2)', color: 'var(--dsw-alias-label-tertiary)', fontSize: 13 } }, t.emptyPrompts)
-              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
-                  ...prompts.map(item => {
-                    const isDef = defaultPromptId === item.id;
-                    return h('div', {
-                      key: item.id,
-                      style: {
-                        padding: '12px 14px',
-                        borderRadius: 'var(--dsw-radius-md, 12px)',
-                        border: '1px solid var(--dsw-alias-border-l2)',
-                        background: 'var(--dsw-alias-bg-layer-1)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 8,
-                      },
-                    },
-                      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' } },
-                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
-                          h('strong', { style: { fontSize: 14, fontWeight: 500 } }, item.name),
-                          isDef && h('span', {
-                            style: {
-                              fontSize: 11,
-                              fontWeight: 500,
-                              padding: '2px 7px',
-                              borderRadius: 6,
-                              background: 'var(--dsw-alias-bg-layer-2)',
-                              border: '1px solid var(--dsw-alias-border-l3)',
-                              color: 'var(--dsw-alias-label-primary)',
-                            },
-                          }, t.badgeDefault),
-                        ),
-                        h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                          h('button', { type: 'button', disabled: busy, onClick: () => toggleDefault(item.id), style: { ...btnBase, minHeight: 28, padding: '2px 9px', fontSize: 12 } }, isDef ? t.btnClearDefault : t.btnSetDefault),
-                          h('button', { type: 'button', disabled: busy, onClick: () => openEdit(item), style: { ...btnBase, minHeight: 28, padding: '2px 9px', fontSize: 12 } }, t.btnEdit),
-                          h('button', { type: 'button', disabled: busy, onClick: () => removePrompt(item.id), style: { ...btnGhost, minHeight: 28, padding: '2px 8px', fontSize: 12, color: 'var(--dsw-alias-state-error-primary)' } }, t.btnDelete),
-                        ),
-                      ),
-                      h('p', {
-                        style: {
-                          margin: 0,
-                          fontSize: 12.5,
-                          lineHeight: '18px',
-                          color: 'var(--dsw-alias-label-secondary)',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                          whiteSpace: 'pre-wrap',
-                        },
-                      }, item.content),
-                    );
-                  }),
-                ),
             notice && h('p', { role: 'status', style: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-state-success-primary, var(--dsw-alias-label-secondary))' } }, notice),
             error && h('p', { role: 'alert', style: alertStyle }, error),
           );
