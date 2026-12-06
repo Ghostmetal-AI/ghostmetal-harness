@@ -122,7 +122,11 @@ export class LayaCore {
     signal.throwIfAborted();this.phase='installing';
     const venv=path.join(root,'runtime'),python=nativePath(path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python'));
     await noLinks(venv);
-    await this.runProcess(identity.python,['-I','-B','-X','utf8','-m','venv',nativePath(venv)],{env:childEnv(root),cwd:root,signal,timeoutMs:120000});
+    // Pass the regular canonical path (not \\?\...) to `python -m venv`: on
+    // Windows, Python's embedded ensurepip fails when the venv path has the
+    // extended-length \\?\ prefix. validateCachePath already keeps `venv` well
+    // below MAX_PATH.
+    await this.runProcess(identity.python,['-I','-B','-X','utf8','-m','venv',venv],{env:childEnv(root),cwd:root,signal,timeoutMs:120000});
     // No resolver, sdist/build hooks, remote index, credentials, or mutable "latest".
     await this.runProcess(python,['-I','-B','-X','utf8','-m','pip','--isolated','install','--no-index','--no-deps','--no-compile','--force-reinstall','--disable-pip-version-check',...runtime.assets.map(a=>nativePath(path.join(root,a.path)))],{env:childEnv(root),cwd:root,signal,timeoutMs:180000});
     this.phase='verifying';
