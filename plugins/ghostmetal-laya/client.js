@@ -27,6 +27,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-laya',factory:require=>{
       pythonPlaceholder:'Auto-detect Python 3.12 / 3.14',
       deviceLabel:'Device ',
       auto:'Auto',
+      autoStartLabel:'Auto-start Laya and keep loaded in memory',
       modelMeta:(mb,ver)=>'Model: '+mb+' MB, plus Python libraries. Pinned runtime: Laya '+ver+'. Requires a compatible Python; packages install into an isolated environment.',
       hwHint:'CPU builds run on processor; MPS is available on compatible Macs. CUDA/XPU appear only in qualified GPU builds. "Auto" selects only a verified available device.',
       mbUnit:' MB',
@@ -61,6 +62,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-laya',factory:require=>{
       pythonPlaceholder:'Автоматически найти Python 3.12 / 3.14',
       deviceLabel:'Устройство ',
       auto:'Авто',
+      autoStartLabel:'Автозапуск Laya при старте и удержание в памяти',
       modelMeta:(mb,ver)=>'Модель: '+mb+' МБ, плюс Python-библиотеки. Runtime закреплён: Laya '+ver+'. Требуется совместимый Python; пакеты устанавливаются в отдельное окружение.',
       hwHint:'Сборка CPU работает на процессоре; MPS доступен на совместимых Mac. CUDA/XPU появятся только в квалифицированной GPU-сборке. «Авто» выбирает только реально доступное устройство.',
       mbUnit:' МБ',
@@ -97,13 +99,13 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-laya',factory:require=>{
     }
     function Settings(){
       const t=COPY[useLang()];
-      const [state,setState]=React.useState(null),[error,setError]=React.useState(''),[busy,setBusy]=React.useState(false),[cache,setCache]=React.useState(''),[python,setPython]=React.useState(''),[device,setDevice]=React.useState('auto');
+      const [state,setState]=React.useState(null),[error,setError]=React.useState(''),[busy,setBusy]=React.useState(false),[cache,setCache]=React.useState(''),[python,setPython]=React.useState(''),[device,setDevice]=React.useState('auto'),[autoStart,setAutoStart]=React.useState(false);
       React.useEffect(()=>{let alive=true,timer;async function refresh(){try{const value=await call('status');if(alive)setState(value);}catch(e){if(alive)setError(e.message);}finally{if(alive)timer=setTimeout(refresh,1500);}}refresh();return()=>{alive=false;clearTimeout(timer);};},[]);
-      React.useEffect(()=>{if(state){setCache(state.settings.cachePath);setPython(state.settings.python);setDevice(state.settings.device);}},[state?.settings.cachePath,state?.settings.python,state?.settings.device]);
+      React.useEffect(()=>{if(state){setCache(state.settings.cachePath);setPython(state.settings.python);setDevice(state.settings.device);setAutoStart(!!state.settings.autoStart);}},[state?.settings.cachePath,state?.settings.python,state?.settings.device,state?.settings.autoStart]);
       const active=['preparing','downloading','installing','verifying','starting'].includes(state?.phase),style=control;
       async function action(method,args){setBusy(true);setError('');try{setState(await call(method,args));}catch(e){setError(e.message);}finally{setBusy(false);}}
-      async function install(){setBusy(true);setError('');try{await call('configure',{cachePath:cache,python,device,deferred:false});setState(await call('install'));}catch(e){setError(e.message);}finally{setBusy(false);}}
-      async function start(){setBusy(true);setError('');try{await call('configure',{cachePath:cache,python,device,deferred:false});setState(await call('start'));}catch(e){setError(e.message);}finally{setBusy(false);}}
+      async function install(){setBusy(true);setError('');try{await call('configure',{cachePath:cache,python,device,deferred:false,autoStart});setState(await call('install'));}catch(e){setError(e.message);}finally{setBusy(false);}}
+      async function start(){setBusy(true);setError('');try{await call('configure',{cachePath:cache,python,device,deferred:false,autoStart});setState(await call('start'));}catch(e){setError(e.message);}finally{setBusy(false);}}
       if(!state)return h('div',null,error||t.checking);
       return h('section',{'data-gm-laya-settings':true,style:panel},
         h('strong',{style:{fontWeight:500,fontSize:15}},t.title),
@@ -113,12 +115,15 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-laya',factory:require=>{
         h('label',{style:{display:'block',fontSize:13,color:'var(--dsw-alias-label-secondary)'}},t.cacheLabel,h('input',{style:field,value:cache,disabled:busy||active,onChange:e=>setCache(e.target.value),'aria-label':t.cacheAria})),
         h('label',{style:{display:'block',marginTop:12,fontSize:13,color:'var(--dsw-alias-label-secondary)'}},t.pythonLabel,h('input',{style:field,value:python,disabled:busy||active,placeholder:t.pythonPlaceholder,onChange:e=>setPython(e.target.value)})),
         h('label',{style:{display:'block',marginTop:12,fontSize:13,color:'var(--dsw-alias-label-secondary)'}},t.deviceLabel,h('select',{style:{...field,cursor:'pointer'},value:device,disabled:busy||active,onChange:e=>setDevice(e.target.value)},h('option',{value:'auto'},t.auto),...state.devices.map(item=>h('option',{key:item.id,value:item.id},item.name)))),
+        h('label',{style:{display:'flex',alignItems:'center',gap:8,marginTop:12,fontSize:13,color:'var(--dsw-alias-label-primary)',cursor:busy||active?'default':'pointer'}},
+          h('input',{type:'checkbox',checked:autoStart,disabled:busy||active,onChange:e=>{const next=e.target.checked;setAutoStart(next);if(state.installed)action('configure',{cachePath:cache,python,device,deferred:false,autoStart:next});}}),
+          t.autoStartLabel),
         h('p',{style:{fontSize:12,color:'var(--dsw-alias-label-secondary)'}},t.modelMeta((state.checkpoint.bytes/1e6).toFixed(1),state.layaVersion)),
         h('p',{style:{fontSize:12,color:'var(--dsw-alias-label-secondary)'}},t.hwHint),
         state.progress&&h('p',{role:'status',style:{fontFamily:'var(--ds-font-family-code)',fontSize:12}},(state.progress.bytes/1e6).toFixed(1)+' / '+(state.progress.total/1e6).toFixed(1)+t.mbUnit),
         h('div',{style:{display:'flex',gap:8,flexWrap:'wrap',marginTop:12}},
           !active&&h('button',{style,disabled:busy,onClick:install},state.installed?t.btnRepair:t.btnInstall),
-          !active&&h('button',{style,disabled:busy,onClick:()=>action('configure',{cachePath:cache,python,device,deferred:!state.installed})},state.installed?t.btnSave:t.btnLater),
+          !active&&h('button',{style,disabled:busy,onClick:()=>action('configure',{cachePath:cache,python,device,deferred:!state.installed,autoStart})},state.installed?t.btnSave:t.btnLater),
           active&&h('button',{style,disabled:busy,onClick:()=>action(state.phase==='starting'?'stop':'cancel')},t.btnCancel),
           state.installed&&!active&&h('button',{style,disabled:busy,onClick:()=>state.workerRunning?action('stop'):start()},state.workerRunning?t.btnStop:t.btnStart),
           state.installed&&!active&&h('button',{style,disabled:busy,onClick:()=>action('probe')},t.btnProbe)),

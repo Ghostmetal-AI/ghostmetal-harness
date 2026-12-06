@@ -165,3 +165,37 @@ test('managed-python alias noise is tolerated; unsupported interpreters get a cl
   assert.equal(unsupported.phase,'error');assert.equal(unsupported.error,'PYTHON_TARGET_UNSUPPORTED');
   assert.match((await unsupported.status()).errorMessage,/CPython 3\.12/);
 });
+
+test('venv creation passes canonical path without Windows \\\\?\\ prefix so ensurepip succeeds',async t=>{
+  const root=await temp(t),cachePath=path.join(root,'cache'),venvCalls=[];
+  const target=`${process.platform}-${process.arch}-cp312`;
+  const localPins={...pins,checkpoint:{...pins.checkpoint,assets:[]},runtimes:{[target]:{assets:[]}}};
+  const core=new LayaCore({stateDir:path.join(root,'state'),pins:localPins,runProcess:async(_cmd,args)=>{
+    if(args.includes('identity'))return JSON.stringify({python:'3.12',executable:process.execPath,implementation:'CPython',machine:'x64'});
+    if(args.includes('venv')){
+      venvCalls.push(args[args.indexOf('venv')+1]);
+      const venvPy=path.join(args[args.indexOf('venv')+1],process.platform==='win32'?'Scripts/python.exe':'bin/python');
+      await fs.mkdir(path.dirname(venvPy),{recursive:true});await fs.writeFile(venvPy,'stub');
+      return '';
+    }
+    if(args.includes('pip'))return '';
+    if(args.includes('probe'))return JSON.stringify({layaVersion:localPins.layaVersion,torchVersion:'2.9.1+cpu',devices:[{id:'cpu',name:'CPU'}]});
+    throw Error('UNEXPECTED_CALL');
+  }});
+  await core.configure({cachePath,python:process.execPath});
+  await core.install();await core.operation;
+  assert.equal(core.phase,'installed');assert.equal(venvCalls.length,1);
+  assert(!venvCalls[0].startsWith('\\\\?\\'),`expected venv path without \\\\?\\ prefix, got ${venvCalls[0]}`);
+});
+
+test('autoStart opt-in keeps worker loaded past idle timeout and starts automatically when enabled',async t=>{
+  const core=await fakeWorker(t,{idleMs:40});
+  await assert.rejects(core.configure({autoStart:'yes'}),/SETTINGS_INVALID/);
+  await core.configure({autoStart:true});
+  await new Promise(resolve=>setTimeout(resolve,120));
+  assert(core.child,'expected worker to remain loaded while autoStart is enabled');
+  assert.equal((await core.advise('fix code')).route,'coding');
+  await core.configure({autoStart:false});
+  await new Promise(resolve=>setTimeout(resolve,120));
+  assert.equal(core.child,null);
+});

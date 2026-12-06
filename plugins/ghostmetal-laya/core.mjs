@@ -50,7 +50,7 @@ export class LayaCore {
     this.stateDir=path.resolve(stateDir??path.join(process.env.DSH_HOME??path.join(os.homedir(),'.ghostmetal'),'laya'));
     this.file=path.join(this.stateDir,'settings.json');this.pins=pins;this.download=download;this.runProcess=runProcess;this.launchProcess=launchProcess;
     this.idleMs=idleMs;this.requestMs=requestMs;this.loadMs=loadMs;this.phase='uninstalled';this.error=null;this.progress=null;this.actualDevice=null;this.devices=[{id:'cpu',name:'CPU'}];
-    this.settings={cachePath:path.join(this.stateDir,'cache'),python:'',device:'auto',deferred:false};
+    this.settings={cachePath:path.join(this.stateDir,'cache'),python:'',device:'auto',deferred:false,autoStart:false};
     this.ready=this.initialize();
   }
   async initialize() {
@@ -62,15 +62,18 @@ export class LayaCore {
     catch(error){this.phase='error';this.error=error.message;return;}
     try {const root=await ownedCache(this.settings.cachePath);const receipt=JSON.parse(await fs.readFile(path.join(root,'installed.json'),'utf8'));if(receipt.manifestHash===manifestHash(this.pins)){this.phase='installed';this.installed=receipt;}}
     catch(e){if(e.code!=='ENOENT'){this.phase='error';this.error='INSTALL_RECEIPT_INVALID';}}
-    // Deliberately no subprocess, probe, download, model warmup, or startup hook.
+    // Deliberately no subprocess, probe, download, or warmup unless the user
+    // explicitly opted into autoStart in settings.
+    if(this.installed&&this.settings.autoStart)queueMicrotask(()=>{if(this.installed&&this.settings.autoStart&&!this.child&&!this.starting&&!this.operation)void this.start();});
   }
   validateSettings(value) {
-    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['cachePath','python','device','deferred'].includes(key)))throw Error('SETTINGS_INVALID');
+    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!['cachePath','python','device','deferred','autoStart'].includes(key)))throw Error('SETTINGS_INVALID');
     if(value.cachePath!==undefined&&(!path.isAbsolute(value.cachePath)||value.cachePath.includes('\0')))throw Error('ABSOLUTE_CACHE_PATH_REQUIRED');
     if(value.cachePath!==undefined)validateCachePath(value.cachePath);
     if(value.python!==undefined&&(typeof value.python!=='string'||value.python.length>2000||(value.python&&!path.isAbsolute(value.python))))throw Error('ABSOLUTE_PYTHON_PATH_REQUIRED');
     if(value.device!==undefined&&!/^(auto|cpu|mps|cuda:\d+|xpu:\d+)$/.test(value.device))throw Error('DEVICE_INVALID');
     if(value.deferred!==undefined&&typeof value.deferred!=='boolean')throw Error('SETTINGS_INVALID');
+    if(value.autoStart!==undefined&&typeof value.autoStart!=='boolean')throw Error('SETTINGS_INVALID');
   }
   async status() {
     await this.ready;
@@ -83,9 +86,16 @@ export class LayaCore {
   }
   async configure(args) {
     await this.ready;if(this.operation||this.starting)throw Error('BUSY');this.validateSettings(args);
-    if(this.child)await this.stop();const next={...this.settings,...args};next.cachePath=await canonicalRoot(next.cachePath);validateCachePath(next.cachePath);await noLinks(next.cachePath);await atomicJSON(this.file,next);this.settings=next;
-    this.installed=null;this.phase='uninstalled';this.error=null;
-    try{const root=await ownedCache(next.cachePath),receipt=JSON.parse(await fs.readFile(path.join(root,'installed.json'),'utf8'));if(receipt.manifestHash===manifestHash(this.pins)){this.installed=receipt;this.phase='installed';}}catch(e){if(e.code!=='ENOENT')throw e;}
+    const next={...this.settings,...args};next.cachePath=await canonicalRoot(next.cachePath);validateCachePath(next.cachePath);await noLinks(next.cachePath);
+    const runtimeChanged=next.cachePath!==this.settings.cachePath||next.python!==this.settings.python||next.device!==this.settings.device;
+    if(runtimeChanged&&this.child)await this.stop();
+    await atomicJSON(this.file,next);this.settings=next;
+    if(runtimeChanged||!this.installed) {
+      this.installed=null;this.phase='uninstalled';this.error=null;
+      try{const root=await ownedCache(next.cachePath),receipt=JSON.parse(await fs.readFile(path.join(root,'installed.json'),'utf8'));if(receipt.manifestHash===manifestHash(this.pins)){this.installed=receipt;this.phase='installed';}}catch(e){if(e.code!=='ENOENT')throw e;}
+    }
+    if(this.installed&&next.autoStart&&!this.child&&!this.starting)void this.start();
+    else if(this.child)this.armIdle();
     return this.status();
   }
   async python(root,signal) {
@@ -122,7 +132,11 @@ export class LayaCore {
     signal.throwIfAborted();this.phase='installing';
     const venv=path.join(root,'runtime'),python=nativePath(path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python'));
     await noLinks(venv);
-    await this.runProcess(identity.python,['-I','-B','-X','utf8','-m','venv',nativePath(venv)],{env:childEnv(root),cwd:root,signal,timeoutMs:120000});
+    // Pass the regular canonical path (not \\?\...) to `python -m venv`: on
+    // Windows, Python's embedded ensurepip fails when the venv path has the
+    // extended-length \\?\ prefix. validateCachePath already keeps `venv` well
+    // below MAX_PATH.
+    await this.runProcess(identity.python,['-I','-B','-X','utf8','-m','venv',venv],{env:childEnv(root),cwd:root,signal,timeoutMs:120000});
     // No resolver, sdist/build hooks, remote index, credentials, or mutable "latest".
     await this.runProcess(python,['-I','-B','-X','utf8','-m','pip','--isolated','install','--no-index','--no-deps','--no-compile','--force-reinstall','--disable-pip-version-check',...runtime.assets.map(a=>nativePath(path.join(root,a.path)))],{env:childEnv(root),cwd:root,signal,timeoutMs:180000});
     this.phase='verifying';
@@ -176,7 +190,7 @@ export class LayaCore {
     finally{this.starting=false;}
     return this.status();
   }
-  armIdle(){clearTimeout(this.idleTimer);this.idleTimer=setTimeout(()=>this.stop(),this.idleMs);this.idleTimer.unref?.();}
+  armIdle(){clearTimeout(this.idleTimer);if(this.settings.autoStart)return;this.idleTimer=setTimeout(()=>this.stop(),this.idleMs);this.idleTimer.unref?.();}
   async stop() {
     this.generation=(this.generation??0)+1;
     clearTimeout(this.idleTimer);const child=this.child;this.child=null;this.actualDevice=null;
@@ -185,7 +199,7 @@ export class LayaCore {
   }
   async advise(text) {
     await this.ready;if(typeof text!=='string'||text.length<1||text.length>4000)return fallback('INPUT_SIZE_LIMIT');
-    if(this.phase!=='ready'||!this.child)return fallback('LOCAL_ROUTER_NOT_RUNNING');
+    if(this.phase!=='ready'||!this.child){if(this.installed&&this.settings.autoStart&&!this.child&&!this.starting&&!this.operation)void this.start();return fallback('LOCAL_ROUTER_NOT_RUNNING');}
     if(this.pending)return fallback('LOCAL_ROUTER_BUSY');
     clearTimeout(this.idleTimer);const id=randomUUID(),child=this.child;
     const result=await new Promise(resolve=>{const timer=setTimeout(()=>{this.pending=null;killOwned(child);resolve({error:'ADVISORY_TIMEOUT'});},this.requestMs);timer.unref?.();this.pending={id,timer,resolve};child.stdin.write(JSON.stringify({id,type:'advice',text})+'\n',error=>{if(error&&this.pending?.id===id){clearTimeout(timer);this.pending=null;resolve({error:'WORKER_WRITE_FAILED'});}});});
