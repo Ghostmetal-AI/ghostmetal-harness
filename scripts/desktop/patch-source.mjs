@@ -62,13 +62,15 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
  'apps/desktop/scripts/prepare-runtime.ts':s=>once(s,"platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'","platform === 'win32' ? 'electron.exe' : platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron'"),
  'apps/desktop/scripts/prepare-dsh.ts':s=>once(s,"process.platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'","process.platform === 'win32' ? 'electron.exe' : process.platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron'"),
  'apps/desktop/scripts/smoke-runtime.ts':s=>{
-   // GitHub-hosted Intel macOS runners can exceed dsh-office-kit's 60s default
-   // and Node undici's 300s default headersTimeout during LibreOffice XLSX
-   // render/convert/recalculate checks. Use node:http with explicit timeouts.
+   // GitHub-hosted Intel macOS runners can deadlock a headless LibreOffice `soffice`
+   // conversion until office-kit kills it on timeout. Bound per-conversion timeout
+   // to 90s, avoid Node undici's 300s headersTimeout, and retry transient timeouts.
    s=once(s,"import { fileURLToPath } from 'node:url'",`import { fileURLToPath } from 'node:url'
 import { request as httpRequest } from 'node:http'
 
-function gmLocalGet(url: URL, cookie: string, timeoutMs: number): Promise<{ ok: boolean; text: () => Promise<string>; json: () => Promise<unknown>; arrayBuffer: () => Promise<ArrayBuffer> }> {
+type GmLocalResponse = { ok: boolean; text: () => Promise<string>; json: () => Promise<unknown>; arrayBuffer: () => Promise<ArrayBuffer> }
+
+function gmLocalGet(url: URL, cookie: string, timeoutMs: number): Promise<GmLocalResponse> {
   return new Promise((resolve, reject) => {
     const req = httpRequest(url, { method: 'GET', headers: { cookie }, timeout: timeoutMs }, (res) => {
       const chunks: Buffer[] = []
@@ -89,13 +91,30 @@ function gmLocalGet(url: URL, cookie: string, timeoutMs: number): Promise<{ ok: 
     req.on('error', reject)
     req.end()
   })
+}
+
+async function gmLocalGetRetry(url: URL, cookie: string, timeoutMs: number, maxAttempts = 4): Promise<GmLocalResponse> {
+  let last: GmLocalResponse | undefined
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const res = await gmLocalGet(url, cookie, timeoutMs)
+    if (res.ok) return res
+    last = res
+    const body = await res.text()
+    if (attempt < maxAttempts && /timed out|code:\s*'timeout'/i.test(body)) {
+      console.log(\`desktop runtime: retrying \${url.pathname} after transient LibreOffice timeout (attempt \${attempt}/\${maxAttempts})\`)
+      await new Promise(resolve => setTimeout(resolve, 2000))
+      continue
+    }
+    return res
+  }
+  return last!
 }`);
    s=once(s,"writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n')",
-     "writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n- id: office-kit\\n  config:\\n    timeoutMs: 300000\\n')");
+     "writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n- id: office-kit\\n  config:\\n    timeoutMs: 90000\\n')");
    s=once(s,"const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(120_000),\n      })",
-     "const converted = await gmLocalGet(new URL(`/desktop-smoke-office/${extension}`, ready.url), cookie, 360_000)");
+     "const converted = await gmLocalGetRetry(new URL(`/desktop-smoke-office/${extension}`, ready.url), cookie, 150_000)");
    return once(s,"const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(240_000),\n      })",
-     "const operations = await gmLocalGet(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), cookie, 600_000)");
+     "const operations = await gmLocalGetRetry(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), cookie, 360_000)");
  },
  'apps/desktop/scripts/electron-builder-config.mjs':s=>{
    s=patchInstallerConfiguration(s);
