@@ -3247,7 +3247,25 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         const tag = document.createElement('style');
         tag.id = 'gm-brand-theme';
         tag.dataset.plugin = 'dsh-plugin-ghostmetal-brand';
-        tag.textContent = BRAND_CSS;
+        tag.textContent = BRAND_CSS + `
+/* GhostMetal Models section ordering: place GM model catalog + default image model above upstream providers */
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > h2,
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > p {
+  order: 0;
+}
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > [data-slot="settings.models.footer"] {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > ul,
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > div:not([data-slot="settings.models.footer"]) {
+  order: 2;
+}
+`;
         document.head.appendChild(tag);
         return () => { tag.remove(); };
       };
@@ -4036,6 +4054,78 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       else mount();
     }
 
+    function installGhostMetalSettingsSections(ctx) {
+      const isRu = () => typeof document !== 'undefined' && /^ru\b/i.test(document.documentElement?.lang || '');
+      const svgIcon = (paths) => (props = {}) => {
+        const size = props.size || 16;
+        return h('svg', {
+          viewBox: '0 0 16 16',
+          width: size,
+          height: size,
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+          style: { display: 'block', flexShrink: 0 },
+        }, ...paths);
+      };
+      const PromptsIcon = svgIcon([
+        h('path', { key: 'a', d: 'M3 3.5h10M3 7.5h10M3 11.5h6.5' }),
+      ]);
+      const ConnectorsIcon = svgIcon([
+        h('path', { key: 'a', d: 'M6 3v3M10 3v3M4.5 6h7v2.5a3.5 3.5 0 0 1-7 0V6Z' }),
+        h('path', { key: 'b', d: 'M8 12v2' }),
+      ]);
+      const LocalModulesIcon = svgIcon([
+        h('rect', { key: 'a', x: 3.5, y: 3.5, width: 9, height: 9, rx: 1.5 }),
+        h('path', { key: 'b', d: 'M6 1.8v1.7M10 1.8v1.7M6 12.5v1.7M10 12.5v1.7M1.8 6h1.7M1.8 10h1.7M12.5 6h1.7M12.5 10h1.7' }),
+      ]);
+      const NetworkIcon = svgIcon([
+        h('circle', { key: 'a', cx: 8, cy: 8, r: 5.8 }),
+        h('path', { key: 'b', d: 'M2.4 8h11.2M8 2.2c1.7 1.6 2.6 3.6 2.6 5.8s-.9 4.2-2.6 5.8c-1.7-1.6-2.6-3.6-2.6-5.8S6.3 3.8 8 2.2Z' }),
+      ]);
+      function LocalModulesSection({ renderSlot }) {
+        const ru = isRu();
+        return h('div', {
+          'data-gm-local-modules-section': true,
+          style: { display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640, color: 'var(--dsw-alias-label-primary)' },
+        },
+          h('div', null,
+            h('h2', { style: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 500 } }, ru ? 'Локальные модули' : 'Local Modules'),
+            h('p', { style: { margin: '4px 0 0', fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' } },
+              ru ? 'Необязательные локальные помощники маршрутизации (Laya) и вторичного поиска (Terraphim).' : 'Optional local routing assistant (Laya) and secondary local search (Terraphim).'),
+          ),
+          typeof renderSlot === 'function' ? renderSlot('gm.settings.local-modules.item', {}) : null);
+      }
+      ctx.slots.inject('settings.section', () => {
+        try {
+          return ctx.slots.register({
+            name: 'settings.section',
+            id: 'gm-local-modules',
+            order: 35,
+            label: () => (isRu() ? 'Локальные модули' : 'Local Modules'),
+            children: { 'gm.settings.local-modules.item': { kind: 'list', scope: 'root' } },
+          }, LocalModulesSection);
+        } catch {
+          return () => {};
+        }
+      });
+      ctx.slots.inject('settings.section.icon', () => {
+        const offs = [];
+        for (const [id, Icon] of [
+          ['gm-prompts', PromptsIcon],
+          ['gm-connectors', ConnectorsIcon],
+          ['gm-local-modules', LocalModulesIcon],
+          ['gm-network-route', NetworkIcon],
+        ]) {
+          try { offs.push(ctx.slots.register({ name: 'settings.section.icon', id }, Icon)); } catch {}
+        }
+        return () => { for (const off of offs) { try { off(); } catch {} } };
+      });
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -4044,6 +4134,7 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         installDomHygiene(ctx);
         installSelectionAutoScroll(ctx);
         installLocalPlugins(ctx);
+        installGhostMetalSettingsSections(ctx);
         ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.name', function* () {
           yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, PlateMark);
           yield ctx.slots.register({ name: 'sidebar.brand.name', priority: -10 }, Wordmark);

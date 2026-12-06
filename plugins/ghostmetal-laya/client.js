@@ -142,7 +142,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-laya',factory:require=>{
           expanded&&h('button',{style:control,disabled:busy,onClick:complete},t.btnContinue)),
         error&&h('p',{role:'alert',style:alert},error));
     }
-    ctx.slots.inject('settings.general.item',()=>ctx.slots.register({name:'settings.general.item',id:'gm-laya',order:55},Settings));
+    ctx.slots.inject('gm.settings.local-modules.item',()=>ctx.slots.register({name:'gm.settings.local-modules.item',id:'gm-laya',order:10},Settings));
     ctx.slots.inject('settings.onboarding',()=>ctx.slots.register({name:'settings.onboarding',id:'gm-laya-first-run',order:1000},FirstRun));
   }};
 }});

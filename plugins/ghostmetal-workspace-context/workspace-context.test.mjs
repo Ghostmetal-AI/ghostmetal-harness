@@ -205,3 +205,101 @@ test('patchLinuxTray injects Linux tray handler cleanly and brand Plugins tab om
   assert(!brandClient.includes('background: statusDotColor(item.status)'));
   assert(brandClient.includes('gm-plugin-monogram'));
 });
+
+test('System Prompts library supports multiple prompts, default fallback, per-project modes, and v1 migration', async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-prompts-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const storePath = path.join(dir, 'projects.json');
+  const wsA = path.join(dir, 'proj-a');
+  const wsB = path.join(dir, 'proj-b');
+  const wsC = path.join(dir, 'proj-c');
+  await fs.mkdir(wsA, { recursive: true });
+  await fs.mkdir(wsB, { recursive: true });
+  await fs.mkdir(wsC, { recursive: true });
+
+  // Seed v1 format to verify backward-compatible migration
+  await fs.writeFile(storePath, JSON.stringify({
+    version: 1,
+    projects: {
+      [wsA.toLowerCase()]: {
+        workspace: wsA,
+        customPrompt: 'Legacy project prompt',
+        referenceFolders: [],
+        activeWriteAlias: '',
+      },
+    },
+  }));
+
+  const store = new WorkspaceContextStore(storePath);
+  const migratedA = store.get(wsA);
+  assert.equal(migratedA.promptMode, 'custom');
+  assert.equal(migratedA.effectivePrompt, 'Legacy project prompt');
+
+  // Create two prompts and set the first as default
+  const p1 = store.savePrompt({ name: 'Reviewer', content: 'Be strict on types.', setAsDefault: true });
+  const p2 = store.savePrompt({ name: 'Rust Mode', content: 'Prefer zero-copy Rust.' });
+  assert.equal(p1.defaultPromptId, p1.prompt.id);
+  assert.equal(p2.prompts.length, 2);
+
+  // Unconfigured project inherits default prompt
+  const unconfiguredB = store.get(wsB);
+  assert.equal(unconfiguredB.promptMode, 'default');
+  assert.equal(unconfiguredB.effectivePrompt, 'Be strict on types.');
+  assert.equal(unconfiguredB.effectivePromptName, 'Reviewer');
+
+  // Project explicitly opting out with promptMode='none' gets empty effectivePrompt
+  const noneB = store.update(wsB, { promptMode: 'none' });
+  assert.equal(noneB.promptMode, 'none');
+  assert.equal(noneB.effectivePrompt, '');
+
+  // Project picking a specific preset
+  const presetC = store.update(wsC, { promptMode: 'preset', promptId: p2.prompt.id });
+  assert.equal(presetC.promptMode, 'preset');
+  assert.equal(presetC.effectivePrompt, 'Prefer zero-copy Rust.');
+
+  // Deleting preset resets referencing project back to default
+  store.deletePrompt(p2.prompt.id);
+  const afterDeleteC = store.get(wsC);
+  assert.equal(afterDeleteC.promptMode, 'default');
+  assert.equal(afterDeleteC.effectivePrompt, 'Be strict on types.');
+
+  // Persists across reload
+  const reloaded = new WorkspaceContextStore(storePath);
+  assert.equal(reloaded.defaultPromptId, p1.prompt.id);
+  assert.equal(reloaded.get(wsB).promptMode, 'none');
+  assert.equal(reloaded.get(wsA).effectivePrompt, 'Legacy project prompt');
+});
+
+test('Settings panel reorganization places GM sections in dedicated slots and disables message-feedback UI', async () => {
+  const defaultsSrc = await fs.readFile(path.join(ROOT, 'scripts/runtime/gm-defaults.mjs'), 'utf8');
+  assert.match(defaultsSrc, /'ui-message-feedback'/);
+  assert.match(defaultsSrc, /'message-feedback'/);
+
+  const catalogSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-model-catalog/client.js'), 'utf8');
+  assert.match(catalogSrc, /settings\.models\.footer/);
+  assert(!catalogSrc.includes('settings.general.item'));
+
+  const imagesSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-images/client.js'), 'utf8');
+  assert.match(imagesSrc, /settings\.models\.footer/);
+  assert(!imagesSrc.includes('settings.general.item'));
+  assert.match(imagesSrc, /defaultTitle/);
+  assert.match(imagesSrc, /defaultDesc/);
+
+  const connectorsSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-connectors/client.js'), 'utf8');
+  assert.match(connectorsSrc, /name:'settings\.section',id:'gm-connectors'/);
+
+  const networkSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-network-route/client.js'), 'utf8');
+  assert.match(networkSrc, /name: 'settings\.section', id: 'gm-network-route'/);
+
+  const layaSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-laya/client.js'), 'utf8');
+  assert.match(layaSrc, /gm\.settings\.local-modules\.item/);
+
+  const terraphimSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-assurance/client.js'), 'utf8');
+  assert.match(terraphimSrc, /gm\.settings\.local-modules\.item/);
+
+  const wsCtxSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-workspace-context/client.js'), 'utf8');
+  assert.match(wsCtxSrc, /id: 'gm-prompts'/);
+  assert.match(wsCtxSrc, /id: 'workspace\.edit-project'/);
+  assert.match(wsCtxSrc, /sidebar\.workspaces\.directoryFlow/);
+  assert(!wsCtxSrc.includes('settings.general.item'));
+});

@@ -32,25 +32,47 @@ export class WorkspaceContextRpc extends TypertRemoteService {
   async status(args) {
     this.requireOwner();
     const ws = this.resolveWorkspace(args);
+    const lib = this.store.listPrompts();
     return {
       defaultWorkspace: this.defaultWorkspace,
       current: this.store.get(ws),
       workspaces: this.store.list(),
+      prompts: lib.prompts,
+      defaultPromptId: lib.defaultPromptId,
     };
   }
   async configure(args) {
     this.requireOwner();
     const ws = this.resolveWorkspace(args);
     const updated = this.store.update(ws, args ?? {});
+    const lib = this.store.listPrompts();
     return {
       defaultWorkspace: this.defaultWorkspace,
       current: updated,
       workspaces: this.store.list(),
+      prompts: lib.prompts,
+      defaultPromptId: lib.defaultPromptId,
     };
+  }
+  async listPrompts() {
+    this.requireOwner();
+    return this.store.listPrompts();
+  }
+  async savePrompt(args) {
+    this.requireOwner();
+    return this.store.savePrompt(args ?? {});
+  }
+  async deletePrompt(args) {
+    this.requireOwner();
+    return this.store.deletePrompt(args?.id);
+  }
+  async setDefaultPrompt(args) {
+    this.requireOwner();
+    return this.store.setDefaultPrompt(args?.id ?? null);
   }
 }
 
-for (const method of ['status', 'configure']) {
+for (const method of ['status', 'configure', 'listPrompts', 'savePrompt', 'deletePrompt', 'setDefaultPrompt']) {
   Remote(WorkspaceContextRpc.prototype[method], {
     kind: 'method',
     name: method,
@@ -331,8 +353,9 @@ export function apply(ctx, config = {}) {
     const ws = getWorkspaceFolders(store, session, defaultWorkspace);
     const roFolders = readOnlyFoldersFor(ws);
     const parts = [];
-    if (ws.customPrompt.trim()) {
-      parts.push(`Project-specific instructions for this workspace:\n${ws.customPrompt.trim()}`);
+    const promptText = String(ws.effectivePrompt || ws.customPrompt || '').trim();
+    if (promptText) {
+      parts.push(`Project-specific instructions for this workspace:\n${promptText}`);
     }
     if (ws.activeWriteAlias && ws.activeWritePath) {
       parts.push(`Active writable project folder (WRITE): [${ws.activeWriteAlias}] ${ws.activeWritePath}\nAll file edits must stay inside this single active writable folder.`);

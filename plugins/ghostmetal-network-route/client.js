@@ -220,7 +220,7 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-network-route', factory:
         );
       }
 
-      ctx.slots.inject('settings.general.item', () => ctx.slots.register({ name: 'settings.general.item', id: 'gm-network-route', order: 48 }, ProxySettings));
+      ctx.slots.inject('settings.section', () => ctx.slots.register({ name: 'settings.section', id: 'gm-network-route', order: 40, label: () => (readLang() === 'ru' ? 'Сеть и прокси' : 'Network & Proxy') }, ProxySettings));
     },
   };
 }});

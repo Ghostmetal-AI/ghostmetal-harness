@@ -80,7 +80,7 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     'ghostmetal-workspace-context': { storePath: file('workspace-context/projects.json'), projectPath: workspace },
   };
   return [
-    ...['plugin-manager', 'tool-plugin-manager', 'hmr', 'otel', 'desktop-product-telemetry', 'product-analytics', 'session-title-llm', 'deepseek-account', 'llm-deepseek', 'llm-deepseek-account', 'deepseek-llm-api-extensions', 'image-offload', 'ui-brand-official', 'ui-settings-account', 'ui-account-notifications', 'session-log-deepseek', 'plugin-package-inventory-deepseek'].map(id => ({ id, disabled: true })),
+    ...['plugin-manager', 'tool-plugin-manager', 'hmr', 'otel', 'desktop-product-telemetry', 'product-analytics', 'session-title-llm', 'deepseek-account', 'llm-deepseek', 'llm-deepseek-account', 'deepseek-llm-api-extensions', 'image-offload', 'ui-brand-official', 'ui-settings-account', 'ui-account-notifications', 'session-log-deepseek', 'plugin-package-inventory-deepseek', 'ui-message-feedback', 'message-feedback'].map(id => ({ id, disabled: true })),
     { id: 'locale', config: { preference: 'en' } },
     { id: 'ui-settings-models', config: { credentialOnboarding: false } },
     { id: 'session-telemetry-otel', disabled: true, config: { mode: 'DISABLED', exporter: { url: 'http://127.0.0.1:9/disabled' } } },

@@ -69,6 +69,6 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
           h('span',{style:{color:'var(--dsw-alias-label-secondary)',fontSize:12}},(m.kind==='chat'?t.kindChat:m.kind==='image_generation'?t.kindImage:t.kindUnknown)+' · '+(m.availability.state==='available'?t.availOk:t.availUnconfirmed))))),
         error&&h('p',{role:'alert',style:{color:'var(--dsw-alias-state-error-primary)',fontSize:13}},error));
     }
-    ctx.slots.inject('settings.general.item',()=>ctx.slots.register({name:'settings.general.item',id:'gm-model-catalog',order:46},CatalogSettings));
+    ctx.slots.inject('settings.models.footer',()=>ctx.slots.register({name:'settings.models.footer',id:'gm-model-catalog',order:10},CatalogSettings));
   }};
 }});
