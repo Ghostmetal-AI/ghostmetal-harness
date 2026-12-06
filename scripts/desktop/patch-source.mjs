@@ -63,13 +63,39 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
  'apps/desktop/scripts/prepare-dsh.ts':s=>once(s,"process.platform === 'win32' ? 'electron.exe' : 'Electron.app/Contents/MacOS/Electron'","process.platform === 'win32' ? 'electron.exe' : process.platform === 'linux' ? 'electron' : 'Electron.app/Contents/MacOS/Electron'"),
  'apps/desktop/scripts/smoke-runtime.ts':s=>{
    // GitHub-hosted Intel macOS runners can exceed dsh-office-kit's 60s default
-   // during LibreOffice XLSX render/convert/recalculate checks.
+   // and Node undici's 300s default headersTimeout during LibreOffice XLSX
+   // render/convert/recalculate checks. Use node:http with explicit timeouts.
+   s=once(s,"import { fileURLToPath } from 'node:url'",`import { fileURLToPath } from 'node:url'
+import { request as httpRequest } from 'node:http'
+
+function gmLocalGet(url: URL, cookie: string, timeoutMs: number): Promise<{ ok: boolean; text: () => Promise<string>; json: () => Promise<unknown>; arrayBuffer: () => Promise<ArrayBuffer> }> {
+  return new Promise((resolve, reject) => {
+    const req = httpRequest(url, { method: 'GET', headers: { cookie }, timeout: timeoutMs }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+      res.on('end', () => {
+        const body = Buffer.concat(chunks)
+        const ok = (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300
+        resolve({
+          ok,
+          text: async () => body.toString('utf8'),
+          json: async () => JSON.parse(body.toString('utf8')) as unknown,
+          arrayBuffer: async () => new Uint8Array(body).buffer,
+        })
+      })
+      res.on('error', reject)
+    })
+    req.setTimeout(timeoutMs, () => { req.destroy(new Error(\`desktop runtime: HTTP GET timed out after \${timeoutMs}ms: \${url.pathname}\`)) })
+    req.on('error', reject)
+    req.end()
+  })
+}`);
    s=once(s,"writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n')",
      "writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n- id: office-kit\\n  config:\\n    timeoutMs: 300000\\n')");
-   s=once(s,"const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(120_000),",
-     "const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(360_000),");
-   return once(s,"const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(240_000),",
-     "const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(480_000),");
+   s=once(s,"const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(120_000),\n      })",
+     "const converted = await gmLocalGet(new URL(`/desktop-smoke-office/${extension}`, ready.url), cookie, 360_000)");
+   return once(s,"const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(240_000),\n      })",
+     "const operations = await gmLocalGet(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), cookie, 600_000)");
  },
  'apps/desktop/scripts/electron-builder-config.mjs':s=>{
    s=patchInstallerConfiguration(s);
