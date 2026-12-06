@@ -87,6 +87,14 @@ test('assertPathWithinRoots and extractDocument block outside paths and sensitiv
   ]);
 
   assert.equal(assertPathWithinRoots(inside, [workspace]), await fs.realpath(inside));
+  // OS-level root aliases (e.g. /var -> /private/var on macOS, 8.3 short paths on Windows)
+  // must resolve cleanly while still rejecting symlinks/junctions inside the workspace.
+  const aliasBase = path.join(tmp, 'root-alias');
+  await fs.symlink(workspace, aliasBase, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.equal(assertPathWithinRoots(path.join(aliasBase, 'notes.txt'), [aliasBase]), await fs.realpath(inside));
+  const innerLink = path.join(workspace, 'escape-dir');
+  await fs.symlink(tmp, innerLink, process.platform === 'win32' ? 'junction' : 'dir');
+  assert.throws(() => assertPathWithinRoots(path.join(innerLink, 'outside.txt'), [workspace]), { code: 'symlink_rejected' });
   assert.throws(() => assertPathWithinRoots(outside, [workspace]), { code: 'path_outside_workspace' });
   assert.throws(() => assertPathWithinRoots(path.join(workspace, '..', 'outside.txt'), [workspace]), { code: 'path_outside_workspace' });
   assert.throws(() => assertPathWithinRoots(envFile, [workspace]), { code: 'sensitive_path_rejected' });

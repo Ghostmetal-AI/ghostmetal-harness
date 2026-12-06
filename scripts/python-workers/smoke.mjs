@@ -15,6 +15,9 @@ export async function smokePythonWorkers({runtimeRoot,python}={}){
   for(const file of ['python_dependencies.py','runtime-paths.mjs','cancellation.mjs','documents/document_worker.py','documents/pdf_backend.py','web/index.mjs','web/reader_worker.py','web/worker_state.py']){
     const destination=path.join(plugin,file);await fs.mkdir(path.dirname(destination),{recursive:true});await fs.copyFile(path.join(root,'plugins/ghostmetal-workbench',file),destination);
   }
+  const securityDest=path.join(fixture,'plugins/ghostmetal-assurance/security.mjs');
+  await fs.mkdir(path.dirname(securityDest),{recursive:true});
+  await fs.copyFile(path.join(root,'plugins/ghostmetal-assurance/security.mjs'),securityDest);
   const env={HOME:state,USERPROFILE:state,APPDATA:state,LOCALAPPDATA:state,TEMP:state,TMP:state,TMPDIR:state,PYTHONNOUSERSITE:'1',PYTHONDONTWRITEBYTECODE:'1',PYTHONUTF8:'1'};
   for(const key of ['SystemRoot','WINDIR','COMSPEC','PATHEXT'])if(process.env[key])env[key]=process.env[key];
   const started=Date.now();let server,reader;

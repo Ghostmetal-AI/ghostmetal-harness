@@ -143,26 +143,33 @@ export function assertPathWithinRoots(
   const roots = (Array.isArray(allowedRoots) ? allowedRoots : [])
     .filter(r => typeof r === 'string' && path.isAbsolute(r))
     .map(r => {
-      try { return fs.realpathSync.native(path.resolve(r)); }
-      catch { return path.resolve(r); }
+      const raw = path.resolve(r);
+      try { return { raw, real: fs.realpathSync.native(raw) }; }
+      catch { return { raw, real: raw }; }
     });
   if (!roots.length) {
     throw Object.assign(new Error('Workspace root is required to access local files.'), { code: 'workspace_required' });
   }
 
   const resolved = path.resolve(filePath);
-  const matchedRoot = roots.find(root => isInsideRoot(resolved, root));
+  let matchedRoot = null;
+  let matchedPrefix = null;
+  for (const entry of roots) {
+    if (isInsideRoot(resolved, entry.real)) { matchedRoot = entry; matchedPrefix = entry.real; break; }
+    if (isInsideRoot(resolved, entry.raw)) { matchedRoot = entry; matchedPrefix = entry.raw; break; }
+  }
   if (!matchedRoot) {
     throw Object.assign(new Error('Path is outside the allowed workspace roots.'), { code: 'path_outside_workspace' });
   }
 
-  // Walk each segment from matchedRoot to resolved to reject symlinks/junctions.
+  // Walk each segment from the canonical root to resolved to reject symlinks/junctions
+  // inside the workspace while tolerating OS-level root aliases (e.g. /var -> /private/var, Windows 8.3 short paths).
   if (!allowSymlinks) {
-    const rel = path.relative(matchedRoot, resolved);
+    const rel = path.relative(matchedPrefix, resolved);
     if (rel.startsWith('..') || path.isAbsolute(rel)) {
       throw Object.assign(new Error('Path escapes the allowed workspace root.'), { code: 'path_outside_workspace' });
     }
-    let cursor = matchedRoot;
+    let cursor = matchedRoot.real;
     for (const part of rel.split(path.sep).filter(Boolean)) {
       cursor = path.join(cursor, part);
       let lst;
@@ -178,7 +185,7 @@ export function assertPathWithinRoots(
   try { real = fs.realpathSync.native(resolved); }
   catch { throw Object.assign(new Error('The target file does not exist.'), { code: 'file_missing' }); }
 
-  if (!roots.some(root => isInsideRoot(real, root))) {
+  if (!roots.some(entry => isInsideRoot(real, entry.real))) {
     throw Object.assign(new Error('Resolved path escapes the allowed workspace roots.'), { code: 'path_outside_workspace' });
   }
 

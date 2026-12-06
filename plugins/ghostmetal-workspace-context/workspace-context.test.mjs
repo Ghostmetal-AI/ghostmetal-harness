@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { Context } from '@deepseek-ai/cordis';
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry';
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
-import { WorkspaceContextStore } from './store.mjs';
+import { WorkspaceContextStore, normalizeWorkspaceKey } from './store.mjs';
 import { listReferenceDir, readReferenceFile, searchReferenceFolders, apply as applyWorkspaceContext } from './index.mjs';
 import { patchLinuxTray } from '../../scripts/desktop/linux-tray.mjs';
 
@@ -221,7 +221,7 @@ test('System Prompts library supports multiple prompts, default fallback, per-pr
   await fs.writeFile(storePath, JSON.stringify({
     version: 1,
     projects: {
-      [wsA.toLowerCase()]: {
+      [normalizeWorkspaceKey(wsA)]: {
         workspace: wsA,
         customPrompt: 'Legacy project prompt',
         referenceFolders: [],
