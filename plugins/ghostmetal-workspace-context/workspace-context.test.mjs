@@ -297,7 +297,9 @@ test('Settings panel reorganization places GM sections in dedicated slots and di
   const terraphimSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-assurance/client.js'), 'utf8');
   assert.match(terraphimSrc, /gm\.settings\.local-modules\.item/);
 
+  const wsCtxPkg = JSON.parse(await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-workspace-context/package.json'), 'utf8'));
   const wsCtxSrc = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-workspace-context/client.js'), 'utf8');
+  assert(wsCtxSrc.includes(`id: '${wsCtxPkg.name}'`), 'client.js module id must match package.json name');
   assert.match(wsCtxSrc, /id: 'gm-prompts'/);
   assert.match(wsCtxSrc, /id: 'workspace\.edit-project'/);
   assert.match(wsCtxSrc, /sidebar\.workspaces\.directoryFlow/);
