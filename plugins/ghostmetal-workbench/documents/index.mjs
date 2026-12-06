@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {pythonCandidates,externalResourcePath} from '../runtime-paths.mjs';
 import {settleWithSignal} from '../cancellation.mjs';
 import {discoverPython,readinessTimeout} from './readiness.mjs';
+import {sanitizedChildEnv,assertPathWithinRoots,isSensitiveFilePath} from '../../ghostmetal-assurance/security.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const harness = path.resolve(here, '../../..');
@@ -19,7 +20,7 @@ export class DocumentError extends Error {
 export function runDocumentWorker(command, args, request, { timeoutMs = 300000, maxOutputBytes = 24 * 1024 * 1024, signal } = {}) {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } });
+    const child = spawn(command, args, { windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'], env: sanitizedChildEnv({ PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' }, { includeUserDirs: true }) });
     let stdout = [], stderr = [], size = 0, stderrSize = 0, settled = false, failure = null, terminating;
     const cleanup = () => { clearTimeout(timer); signal?.removeEventListener('abort', abort); };
     const stop = error => {
@@ -27,7 +28,7 @@ export function runDocumentWorker(command, args, request, { timeoutMs = 300000, 
       failure = error; clearTimeout(timer);
       if (process.platform === 'win32' && child.pid) {
         terminating = new Promise(done => {
-          const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+          const killer = spawn('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', env: sanitizedChildEnv() });
           killer.once('error', () => { child.kill('SIGKILL'); done(); });
           killer.once('close', code => { if (code) child.kill('SIGKILL'); done(); });
         });
@@ -77,9 +78,22 @@ async function python(options={}) {
   pythonPromises.set(key, pending); return pending;
 }
 
-async function source(filePath) {
+async function source(filePath, options = {}) {
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath)) throw new DocumentError('absolute_path_required', 'Use an absolute document path.');
+  if (Array.isArray(options.allowedRoots)) {
+    try {
+      return assertPathWithinRoots(filePath, options.allowedRoots, {
+        allowSymlinks: false,
+        denySensitiveFiles: options.denySensitiveFiles !== false,
+      });
+    } catch (error) {
+      throw new DocumentError(error.code ?? 'path_outside_workspace', error.message);
+    }
+  }
   const resolved = path.resolve(filePath);
+  if (options.denySensitiveFiles !== false && isSensitiveFilePath(resolved)) {
+    throw new DocumentError('sensitive_path_rejected', 'Access to sensitive credential or secret files is blocked.');
+  }
   const info = await stat(resolved).catch(() => { throw new DocumentError('file_missing', 'The document does not exist.'); });
   if (!info.isFile()) throw new DocumentError('not_a_file', 'The document path is not a regular file.');
   return resolved;
@@ -104,8 +118,8 @@ export async function documentCapabilities(options={}) {
 }
 
 export async function extractDocument(filePath, options = {}) {
-  const {signal, ...workerOptions} = options; signal?.throwIfAborted();
-  const resolved=await source(filePath);
+  const {signal, allowedRoots, denySensitiveFiles, ...workerOptions} = options; signal?.throwIfAborted();
+  const resolved=await source(filePath, { allowedRoots, denySensitiveFiles });
   const runtime=await python(options);
   const before = await stat(resolved); signal?.throwIfAborted();
   const result = await run(runtime.command, ['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))], { action:'extract', path:resolved, options: workerOptions }, { timeoutMs:options.timeoutMs ?? 300000, signal });
@@ -115,10 +129,11 @@ export async function extractDocument(filePath, options = {}) {
 }
 
 export async function auditDocument(filePath, options = {}) {
-  const resolved=await source(filePath);
+  const {allowedRoots, denySensitiveFiles, ...auditOptions} = options;
+  const resolved=await source(filePath, { allowedRoots, denySensitiveFiles });
   const runtime=await python(options);
   const originalHash=await hash(resolved);
-  const result=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'audit',path:resolved,options},{timeoutMs:options.timeoutMs ?? 300000});
+  const result=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'audit',path:resolved,options:auditOptions},{timeoutMs:options.timeoutMs ?? 300000});
   result.sourceSha256=originalHash;
   const base=path.resolve(options.outputDir ?? path.join(process.env.DSH_HOME ?? path.join(harness,'home-gm'),'workbench','document-audits'));
   if (base===resolved) throw new DocumentError('unsafe_output','Output directory must differ from the source file.');

@@ -6,6 +6,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { validateArtifacts } from './contract.mjs';
 import { externalResourcePath } from './resources.mjs';
+import { sanitizedChildEnv } from '../ghostmetal-assurance/security.mjs';
 
 const HELPER = fileURLToPath(new URL('./office_text.py', import.meta.url));
 const MAX_INPUT = 64 * 1024 * 1024;
@@ -46,7 +47,7 @@ async function extractOffice(bytes, extension, runtime) {
   const output = await new Promise((resolve, reject) => {
     const child = execFile(runtime.python, ['-I', '-S', '-B', externalResourcePath(HELPER), '--kind', extension], {
       windowsHide: true, timeout: 15000, maxBuffer: 16 * 1024 * 1024,
-      encoding: 'utf8', env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+      encoding: 'utf8', env: sanitizedChildEnv({ PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' }),
     }, (error, stdout) => {
       if (error) reject(new TextError('TEXT_RUNTIME_ERROR', 'The fixed Office text helper did not finish successfully.'));
       else resolve(stdout);

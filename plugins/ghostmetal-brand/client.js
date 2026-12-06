@@ -1677,9 +1677,9 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
 .gm-plugins-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
   align-items: start;
-  gap: 12px;
+  gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1687,24 +1687,23 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
 .gm-plugin-card {
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
   overflow: hidden;
   transition:
-    background-color 135ms cubic-bezier(0.23, 1, 0.32, 1),
-    border-color 135ms cubic-bezier(0.23, 1, 0.32, 1);
+    background-color 120ms ease,
+    border-color 120ms ease;
 }
 
 .gm-plugin-card:hover {
   border-color: var(--dsw-alias-border-l4);
-  background: var(--dsw-alias-bg-layer-1);
-  transition-duration: 75ms;
+  background: var(--dsw-alias-bg-layer-2);
 }
 
 .gm-plugin-card-btn {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   padding: 14px 16px;
   border: 0;
@@ -1713,6 +1712,22 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
   text-align: left;
   cursor: pointer;
   box-sizing: border-box;
+}
+
+.gm-plugin-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  flex-shrink: 0;
 }
 
 .gm-plugin-card-details {
@@ -3232,7 +3247,25 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         const tag = document.createElement('style');
         tag.id = 'gm-brand-theme';
         tag.dataset.plugin = 'dsh-plugin-ghostmetal-brand';
-        tag.textContent = BRAND_CSS;
+        tag.textContent = BRAND_CSS + `
+/* GhostMetal Models section ordering: place GM model catalog + default image model above upstream providers */
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > h2,
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > p {
+  order: 0;
+}
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > [data-slot="settings.models.footer"] {
+  order: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > ul,
+[data-slot="settings.section"] > div:has(> [data-slot="settings.models.footer"]) > div:not([data-slot="settings.models.footer"]) {
+  order: 2;
+}
+`;
         document.head.appendChild(tag);
         return () => { tag.remove(); };
       };
@@ -3647,14 +3680,15 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                     onClick: () => setExpandedKey(prev => prev === item.key ? null : item.key),
                   },
                     h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' } },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
-                        h('span', { 'aria-hidden': true, style: { width: 6, height: 6, borderRadius: '50%', background: statusDotColor(item.status), flexShrink: 0 } }),
-                        h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title)),
+                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                        h('span', { className: 'gm-plugin-monogram', 'aria-hidden': true }, String(item.title || 'P').trim().charAt(0).toUpperCase()),
+                        h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+                          h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
+                          h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.moduleDisplay))),
                       h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
-                        item.status !== 'active' && h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 10.5, padding: '2px 6px', borderRadius: 4, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
+                        item.status !== 'active' && h('span', { style: { fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
                         iconChevron(open))),
-                    item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.45, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description),
-                    h('div', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' } }, item.moduleDisplay)),
+                    item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description)),
                   open && h('div', { className: 'gm-plugin-card-details' },
                     h('div', { style: { display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '4px 10px' } },
                       h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailModule),
@@ -4020,6 +4054,78 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       else mount();
     }
 
+    function installGhostMetalSettingsSections(ctx) {
+      const isRu = () => typeof document !== 'undefined' && /^ru\b/i.test(document.documentElement?.lang || '');
+      const svgIcon = (paths) => (props = {}) => {
+        const size = props.size || 16;
+        return h('svg', {
+          viewBox: '0 0 16 16',
+          width: size,
+          height: size,
+          fill: 'none',
+          stroke: 'currentColor',
+          strokeWidth: 1.5,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+          'aria-hidden': true,
+          style: { display: 'block', flexShrink: 0 },
+        }, ...paths);
+      };
+      const PromptsIcon = svgIcon([
+        h('path', { key: 'a', d: 'M3 3.5h10M3 7.5h10M3 11.5h6.5' }),
+      ]);
+      const ConnectorsIcon = svgIcon([
+        h('path', { key: 'a', d: 'M6 3v3M10 3v3M4.5 6h7v2.5a3.5 3.5 0 0 1-7 0V6Z' }),
+        h('path', { key: 'b', d: 'M8 12v2' }),
+      ]);
+      const LocalModulesIcon = svgIcon([
+        h('rect', { key: 'a', x: 3.5, y: 3.5, width: 9, height: 9, rx: 1.5 }),
+        h('path', { key: 'b', d: 'M6 1.8v1.7M10 1.8v1.7M6 12.5v1.7M10 12.5v1.7M1.8 6h1.7M1.8 10h1.7M12.5 6h1.7M12.5 10h1.7' }),
+      ]);
+      const NetworkIcon = svgIcon([
+        h('circle', { key: 'a', cx: 8, cy: 8, r: 5.8 }),
+        h('path', { key: 'b', d: 'M2.4 8h11.2M8 2.2c1.7 1.6 2.6 3.6 2.6 5.8s-.9 4.2-2.6 5.8c-1.7-1.6-2.6-3.6-2.6-5.8S6.3 3.8 8 2.2Z' }),
+      ]);
+      function LocalModulesSection({ renderSlot }) {
+        const ru = isRu();
+        return h('div', {
+          'data-gm-local-modules-section': true,
+          style: { display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 640, color: 'var(--dsw-alias-label-primary)' },
+        },
+          h('div', null,
+            h('h2', { style: { margin: 0, fontSize: 16, lineHeight: '24px', fontWeight: 500 } }, ru ? 'Локальные модули' : 'Local Modules'),
+            h('p', { style: { margin: '4px 0 0', fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' } },
+              ru ? 'Необязательные локальные помощники маршрутизации (Laya) и вторичного поиска (Terraphim).' : 'Optional local routing assistant (Laya) and secondary local search (Terraphim).'),
+          ),
+          typeof renderSlot === 'function' ? renderSlot('gm.settings.local-modules.item', {}) : null);
+      }
+      ctx.slots.inject('settings.section', () => {
+        try {
+          return ctx.slots.register({
+            name: 'settings.section',
+            id: 'gm-local-modules',
+            order: 35,
+            label: () => (isRu() ? 'Локальные модули' : 'Local Modules'),
+            children: { 'gm.settings.local-modules.item': { kind: 'list', scope: 'root' } },
+          }, LocalModulesSection);
+        } catch {
+          return () => {};
+        }
+      });
+      ctx.slots.inject('settings.section.icon', () => {
+        const offs = [];
+        for (const [id, Icon] of [
+          ['gm-prompts', PromptsIcon],
+          ['gm-connectors', ConnectorsIcon],
+          ['gm-local-modules', LocalModulesIcon],
+          ['gm-network-route', NetworkIcon],
+        ]) {
+          try { offs.push(ctx.slots.register({ name: 'settings.section.icon', id }, Icon)); } catch {}
+        }
+        return () => { for (const off of offs) { try { off(); } catch {} } };
+      });
+    }
+
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -4028,6 +4134,7 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         installDomHygiene(ctx);
         installSelectionAutoScroll(ctx);
         installLocalPlugins(ctx);
+        installGhostMetalSettingsSections(ctx);
         ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.name', function* () {
           yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, PlateMark);
           yield ctx.slots.register({ name: 'sidebar.brand.name', priority: -10 }, Wordmark);

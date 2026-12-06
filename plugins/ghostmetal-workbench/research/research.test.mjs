@@ -97,3 +97,16 @@ test('source API failure and unavailable full text are contained in structured r
   const result=await collectSources({query:'fixture'},{fetchImpl:async url=>url.endsWith('/fullTextXML')?{ok:false,status:404}:{ok:true,text:async()=>JSON.stringify(api)}});
   assert.equal(result.sources.length,1);assert.equal(result.sources[0].fullTextStatus,'unavailable');assert.equal(result.sources[0].readScope,'abstract');
 });
+test('empty allowedRoots falls back to workspaceRoot for artifact fingerprinting',async()=>{
+  const f=fixture();const service=createResearchService({...f.cfg,allowedRoots:[]});
+  try{
+    const file=path.join(f.root,'report.txt');fs.writeFileSync(file,'v1');
+    const saved=await service.recordEvidence({claim:'Empty roots fallback',artifactPath:file});
+    assert.equal(saved.artifact.sha256.length,64);
+  }finally{service.close();f.clean();}
+});
+test('trivial short quotes are rejected by parseAssessment',()=>{
+  const parsed=parseAssessment(JSON.stringify({...assessment,evidence:[{...assessment.evidence[0],quote:'a'}]}),[source]);
+  assert.equal(parsed.evidence.length,0);
+  assert.equal(deriveVerdict(['deepseek','openai','google'].map(f=>({...channel(f),assessment:parsed})),[source]).label,'unverifiable');
+});

@@ -9,6 +9,7 @@ export const GM_PLUGINS = Object.freeze({
   'ghostmetal-next-prompt': 'index.js', 'ghostmetal-quality': 'index.js', 'ghostmetal-request-policy': 'index.mjs',
   'ghostmetal-russian-language': 'lib/index.js', 'ghostmetal-semantic-process': 'index.mjs',
   'ghostmetal-startup-ready': 'index.mjs', 'ghostmetal-workbench': 'index.js', 'ghostmetal-specialists': 'index.mjs',
+  'ghostmetal-workspace-context': 'index.mjs',
 });
 // Explicit public route contract, transcribed from the inspected configured
 // baseline. No key, prompt, session or private provider header is imported.
@@ -71,14 +72,15 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     'ghostmetal-cache-affinity': { statusPath: file('performance/cache-affinity.json'), imageCacheRoot: file('performance/lossless-images'), requireReader: true },
     'ghostmetal-images': { stateDir: home }, 'ghostmetal-latency-telemetry': { outputPath: file('performance/latency.json') },
     'ghostmetal-memory': { databasePath: file('memory/memory.sqlite'), memoryProvider: 'ghostmetal', memoryModel: 'qwen-3.8-next', maxRetrieved: 6, maxContextChars: 5000, timeoutMs: 45000 },
-    'ghostmetal-network-route': { hosts: ['api.ghostmetal.io'], statusPath: file('performance/network-route.json'), pollIntervalMs: 30000, preferDirect: true },
+    'ghostmetal-network-route': { hosts: ['*'], statusPath: file('performance/network-route.json'), settingsPath: file('performance/network-proxy.json'), pollIntervalMs: 30000, preferDirect: false },
     'ghostmetal-next-prompt': { model: 'qwen-3.8-next', timeoutMs: 3000 },
     'ghostmetal-quality': { stateDir: file('quality'), configureShell: false, preflightOnBoot: false, forbidRuntimeInstalls: false, presentationScanPolicy:'task', maxRepairAttempts: 2 },
     'ghostmetal-startup-ready': { desktopOnly: false, required: ['quality_runtime', 'workspace_search', 'assurance_status', 'generate_image', 'specialist_roles', 'spawn_specialist'], maxWaitMs: 15000, statusPath: file('performance/startup-ready.json') },
     'ghostmetal-workbench': { dataDir: file('workbench'), configPath: file('workbench.json'), memoryPath: file('memory/memory.sqlite'), projectPath: workspace },
+    'ghostmetal-workspace-context': { storePath: file('workspace-context/projects.json'), projectPath: workspace },
   };
   return [
-    ...['plugin-manager', 'tool-plugin-manager', 'hmr', 'otel', 'desktop-product-telemetry', 'product-analytics', 'session-title-llm', 'deepseek-account', 'llm-deepseek', 'llm-deepseek-account', 'deepseek-llm-api-extensions', 'image-offload', 'ui-brand-official', 'ui-settings-account', 'ui-account-notifications', 'session-log-deepseek', 'plugin-package-inventory-deepseek'].map(id => ({ id, disabled: true })),
+    ...['plugin-manager', 'tool-plugin-manager', 'hmr', 'otel', 'desktop-product-telemetry', 'product-analytics', 'session-title-llm', 'deepseek-account', 'llm-deepseek', 'llm-deepseek-account', 'deepseek-llm-api-extensions', 'image-offload', 'ui-brand-official', 'ui-settings-account', 'ui-account-notifications', 'session-log-deepseek', 'plugin-package-inventory-deepseek', 'ui-message-feedback', 'message-feedback'].map(id => ({ id, disabled: true })),
     { id: 'locale', config: { preference: 'en' } },
     { id: 'ui-theme', config: { preference: 'dark' } },
     { id: 'office-kit', config: { timeoutMs: 180000 } },

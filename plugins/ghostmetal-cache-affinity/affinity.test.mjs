@@ -22,3 +22,15 @@ test('cache lineage and request-prefix fingerprints survive a process-independen
     const second=createLineageKeys({file,lookupHeader:()=>{throw Error('should load persisted binding');}});assert.equal(second.keyFor('session-synthetic'),key);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+test('forked sessions receive independent random affinity keys by default',()=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'gm-affinity-fork-'));
+  try{
+    const file=path.join(root,'lineage.json');
+    const headers={'session-root':{},'session-fork':{parentSession:'session-root'}};
+    const lineage=createLineageKeys({file,lookupHeader:id=>headers[id]});
+    const rootKey=lineage.keyFor('session-root'),forkKey=lineage.keyFor('session-fork');
+    assert.match(rootKey,/^gm-[a-f0-9]{40}$/);
+    assert.match(forkKey,/^gm-[a-f0-9]{40}$/);
+    assert.notEqual(rootKey,forkKey);
+  }finally{fs.rmSync(root,{recursive:true,force:true});}
+});

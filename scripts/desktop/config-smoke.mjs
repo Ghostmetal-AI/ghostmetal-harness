@@ -13,7 +13,7 @@ export async function verifyBuilderConfigurations(source){
   const config=createElectronBuilderConfig({DSH_DESKTOP_UNSIGNED:'1',DSH_DESKTOP_APP_ID:'io.ghostmetal.desktop',
    DSH_DESKTOP_TARGET_PLATFORM:platform,DSH_DESKTOP_TARGET_ARCH:arch},platform,arch);
   await validateConfiguration(config,logger);
-  assert.equal(config.extraMetadata.name,'ghostmetal');assert.equal(config.productName,'GhostMetal');
+  assert.equal(config.extraMetadata.name,'ghostmetal');assert.equal(config.extraMetadata.author?.name,'GhostMetal');assert.equal(config.productName,'GhostMetal');
   assert.equal(config.deb.packageName,'ghostmetal');assert.equal(config.linux.executableName,'ghostmetal');
   assert.equal(config.publish,null);
   if(platform==='darwin'){

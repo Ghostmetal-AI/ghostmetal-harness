@@ -4,13 +4,22 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {Dispatcher,ProxyAgent,getGlobalDispatcher,setGlobalDispatcher} from 'undici';
 import {createTransportAttemptObserver} from './transport-attempt.mjs';
+import {sanitizedChildEnv} from '../ghostmetal-assurance/security.mjs';
+import {createSocks5Agent} from './socks5.mjs';
+import {ProxySettingsStore,buildCustomProxyUrl,parseBypassList} from './settings.mjs';
+import {registerNetworkSettings} from './settings-service.js';
 
 export const name='ghostmetal-network-route';
 const run=promisify(execFile);
 const explicit=['http_proxy','HTTP_PROXY','https_proxy','HTTPS_PROXY','all_proxy','ALL_PROXY'];
 function address(value){
  if(!value)return null;
- try{const u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'http://'+value);return ['http:','https:'].includes(u.protocol)&&u.hostname?u.href:null;}catch{return null;}
+ try{const u=new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value)?value:'http://'+value);return ['http:','https:','socks5:','socks5h:'].includes(u.protocol)&&u.hostname?u.href:null;}catch{return null;}
+}
+function createProxyAgentFor(url,bodyTimeoutMs=600000){
+ const u=new URL(url);
+ if(u.protocol==='socks5:'||u.protocol==='socks5h:')return createSocks5Agent(url,{bodyTimeout:bodyTimeoutMs});
+ return new ProxyAgent(url);
 }
 function matches(host,pattern){
  if(pattern.startsWith('.'))return host.toLowerCase()===pattern.slice(1).toLowerCase()||host.toLowerCase().endsWith(pattern.toLowerCase());
@@ -19,16 +28,30 @@ function matches(host,pattern){
  return new RegExp('^'+escaped+'$','i').test(host);
 }
 function envBypass(env){return String(env.no_proxy??env.NO_PROXY??'').split(/[,\s]+/).map(x=>x.trim()).filter(Boolean);}
-export function resolvePolicy(settings,env=process.env){
- if(explicit.some(k=>typeof env[k]==='string'&&env[k].trim()))return {mode:'explicit_environment',http:null,https:null,bypass:[]};
+function isLoopbackHost(hostname){const h=String(hostname??'').toLowerCase().replace(/^\[|\]$/g,'');return h==='localhost'||h==='127.0.0.1'||h==='::1'||h.endsWith('.localhost');}
+export function resolvePolicy(settings,env=process.env,userSettings=null){
+ if(userSettings?.mode==='direct')return {mode:'user_direct',http:null,https:null,bypass:[]};
+ if(userSettings?.mode==='custom'){
+  const custom=address(buildCustomProxyUrl(userSettings));
+  return {mode:custom?'user_custom':'invalid_user_proxy',http:custom,https:custom,bypass:[...parseBypassList(userSettings.bypass),...envBypass(env)]};
+ }
+ if(explicit.some(k=>typeof env[k]==='string'&&env[k].trim())){
+  const all=address(env.all_proxy||env.ALL_PROXY);
+  const http=address(env.http_proxy||env.HTTP_PROXY)||all;
+  const https=address(env.https_proxy||env.HTTPS_PROXY)||all||http;
+  return {mode:'explicit_environment',http,https,bypass:envBypass(env)};
+ }
  if(!settings?.ProxyEnable)return {mode:settings?.AutoConfigURL?'pac_not_supported':'direct',http:null,https:null,bypass:[]};
  const raw=String(settings.ProxyServer??'').trim();let http=null,https=null;
- if(raw.includes('=')){for(const entry of raw.split(';')){const split=entry.indexOf('=');const scheme=entry.slice(0,split).trim().toLowerCase(),value=address(entry.slice(split+1).trim());if(split>0&&scheme==='http')http=value;if(split>0&&scheme==='https')https=value;}}
+ if(raw.includes('=')){for(const entry of raw.split(';')){const split=entry.indexOf('=');const scheme=entry.slice(0,split).trim().toLowerCase(),value=address(entry.slice(split+1).trim());if(split>0&&scheme==='http')http=value;if(split>0&&scheme==='https')https=value;if(split>0&&scheme==='socks')http=https=address('socks5://'+entry.slice(split+1).trim().replace(/^socks5?h?:\/\//i,''));}}
  else http=https=address(raw);
  return {mode:http||https?'windows_proxy':'invalid_windows_proxy',http,https,bypass:[...String(settings.ProxyOverride??'').split(';').map(x=>x.trim()).filter(Boolean),...envBypass(env)]};
 }
 export function proxyFor(policy,url,hosts){
- const u=new URL(url);if(!hosts.includes(u.hostname.toLowerCase())||policy.mode!=='windows_proxy'||policy.bypass.some(p=>{const m=p.match(/^(.*):(\d+)$/);return m ? (u.port||(u.protocol==='https:'?'443':'80'))===m[2]&&matches(u.hostname,m[1]) : matches(u.hostname,p);}))return null;
+ const u=new URL(url),host=u.hostname.toLowerCase();
+ const hostMatched=hosts.includes(host)||(hosts.includes('*')&&!isLoopbackHost(host));
+ const activeMode=policy.mode==='windows_proxy'||policy.mode==='explicit_environment'||policy.mode==='user_custom';
+ if(!hostMatched||!activeMode||policy.bypass.some(p=>{const m=p.match(/^(.*):(\d+)$/);return m ? (u.port||(u.protocol==='https:'?'443':'80'))===m[2]&&matches(u.hostname,m[1]) : matches(u.hostname,p);}))return null;
  return u.protocol==='https:'?policy.https:u.protocol==='http:'?policy.http:null;
 }
 function visibleProxy(value){if(!value)return null;const u=new URL(value);return u.protocol+'//'+u.hostname+(u.port?':'+u.port:'');}
@@ -41,12 +64,58 @@ export async function readWindowsProxy(){
  if(process.platform!=='win32')return {};
  const ps=path.join(process.env.SystemRoot??'C:\\Windows','System32/WindowsPowerShell/v1.0/powershell.exe');
  const script="$p=Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';[pscustomobject]@{ProxyEnable=$p.ProxyEnable;ProxyServer=$p.ProxyServer;ProxyOverride=$p.ProxyOverride;AutoConfigURL=$p.AutoConfigURL}|ConvertTo-Json -Compress";
- const {stdout}=await run(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:4000,maxBuffer:65536,encoding:'utf8'});
+ const {stdout}=await run(ps,['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,timeout:4000,maxBuffer:65536,encoding:'utf8',env:sanitizedChildEnv({},{includeUserDirs:true})});
  return JSON.parse(stdout.replace(/^\uFEFF/,''));
 }
+export function parseScutilProxy(text){
+ const map=new Map(),exceptions=[];let inExceptions=false;
+ for(const raw of String(text??'').split(/\r?\n/)){
+  const line=raw.trim();
+  if(/^ExceptionsList\s*:\s*<array>/i.test(line)){inExceptions=true;continue;}
+  if(inExceptions){if(line==='}'){inExceptions=false;continue;}const m=line.match(/^\d+\s*:\s*(.+)$/);if(m)exceptions.push(m[1].trim());continue;}
+  const m=line.match(/^([A-Za-z0-9_]+)\s*:\s*(.+)$/);if(m)map.set(m[1],m[2].trim());
+ }
+ const parts=[];
+ if(map.get('HTTPEnable')==='1'&&map.get('HTTPProxy'))parts.push(`http=${map.get('HTTPProxy')}:${map.get('HTTPPort')||'80'}`);
+ if(map.get('HTTPSEnable')==='1'&&map.get('HTTPSProxy'))parts.push(`https=${map.get('HTTPSProxy')}:${map.get('HTTPSPort')||'443'}`);
+ if(map.get('SOCKSEnable')==='1'&&map.get('SOCKSProxy'))parts.push(`socks=${map.get('SOCKSProxy')}:${map.get('SOCKSPort')||'1080'}`);
+ const pac=map.get('ProxyAutoConfigEnable')==='1'?map.get('ProxyAutoConfigURLString'):'';
+ if(!parts.length)return pac?{ProxyEnable:0,AutoConfigURL:pac}:{};
+ return {ProxyEnable:1,ProxyServer:parts.join(';'),ProxyOverride:exceptions.join(';'),AutoConfigURL:pac||undefined};
+}
+export async function readMacOsProxy(){
+ if(process.platform!=='darwin')return {};
+ try{const {stdout}=await run('/usr/sbin/scutil',['--proxy'],{timeout:4000,maxBuffer:65536,encoding:'utf8',env:sanitizedChildEnv()});return parseScutilProxy(stdout);}catch{return {};}
+}
+export async function readLinuxProxy(){
+ if(process.platform!=='linux')return {};
+ const gget=async(schema,key)=>{const {stdout}=await run('gsettings',['get',schema,key],{timeout:2500,maxBuffer:16384,encoding:'utf8',env:sanitizedChildEnv({},{includeUserDirs:true})});return stdout.trim().replace(/^'|'$/g,'');};
+ try{
+  const mode=await gget('org.gnome.system.proxy','mode');
+  if(mode==='auto'){const url=await gget('org.gnome.system.proxy','autoconfig-url').catch(()=>'');return url?{ProxyEnable:0,AutoConfigURL:url}:{};}
+  if(mode!=='manual')return {};
+  const parts=[];
+  const httpH=await gget('org.gnome.system.proxy.http','host').catch(()=>''),httpP=await gget('org.gnome.system.proxy.http','port').catch(()=>'0');
+  if(httpH&&Number(httpP)>0)parts.push(`http=${httpH}:${httpP}`);
+  const httpsH=await gget('org.gnome.system.proxy.https','host').catch(()=>''),httpsP=await gget('org.gnome.system.proxy.https','port').catch(()=>'0');
+  if(httpsH&&Number(httpsP)>0)parts.push(`https=${httpsH}:${httpsP}`);
+  const socksH=await gget('org.gnome.system.proxy.socks','host').catch(()=>''),socksP=await gget('org.gnome.system.proxy.socks','port').catch(()=>'0');
+  if(socksH&&Number(socksP)>0)parts.push(`socks=${socksH}:${socksP}`);
+  if(!parts.length)return {};
+  const ignoreRaw=await gget('org.gnome.system.proxy','ignore-hosts').catch(()=>'');
+  const bypass=[...ignoreRaw.matchAll(/'([^']+)'/g)].map(m=>m[1]).join(';');
+  return {ProxyEnable:1,ProxyServer:parts.join(';'),ProxyOverride:bypass};
+ }catch{return {};}
+}
+export async function readSystemProxy(){
+ if(process.platform==='win32')return readWindowsProxy();
+ if(process.platform==='darwin')return readMacOsProxy();
+ if(process.platform==='linux')return readLinuxProxy();
+ return {};
+}
 export class ScopedProxyDispatcher extends Dispatcher{
- constructor(previous,policy,hosts,{agentFactory=url=>new ProxyAgent(url),preferDirect=false,fallbackTtlMs=120000,bodyTimeoutMs=600000}={}){
-  super();this.previous=previous;this.policy=policy;this.hosts=hosts;this.agents=new Map();this.retired=new Map();this.agentFactory=agentFactory;
+ constructor(previous,policy,hosts,{agentFactory,preferDirect=false,fallbackTtlMs=120000,bodyTimeoutMs=600000}={}){
+  super();this.previous=previous;this.policy=policy;this.hosts=hosts;this.agents=new Map();this.retired=new Map();this.agentFactory=agentFactory??(url=>createProxyAgentFor(url,bodyTimeoutMs));
   this.recovery={rotations:0,lastCode:null,lastAt:null};
   this.preferDirect=preferDirect;this.fallbackTtlMs=fallbackTtlMs;this.routes=new Map();this.directCalls=0;this.proxyCalls=0;this.routeSwitches=0;
   this.bodyTimeoutMs=bodyTimeoutMs;
@@ -66,7 +135,8 @@ export class ScopedProxyDispatcher extends Dispatcher{
   // 600s SDK deadline while a long-context GM request is still prefilling.
   // Keep explicit shorter transport budgets and all non-chat requests intact.
   const origin=new URL(String(options.origin));
-  if(this.hosts.includes(origin.hostname.toLowerCase())&&options.path==='/v1/chat/completions'&&(options.bodyTimeout==null||options.bodyTimeout===300000))options={...options,bodyTimeout:this.bodyTimeoutMs};
+  const chatHost=this.hosts.includes(origin.hostname.toLowerCase())||(this.hosts.includes('*')&&origin.hostname.toLowerCase()==='api.ghostmetal.io');
+  if(chatHost&&options.path==='/v1/chat/completions'&&(options.bodyTimeout==null||options.bodyTimeout===300000))options={...options,bodyTimeout:this.bodyTimeoutMs};
   const policy={...this.policy,bypass:[...this.policy.bypass,...envBypass(process.env)]};const selected=proxyFor(policy,String(options.origin),this.hosts);
   if(!selected)return this.previous.dispatch(options,handler);
   // A route is changed only for the next dispatch, never by replaying a request here.
@@ -98,7 +168,8 @@ export function createRouteFetch(previousFetch, wrapper, dispatcher, hosts) {
   const url = typeof input === 'string' || input instanceof URL ? String(input) : input?.url;
   let selected = false, tracked = false;
   try { const parsed=new URL(url);selected = proxyFor(wrapper.policy, url, hosts) !== null;
-   tracked=hosts.includes(parsed.hostname.toLowerCase())&&parsed.pathname==='/v1/chat/completions'; } catch {}
+   const trackedHost=hosts.includes(parsed.hostname.toLowerCase())||(hosts.includes('*')&&parsed.hostname.toLowerCase()==='api.ghostmetal.io');
+   tracked=trackedHost&&parsed.pathname==='/v1/chat/completions'; } catch {}
   const invoke=()=>previousFetch.call(this,input,!selected||init?.dispatcher?init:{...init,dispatcher});
   return tracked?observer.run(invoke):invoke();
  }
@@ -108,13 +179,24 @@ export function createRouteFetch(previousFetch, wrapper, dispatcher, hosts) {
 
 export async function installNetworkRoute(config={}){
  const hosts=(config.hosts??['api.ghostmetal.io']).map(h=>h.toLowerCase());
+ const settingsPath=config.settingsPath??(config.statusPath?path.join(path.dirname(config.statusPath),'network-proxy.json'):null);
+ const store=new ProxySettingsStore(settingsPath);
  const previous=getGlobalDispatcher(),wrapper=new ScopedProxyDispatcher(previous,{mode:'direct',http:null,https:null,bypass:[]},hosts,{preferDirect:config.preferDirect===true,bodyTimeoutMs:config.bodyTimeoutMs??600000});
  let stopped=false,refreshing=false,status={mode:'initializing'},timer;
  const refresh=async()=>{if(stopped||refreshing)return;refreshing=true;try{
-   const next=resolvePolicy(await readWindowsProxy(),process.env);if(stopped)return;wrapper.policy=next;
-   status={mode:next.mode,hosts,httpProxy:visibleProxy(next.http),httpsProxy:visibleProxy(next.https),checkedAt:new Date().toISOString(),scope:'GhostMetal API only; other routes and in-flight requests are preserved',recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper};
+   const userSettings=store.get();
+   const systemSettings=userSettings.mode==='system'?await readSystemProxy():{};
+   const next=resolvePolicy(systemSettings,process.env,userSettings);if(stopped)return;wrapper.policy=next;
+   status={mode:next.mode,settings:store.publicView(),hosts,httpProxy:visibleProxy(next.http),httpsProxy:visibleProxy(next.https),checkedAt:new Date().toISOString(),scope:'All external hosts (loopback direct); in-flight requests are preserved',recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper};
    if(config.statusPath){fs.mkdirSync(path.dirname(config.statusPath),{recursive:true});fs.writeFileSync(config.statusPath,JSON.stringify(status,null,2)+'\n');}
-  }catch(error){status={mode:'registry_check_failed',errorCode:error.code??'READ_FAILED',checkedAt:new Date().toISOString()};}finally{refreshing=false;}};
+  }catch(error){status={mode:'registry_check_failed',settings:store.publicView(),errorCode:error.code??'READ_FAILED',checkedAt:new Date().toISOString()};}finally{refreshing=false;}};
+ const configure=async(patch={})=>{
+  store.update(patch);
+  await wrapper.close().catch(()=>{});
+  wrapper.agents.clear();
+  await refresh();
+  return {...status,settings:store.publicView(),recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper,fetchActive:globalThis.fetch===routedFetch};
+ };
  await refresh();setGlobalDispatcher(wrapper);
  // undici supplies this compatibility bridge for Node's built-in fetch.
  // It accepts both legacy and current handler protocols.
@@ -122,10 +204,11 @@ export async function installNetworkRoute(config={}){
  const previousFetch=globalThis.fetch,routedFetch=createRouteFetch(previousFetch,wrapper,dispatcher,hosts);
  globalThis.fetch=routedFetch;
  timer=setInterval(()=>{void refresh();},Math.max(5000,config.pollIntervalMs??30000));timer.unref();
- return {status:()=>({...status,recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper,fetchActive:globalThis.fetch===routedFetch}),refresh,async dispose(){stopped=true;clearInterval(timer);routedFetch.dispose();if(globalThis.fetch===routedFetch)globalThis.fetch=previousFetch;if(getGlobalDispatcher()===wrapper)setGlobalDispatcher(previous);await wrapper.close();}};
+ return {status:()=>({...status,settings:store.publicView(),recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper,fetchActive:globalThis.fetch===routedFetch}),configure,refresh,async dispose(){stopped=true;clearInterval(timer);routedFetch.dispose();if(globalThis.fetch===routedFetch)globalThis.fetch=previousFetch;if(getGlobalDispatcher()===wrapper)setGlobalDispatcher(previous);await wrapper.close();}};
 }
 export async function apply(ctx,config={}){
  const route=await installNetworkRoute(config);
+ if(typeof ctx.inject==='function')ctx.inject(['typert'],ui=>{registerNetworkSettings(ui,route);});
  ctx.effect(()=>()=>route.dispose());
  ctx.logger?.info?.('GhostMetal network route: '+route.status().mode);
 }

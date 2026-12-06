@@ -83,6 +83,6 @@ window.__ModuleLoader__.load({id:'@ghostmetal/assurance-core',factory:require=>{
         h('details',{style:{marginTop:10}},h('summary',{style:{cursor:'pointer',fontSize:13,color:'var(--dsw-alias-label-secondary)'}},t.licenseSummary),h('p',{style:{fontSize:12,color:'var(--dsw-alias-label-tertiary)'}},t.licenseBody)),
         (error||state.error)&&h('p',{role:'alert',style:{padding:'10px 12px',borderRadius:'var(--dsw-radius-sm, 6px)',border:'1px solid var(--dsw-alias-state-error-primary)',background:'var(--dsw-alias-interactive-bg-hover-danger)',color:'var(--dsw-alias-state-error-primary)',fontSize:13}},t.errors[error||state.error]??(error||state.error)));
     }
-    ctx.slots.inject('settings.general.item',()=>ctx.slots.register({name:'settings.general.item',id:'gm-terraphim',order:56},Settings));
+    ctx.slots.inject('gm.settings.local-modules.item',()=>ctx.slots.register({name:'gm.settings.local-modules.item',id:'gm-terraphim',order:20},Settings));
   }};
 }});

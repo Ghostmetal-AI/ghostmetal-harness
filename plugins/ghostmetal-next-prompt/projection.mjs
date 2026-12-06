@@ -1,10 +1,9 @@
 // Derived, bounded read model. Never changes session events or model context.
+import { redactSecrets } from '../ghostmetal-assurance/security.mjs';
 export const KEY = 'gmNextPrompt';
 export const cut = (value, length) => String(value ?? '').slice(0, length);
 export function redact(value) {
-  return String(value ?? '').replace(/\b(?:gm1_|sk[-_]|ghp_|github_pat_|xox[baprs]-)[A-Za-z0-9._-]+/g, '[REDACTED]')
-    .replace(/\bBearer\s+[^\s"']+/gi, 'Bearer [REDACTED]')
-    .replace(/((?:api[_ -]?key|password|passwd|пароль|access[_ -]?token)\s*[:=]\s*)[^\r\n,;]+/gi, '$1[REDACTED]');
+  return redactSecrets(value);
 }
 export function contentText(content, limit = 2600) {
   let result = '';

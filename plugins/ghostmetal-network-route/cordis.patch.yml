@@ -1,0 +1,4 @@
+- insert:
+    - id: ghostmetal-network-route-ui
+      name: '@ghostmetal/harness-network-route'
+      config: {}

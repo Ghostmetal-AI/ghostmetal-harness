@@ -132,6 +132,6 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-connectors',factory:requir
           h('button',{type:'submit',disabled:busy,style:{...style,justifySelf:'start'}},t.save)),
         (error||state?.error)&&h('p',{role:'alert',style:{padding:'10px 12px',borderRadius:'var(--dsw-radius-sm, 6px)',border:'1px solid var(--dsw-alias-state-error-primary)',background:'var(--dsw-alias-interactive-bg-hover-danger)',color:'var(--dsw-alias-state-error-primary)',fontSize:13}},error||t.storeError));
     }
-    ctx.slots.inject('settings.general.item',()=>ctx.slots.register({name:'settings.general.item',id:'gm-connectors',order:55},Settings));
+    ctx.slots.inject('settings.section',()=>ctx.slots.register({name:'settings.section',id:'gm-connectors',order:30,label:()=>readLang()==='ru'?'Коннекторы (MCP)':'Connectors (MCP)'},Settings));
   }};
 }});

@@ -70,7 +70,7 @@ function renderer(){
     async selection(value){await until(()=>model===value&&['dock','settings'].every(k=>button(k).textContent.includes(value==='auto'?'Auto':value)),'settled preference');},
     alerts(){return [...document.querySelectorAll('[role="alert"]')].map(el=>el.textContent);},
     async mount(){
-      const Dock=slots.get('conversation.composer.dock'),Settings=slots.get('settings.general.item');
+      const Dock=slots.get('conversation.composer.dock'),Settings=slots.get('settings.models.footer');
       if(!Dock||!Settings)throw Error('NATIVE_SLOTS_NOT_REGISTERED');
       const useSession=selector=>selector({running:false});
       ReactDOM.createRoot(host('dock')).render(h(Dock,{sessionId:'synthetic-session',useSession}));

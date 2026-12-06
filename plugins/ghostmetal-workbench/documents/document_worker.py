@@ -50,8 +50,9 @@ def ocr_image(path, language='ru', timeout=60):
     if os.name != 'nt':
         raise DocumentError('ocr_unavailable', 'Windows OCR is unavailable on this platform.')
     cmd = ['powershell.exe', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(HERE/'windows-ocr.ps1'), '-ImagePath', str(path), '-Language', language]
+    ocr_env = {k: v for k, v in os.environ.items() if k.upper() in ('PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'PATHEXT', 'SYSTEMDRIVE', 'TEMP', 'TMP', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA')}
     try:
-        p = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout, env=ocr_env, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         result = json.loads(p.stdout.decode('utf-8-sig'))
     except subprocess.TimeoutExpired: raise DocumentError('ocr_timeout', 'Local OCR exceeded its deadline.')
     except (ValueError, OSError) as e: raise DocumentError('ocr_failed', 'Local OCR did not return valid output: '+str(e))

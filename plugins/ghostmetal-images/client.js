@@ -27,6 +27,8 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-images',factory:require=>{
       unavailable:'Unavailable',
       waitTurn:'Wait for the current response to finish.',
       sessionOnly:'Saved for this session only.',
+      defaultTitle:'Default image model',
+      defaultDesc:'Model used for generating and editing images unless overridden in a conversation.',
     },
     ru:{
       errLoad:'Не удалось загрузить или сохранить настройки изображений.',
@@ -44,6 +46,8 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-images',factory:require=>{
       unavailable:'Недоступна',
       waitTurn:'Дождитесь завершения текущего ответа.',
       sessionOnly:'Сохраняется до закрытия профиля.',
+      defaultTitle:'Модель изображений по умолчанию',
+      defaultDesc:'Модель для создания и редактирования изображений, если не выбрана другая в чате.',
     },
   };
   const checkIcon=()=>h('svg',{viewBox:'0 0 16 16',width:14,height:14,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,style:{display:'block',flexShrink:0}},
@@ -167,8 +171,14 @@ window.__ModuleLoader__.load({id:'@ghostmetal/harness-images',factory:require=>{
           state&&!state.persistent&&h('p',{role:'status',style:{margin:'6px 8px 2px',fontSize:11.5,lineHeight:'16px',color:'var(--dsw-alias-label-tertiary)'}},t.sessionOnly),
           error&&h('p',{role:'alert',style:{margin:'6px 8px 2px',fontSize:11.5,lineHeight:'16px',color:'var(--dsw-alias-state-error-primary)'}},error)));
     }
-    const DefaultPicker=()=>h(Picker,{globalOnly:true,placement:'below'});
+    function DefaultPicker() {
+      const t=COPY[useLang()];
+      return h('div',{'data-gm-image-default':true,style:{font:'14px/1.5 var(--dsw-font-family)',padding:'8px 0 4px',maxWidth:580,color:'var(--dsw-alias-label-primary)'}},
+        h('strong',{style:{display:'block',fontWeight:500,fontSize:15,marginBottom:4}},t.defaultTitle),
+        h('p',{style:{color:'var(--dsw-alias-label-secondary)',fontSize:13,margin:'0 0 10px'}},t.defaultDesc),
+        h(Picker,{globalOnly:true,placement:'below'}));
+    }
     ctx.slots.inject('conversation.composer.dock',()=>ctx.slots.register({name:'conversation.composer.dock',id:'gm-image-model',order:40},Picker));
-    ctx.slots.inject('settings.general.item',()=>ctx.slots.register({name:'settings.general.item',id:'gm-image-default',order:45},DefaultPicker));
+    ctx.slots.inject('settings.models.footer',()=>ctx.slots.register({name:'settings.models.footer',id:'gm-image-default',order:20},DefaultPicker));
   }};
 }});

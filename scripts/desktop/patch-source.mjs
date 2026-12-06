@@ -4,6 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import os from 'node:os';
 import {patchMandatoryStatus} from './mandatory-status.mjs';
+import {patchLinuxTray} from './linux-tray.mjs';
 import {patchAbsentUpdateSource} from './update-source.mjs';
 import {patchInstallerPages,patchInstallerTheme} from './installer-pages.mjs';
 import {patchInstallerRetention,patchInstallerConfiguration,patchInstallerEntry,patchInstallerLocale} from './installer-retention.mjs';
@@ -77,7 +78,7 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
    s=once(s,"protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],","protocols: [{ name: 'GhostMetal', schemes: ['ghostmetal'] }],");
    s=once(s,"productName: 'DeepSeek Harness',","productName: 'GhostMetal',");
    s=once(s,"NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',","NSMicrophoneUsageDescription: 'GhostMetal uses your microphone to transcribe speech into message drafts.',");
-   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
+   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal',\n      author: { name: 'GhostMetal' },\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
    s=once(s,'    asarUnpack: unpack,',"    // External Python processes cannot read ASAR; keep public plugin workers/assets physical.\n    asarUnpack: [...unpack, '**/dsh/plugins/**/*'],");
    // Keep the hash-verified GM Python worker layer untouched by @electron/osx-sign
    // (ad-hoc signing mutates .so/.dylib bytes and invalidates manifest.json hashes).
@@ -89,6 +90,7 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
  'apps/desktop/src/main.ts':s=>{
    s=patchMandatoryStatus(s);
    s=patchAbsentUpdateSource(s);
+   s=patchLinuxTray(s);
    s=once(s,"applicationName: 'DeepSeek Harness',","applicationName: 'GhostMetal',");
    s=once(s,"import { WELCOME_IPC, needsWelcome, type WelcomeNotice } from './welcome-api.ts'","import type { WelcomeNotice } from './welcome-api.ts'");
    for(const line of ['  let openedAttempt: string | undefined\n','  let returnedAttempt: string | undefined\n','  let previousAccountStatus: string | undefined\n','  let stopAccount: (() => void) | undefined\n'])s=once(s,line,'');

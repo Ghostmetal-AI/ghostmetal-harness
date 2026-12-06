@@ -38,8 +38,13 @@ export function bridgeConfig(id,value,{node=process.execPath}={}){
   // Native DSH limits serverName to 32 characters; full UUIDs exceed it.
   const common={serverName:connectorNamespace(id),toolCallTimeoutMs:90000,failOnStartupError:true,maxInstructionBytes:4096,
     reconnect:{initialDelayMs:1000,maxDelayMs:1000,maxAttempts:1}};
-  if(value.preset==='deepseek')return{...common,transport:'stdio',command:node,args:[fileURLToPath(new URL('./deepseek-server.mjs',import.meta.url))],
-    env:{DEEPSEEK_API_KEY:value.key},cwd:path.dirname(fileURLToPath(import.meta.url))};
+  if(value.preset==='deepseek'){
+    const proxyEnv={};
+    for(const k of ['HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','NO_PROXY','http_proxy','https_proxy','all_proxy','no_proxy'])if(process.env[k])proxyEnv[k]=process.env[k];
+    if(process.env.DSH_HOME)proxyEnv.GM_PROXY_SETTINGS_PATH=path.join(process.env.DSH_HOME,'performance','network-proxy.json');
+    return{...common,transport:'stdio',command:node,args:[fileURLToPath(new URL('./deepseek-server.mjs',import.meta.url))],
+      env:{...proxyEnv,DEEPSEEK_API_KEY:value.key},cwd:path.dirname(fileURLToPath(import.meta.url))};
+  }
   if(value.preset==='custom-stdio')return{...common,transport:'stdio',command:value.command,args:value.args,cwd:value.cwd,
     env:value.key?{[value.keyEnv]:value.key}:{}};
   const preset=PRESETS.find(x=>x.id===value.preset);
