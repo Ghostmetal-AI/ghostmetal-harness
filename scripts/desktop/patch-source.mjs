@@ -68,7 +68,7 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
    s=once(s,"protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],","protocols: [{ name: 'GhostMetal Preview', schemes: ['ghostmetal-preview'] }],");
    s=once(s,"productName: 'DeepSeek Harness',","productName: 'GhostMetal Preview',");
    s=once(s,"NSMicrophoneUsageDescription: 'DeepSeek Harness uses your microphone to transcribe speech into message drafts.',","NSMicrophoneUsageDescription: 'GhostMetal uses your microphone to transcribe speech into message drafts.',");
-   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal-preview',\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
+   s=once(s,'      dshDesktopAppId: appId,',"      dshDesktopAppId: appId,\n      name: 'ghostmetal-preview',\n      author: { name: 'GhostMetal' },\n      homepage: 'https://ghostmetal.io',\n      description: 'GhostMetal Desktop — Private AI. On hardware we own.',");
    s=once(s,'    asarUnpack: unpack,',"    // External Python processes cannot read ASAR; keep public plugin workers/assets physical.\n    asarUnpack: [...unpack, '**/dsh/plugins/**/*'],");
    // Keep the hash-verified GM Python worker layer untouched by @electron/osx-sign
    // (ad-hoc signing mutates .so/.dylib bytes and invalidates manifest.json hashes).
