@@ -158,20 +158,14 @@ def safe_url(raw, allow_private=False):
             # Only perform local DNS resolution when connecting directly; when a proxy is active,
             # let the proxy resolve public hostnames to avoid local DNS leaks.
             try:
-                now = time.monotonic()
-                record = DNS_CACHE.get(host)
-                if record and now - record[0] < 300:
-                    addresses = record[1]
-                else:
-                    progress("dns_lookup")
-                    lookup = DNS_POOL.submit(socket.getaddrinfo, host, value.port or (443 if value.scheme == "https" else 80), 0, socket.SOCK_STREAM)
-                    try:
-                        dns_budget = min(8, max(0.1, CURRENT_DEADLINE - time.monotonic())) if CURRENT_DEADLINE else 8
-                        addresses = {entry[4][0] for entry in lookup.result(timeout=dns_budget)}
-                    except FutureTimeout as exc:
-                        lookup.cancel()
-                        raise ReadError("dns_timeout", "Public hostname lookup exceeded its time budget.") from exc
-                    DNS_CACHE[host] = (now, addresses)
+                progress("dns_lookup")
+                lookup = DNS_POOL.submit(socket.getaddrinfo, host, value.port or (443 if value.scheme == "https" else 80), 0, socket.SOCK_STREAM)
+                try:
+                    dns_budget = min(8, max(0.1, CURRENT_DEADLINE - time.monotonic())) if CURRENT_DEADLINE else 8
+                    addresses = {entry[4][0] for entry in lookup.result(timeout=dns_budget)}
+                except FutureTimeout as exc:
+                    lookup.cancel()
+                    raise ReadError("dns_timeout", "Public hostname lookup exceeded its time budget.") from exc
                 if not addresses or any(not ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
                     raise ReadError("private_address", "Local and private network destinations are disabled.")
             except socket.gaierror as exc:

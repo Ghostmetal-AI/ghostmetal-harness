@@ -13,7 +13,7 @@ export const PRIMARY_PROJECT=null;
 export const DEFAULT_ROOTS=Object.freeze([]);
 const EXTENSIONS=new Set(['.pdf','.docx','.pptx','.xlsx','.txt','.md','.csv']);
 const EXCLUDE=new Set(['.git','.codex','.agents','node_modules','venv','.venv','__pycache__','cache','.cache','models']);
-const SECRETS=/(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\b(?:sk|ghp|gho|github_pat)[_-][a-z0-9_-]{16,}|\bbearer\s+[a-z0-9._~+\/-]{16,}|(?:api[_ -]?key|access[_ -]?token|password|пароль)\s*[:=]\s*["']?[^\s"']{8,})/i;
+const SECRETS=/(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?<![a-z0-9_-])gm1_[a-z0-9_-]{10,}|\b(?:sk|ghp|gho|ghs|github_pat|hf|xox[baprs])[_-][a-z0-9_-]{10,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^/\s:@]+:[^/\s@]+@|\bbearer\s+[a-z0-9._~+\/-]{12,}|(?:api[_ -]?key|access[_ -]?token|password|пароль)\s*[:=]\s*["']?[^\s"']{8,})/i;
 const STOP=new Set('и в на для с к по из а от у о об это что как где когда который the a an and or in of for to is are be i you'.split(' '));
 export function normalizePath(value){let p=path.resolve(value);try{p=fs.realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 function inside(p,root){const rel=path.relative(root,p);return !rel || (!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel));}

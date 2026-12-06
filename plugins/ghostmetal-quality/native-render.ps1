@@ -18,6 +18,8 @@ $previous=@(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue | ForEach-O
 $app=$null; $pres=$null; $opened=$false; $slides=@()
 try {
   $app=New-Object -ComObject PowerPoint.Application
+  # Force-disable VBA macros and ActiveX controls (msoAutomationSecurityForceDisable = 3).
+  $app.AutomationSecurity=3
   $existing=@(); foreach($p in $app.Presentations){$existing+= [string]$p.FullName}
   if ($existing -contains $snapshot) {throw 'SNAPSHOT_ALREADY_OPEN'}
   $pres=$app.Presentations.Open($snapshot,-1,0,0)

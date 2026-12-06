@@ -1,12 +1,51 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {externalResourcePath} from './resources.mjs';
 import {isStrictStatusRequest} from './status-command.mjs';
 import {sanitizedChildEnv,assertPathWithinRoots} from '../ghostmetal-assurance/security.mjs';
+
+function rejectExternalOoxmlRelationships(filePath){
+  const buf=fs.readFileSync(filePath);
+  let eocd=-1;
+  for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){
+    if(buf.readUInt32LE(i)===0x06054b50){eocd=i;break;}
+  }
+  if(eocd<0)return;
+  const cdSize=buf.readUInt32LE(eocd+12);
+  const cdOffset=buf.readUInt32LE(eocd+16);
+  let pos=cdOffset;
+  const end=Math.min(buf.length,cdOffset+cdSize);
+  while(pos+46<=end&&buf.readUInt32LE(pos)===0x02014b50){
+    const method=buf.readUInt16LE(pos+10);
+    const compSize=buf.readUInt32LE(pos+20);
+    const uncompSize=buf.readUInt32LE(pos+24);
+    const nameLen=buf.readUInt16LE(pos+28);
+    const extraLen=buf.readUInt16LE(pos+30);
+    const commentLen=buf.readUInt16LE(pos+32);
+    const localHeaderOffset=buf.readUInt32LE(pos+42);
+    const name=buf.subarray(pos+46,pos+46+nameLen).toString('utf8');
+    pos+=46+nameLen+extraLen+commentLen;
+    if(!/\.rels$/i.test(name))continue;
+    if(uncompSize>2*1024*1024||localHeaderOffset+30>buf.length)continue;
+    const lNameLen=buf.readUInt16LE(localHeaderOffset+26);
+    const lExtraLen=buf.readUInt16LE(localHeaderOffset+28);
+    const dataStart=localHeaderOffset+30+lNameLen+lExtraLen;
+    const slice=buf.subarray(dataStart,Math.min(buf.length,dataStart+compSize));
+    let xmlText='';
+    try{
+      const raw=method===0?slice:method===8?zlib.inflateRawSync(slice,{maxOutputLength:2*1024*1024}):null;
+      if(raw)xmlText=raw.toString('utf8');
+    }catch{continue;}
+    if(/TargetMode\s*=\s*["']External["']/i.test(xmlText)){
+      throw Object.assign(new Error(`OOXML archive contains external relationship (${name}); external TargetMode links are blocked before native Office COM rendering.`),{code:'PPTX_EXTERNAL_RELATIONSHIP_FORBIDDEN'});
+    }
+  }
+}
 
 const execFileAsync=promisify(execFile);
 const VERSION='pptx-native-visual-v3';
@@ -119,6 +158,7 @@ export class PresentationGate{
         cached=false;fs.mkdirSync(folder,{recursive:true});const snapshot=path.join(folder,`snapshot-${crypto.randomUUID()}.pptx`);fs.copyFileSync(file,snapshot);
         try{
           if(hash(snapshot)!==sourceHash)throw new Error('PPTX_CHANGED_DURING_SNAPSHOT');
+          rejectExternalOoxmlRelationships(snapshot);
           const native=await this.render(snapshot,folder,sourceHash);
           if(native.engine!=='Microsoft PowerPoint'||native.source_sha256!==sourceHash||native.count!==native.slides?.length||native.count<1||native.slides.some((s,i)=>s.slide!==i+1))throw new Error('INCOMPLETE_NATIVE_AUDIT');
           const a={...native,version:VERSION,created_at:new Date().toISOString(),issues:geometryIssues(native)};

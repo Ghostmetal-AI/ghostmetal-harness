@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
@@ -98,10 +99,12 @@ export function apply(ctx,config={}) {
     if (task && task.teamId!==String(membership.id)) throw unavailable('Task belongs to a different Team','TEAM_MISMATCH');
     const cwd=exec.agent?.session?.header?.cwd ?? exec.agent?.options?.cwd;
     if (!cwd) throw unavailable('Calling Agent workspace is unavailable','WORKSPACE_UNAVAILABLE');
-    const workspaceRoot=path.resolve(cwd);
-    const key=shortHash(workspaceRoot+'\0'+membership.id+'\0'+owner);
+    let workspaceRoot=path.resolve(cwd);
+    try { workspaceRoot=fs.realpathSync.native(workspaceRoot); } catch {}
+    const canonicalRoot=process.platform==='win32'||process.platform==='darwin' ? workspaceRoot.toLowerCase() : workspaceRoot;
+    const key=shortHash(canonicalRoot+'\0'+membership.id+'\0'+owner);
     if (!ledgers.has(key)) ledgers.set(key,new ArtifactLedger({
-      stateDir:path.join(stateDir,'ledgers',shortHash(workspaceRoot+'\0'+membership.id)),workspaceRoot,
+      stateDir:path.join(stateDir,'ledgers',shortHash(canonicalRoot+'\0'+membership.id)),workspaceRoot,
       getTask:async(teamId,taskId)=>{
         const currentMembership=resolveMembership(service,exec.agent);
         if (String(currentMembership.id)!==teamId) throw unavailable('Team membership changed','TEAM_MISMATCH');

@@ -4,6 +4,10 @@ import { Journal, AssuranceError, atomicWrite, fileHash, managedPath, requireHas
 export { AssuranceError, sha256 } from './storage.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
+function canonicalRelativeKey(workspaceRoot, targetPath) {
+  const rel = path.relative(workspaceRoot, targetPath).replaceAll('\\', '/');
+  return process.platform === 'win32' || process.platform === 'darwin' ? rel.toLowerCase() : rel;
+}
 function taskRef(task) {
   if (!task || !Number.isInteger(task.revision) || task.revision < 0) throw new AssuranceError('INVALID_INPUT', 'task.revision must be a nonnegative integer');
   return { teamId: requireString(task.teamId, 'teamId', 200), taskId: requireString(task.taskId, 'taskId', 200), revision: task.revision };
@@ -34,7 +38,8 @@ export class ArtifactLedger {
       const target = await managedPath(this.workspaceRoot, relativePath);
       const actual = await fileHash(target);
       if (actual !== expectedHash) throw new AssuranceError('STALE_ARTIFACT', 'Workspace content changed before binding', { actual, expectedHash });
-      const id = sha256(`${ref.teamId}\0${relativePath}`);
+      const canonicalRel = canonicalRelativeKey(this.workspaceRoot, target);
+      const id = sha256(`${ref.teamId}\0${canonicalRel}`);
       const old = (await this.state()).artifacts[id];
       if (old?.pendingPublish) throw new AssuranceError('RECOVERY_REQUIRED', 'Pending publication must be recovered first');
       if (old?.owner && (old.owner !== owner || old.task.taskId !== ref.taskId)) throw new AssuranceError('ARTIFACT_OWNED', 'Artifact belongs to another owner/task');
