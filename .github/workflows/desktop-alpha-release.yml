@@ -84,6 +84,9 @@ jobs:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: node scripts/desktop/ci.mjs
+      - name: Disable Spotlight indexing on macOS runner to prevent DMG detach races
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off || true
       - name: Build native macOS installer in isolated Keychain session
         if: runner.os == 'macOS'
         env:

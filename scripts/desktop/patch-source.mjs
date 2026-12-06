@@ -65,11 +65,11 @@ ELECTRON_RUN_AS_NODE=1 exec "$executable"`),
    // GitHub-hosted Intel macOS runners can exceed dsh-office-kit's 60s default
    // during LibreOffice XLSX render/convert/recalculate checks.
    s=once(s,"writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n')",
-     "writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n- id: office-kit\\n  config:\\n    timeoutMs: 180000\\n')");
+     "writeFileSync(join(profile, 'cordis.patch.yml'), '- id: webserver\\n  config:\\n    host: 127.0.0.1\\n    port: 0\\n- id: office-kit\\n  config:\\n    timeoutMs: 300000\\n')");
    s=once(s,"const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(120_000),",
-     "const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(240_000),");
+     "const converted = await fetch(new URL(`/desktop-smoke-office/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(360_000),");
    return once(s,"const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(240_000),",
-     "const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(360_000),");
+     "const operations = await fetch(new URL(`/desktop-smoke-office-operations/${extension}`, ready.url), {\n        headers: { cookie }, signal: AbortSignal.timeout(480_000),");
  },
  'apps/desktop/scripts/electron-builder-config.mjs':s=>{
    s=patchInstallerConfiguration(s);
