@@ -605,8 +605,9 @@ window.__ModuleLoader__.load({
           () => editTarget,
         );
 
-        async function call(method, args = {}) {
-          const reply = await ctx.connection.rpc.call('/api', `gmWorkspaceContext/${method}`, { args });
+        async function call(method, payload) {
+          const wire = payload === undefined ? {} : { args: payload };
+          const reply = await ctx.connection.rpc.call('/api', `gmWorkspaceContext/${method}`, { args: wire });
           if (!reply.ok) throw Error(reply.error?.message || COPY[readLang()].errRpc);
           return reply.value;
         }
