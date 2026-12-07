@@ -33,8 +33,16 @@ export function startTelemetry({outputPath,limit=32,readContext=()=>undefined}={
   else if(r.transportStatus==='completed'&&meta.scoped)r.status='unknown';
   else r.status=r.transportStatus;
  };
+ const isGhostMetalApiOrigin = origin => {
+  try {
+    const parsed = new URL(String(origin ?? ''));
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.hostname.toLowerCase() === 'api.ghostmetal.io';
+  } catch {
+    return false;
+  }
+ };
  const create=p=>{
-  if(!p.request||p.request.method!=='POST'||!String(p.request.origin).includes('api.ghostmetal.io')||!String(p.request.path).startsWith('/v1/chat/completions'))return;
+  if(!p.request||p.request.method!=='POST'||!isGhostMetalApiOrigin(p.request.origin)||!String(p.request.path).startsWith('/v1/chat/completions'))return;
   const scope=readContext(),scoped=scope!==null&&typeof scope==='object';
   let group=scoped?groups.get(scope):undefined;
   if(scoped&&!group){group={id:crypto.randomUUID(),attempt:0,current:null,finish:null};groups.set(scope,group);}

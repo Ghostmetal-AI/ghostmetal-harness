@@ -59,7 +59,18 @@ def safe_entries(archive):
 def xml_paragraphs(archive, info, namespace):
     if info.file_size > MAX_XML:
         reject("OFFICE_XML_LIMIT", "Office text XML exceeds the per-part size limit.")
-    data = archive.read(info)
+    chunks = []
+    total = 0
+    with archive.open(info, "r") as stream:
+        while True:
+            chunk = stream.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_XML:
+                reject("OFFICE_XML_LIMIT", "Office text XML stream exceeds the per-part size limit.")
+            chunks.append(chunk)
+    data = b"".join(chunks)
     if len(data) != info.file_size:
         reject("OFFICE_ZIP_INCONSISTENT", "Office ZIP entry size is inconsistent.")
     # Markup is ASCII in UTF-8/16/32. Removing NULs also detects declarations in

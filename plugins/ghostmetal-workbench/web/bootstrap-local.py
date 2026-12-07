@@ -35,10 +35,19 @@ while queue:
             continue
         queue.append(dep)
     if name not in seen:
+        dist_root = Path(dist._path).parent.resolve() if getattr(dist, "_path", None) else None
         for relative in dist.files or []:
             if ".." in relative.parts or relative.is_absolute():
                 continue
-            source = Path(dist.locate_file(relative)).resolve()
+            located = Path(dist.locate_file(relative))
+            if located.is_symlink():
+                raise RuntimeError(f"Refusing symlink inside distribution {name}: {relative}")
+            source = located.resolve()
+            if dist_root is not None:
+                try:
+                    source.relative_to(dist_root)
+                except ValueError as exc:
+                    raise RuntimeError(f"Distribution file escapes site-packages: {relative}") from exc
             target = destination.joinpath(*relative.parts)
             if source.is_file():
                 target.parent.mkdir(parents=True, exist_ok=True)

@@ -14,10 +14,13 @@ export function createRedactor({ environment = process.env, maxContentChars = nu
   const cleanString = value => {
     let text = value;
     for (const secret of secrets) text = text.split(secret).join('[REDACTED]');
-    text = text.replace(/(?<![A-Za-z0-9_-])gm1_[A-Za-z0-9_-]{10,4092}(?![A-Za-z0-9_-])/g, '[REDACTED]')
+    text = text.replace(/-----BEGIN [^-]*(?:PRIVATE KEY|CERTIFICATE)-----[\s\S]*?-----END [^-]+-----/g, '[REDACTED]')
+      .replace(/(?<![A-Za-z0-9_-])gm1_[A-Za-z0-9_-]{10,4092}(?![A-Za-z0-9_-])/g, '[REDACTED]')
       .replace(/\bBearer\s+[A-Za-z0-9._~+\/-]+=*/gi, 'Bearer [REDACTED]')
-      .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{15,})\b/g, '[REDACTED]')
-      .replace(/((?:api[_-]?key|password|access[_-]?token|refresh[_-]?token)\s*[=:]\s*["']?)[^\s"',;]+/gi, '$1[REDACTED]');
+      .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{15,}|github_pat_[A-Za-z0-9_]{15,}|hf_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[A-Z0-9]{16})\b/g, '[REDACTED]')
+      .replace(/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[REDACTED]')
+      .replace(/((?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp):\/\/[^/\s:@]+:)[^/\s@]+@/gi, '$1[REDACTED]@')
+      .replace(/((?:api[_-]?key|password|passwd|access[_-]?token|refresh[_-]?token)\s*[=:]\s*["']?)[^\s"',;]+/gi, '$1[REDACTED]');
     if (Number.isInteger(maxContentChars) && maxContentChars > 0 && text.length > maxContentChars) {
       truncated = true; return text.slice(0,maxContentChars)+'\n[TRACE_TRUNCATED]';
     }

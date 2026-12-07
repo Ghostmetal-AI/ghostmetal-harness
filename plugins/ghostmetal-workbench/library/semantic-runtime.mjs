@@ -12,9 +12,10 @@ export function cosine(a,b) {
 }
 /** CPU multilingual embeddings; document texts remain on this machine. Only model weights download. */
 export class SemanticEngine {
-  constructor({cacheDir, model=MODEL, maxCache=3000, cpuThreads=2}={}) {
+  constructor({cacheDir, model=MODEL, maxCache=3000, cpuThreads=2, allowRemoteModels=false, allowArbitraryRemoteModels=false}={}) {
     this.cacheDir=cacheDir ?? path.join(path.dirname(fileURLToPath(import.meta.url)),'models');
     this.model=model; this.maxCache=maxCache; this.cache=new Map();
+    this.allowRemoteModels=allowRemoteModels===true && (model===MODEL || allowArbitraryRemoteModels===true);
     this.cpuThreads=Math.max(1,Math.min(4,Math.trunc(cpuThreads)||2));
     this.state={mode:'not_loaded',model,local:true,dimensions:384,error:null,download:null};
   }
@@ -26,7 +27,7 @@ export class SemanticEngine {
       try {
         const resolved=require.resolve('@huggingface/transformers',{paths:[path.join(path.dirname(require.resolve('./semantic.mjs')),'deps')]});
         const imported=await import(pathToFileURL(resolved).href); const {pipeline,env}=imported.default??imported;
-        env.cacheDir=this.cacheDir; env.allowRemoteModels=true;
+        env.cacheDir=this.cacheDir; env.allowRemoteModels=this.allowRemoteModels;
         this.extractor=await pipeline('feature-extraction',this.model,{device:'cpu',dtype:'q8',session_options:{intraOpNumThreads:this.cpuThreads,interOpNumThreads:1,executionMode:'sequential'},progress_callback:(x)=>{this.state.download={status:x.status,file:x.file,progress:x.progress};}});
         this.state.mode='ready'; this.state.download=null; this.state.error=null; return this;
       } catch(error){this.state.mode='lexical_fallback'; this.state.error=String(error.message).slice(0,600); throw error;}

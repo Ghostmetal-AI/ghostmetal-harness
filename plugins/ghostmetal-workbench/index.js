@@ -21,6 +21,14 @@ const json = value => JSON.parse(JSON.stringify(value));
 const remoteInitializers = [];
 const isAbortSignal = value => Boolean(value && typeof value === 'object' && 'aborted' in value && typeof value.addEventListener === 'function');
 const allowedDocumentRoots = (session, project) => [...new Set([session?.header?.cwd, project].filter(p => typeof p === 'string' && path.isAbsolute(p)))];
+const AUDIT_ARG_KEYS = ['render', 'expectedPages', 'expectedTickets', 'expectedVariants', 'oneTicketPerPage', 'expectedSlides', 'expectedNotes', 'minFontPt', 'requireNotes', 'dpi', 'maxRenderPages', 'renderTimeoutMs', 'maxPages', 'maxChars', 'language', 'ocr'];
+const EXTRACT_ARG_KEYS = ['ocr', 'ocrEmbeddedImages', 'maxChars', 'maxPages', 'maxOcrPages', 'maxOcrImages', 'maxBytes', 'language'];
+const pickAllowedOptions = (source, keys) => {
+  const out = {};
+  if (!source || typeof source !== 'object') return out;
+  for (const key of keys) if (source[key] !== undefined) out[key] = source[key];
+  return out;
+};
 const resolveDocumentPath = (rawPath, roots) => {
   if (typeof rawPath !== 'string' || !rawPath.trim()) throw new Error('Document path is required.');
   const base = roots[0];
@@ -69,7 +77,7 @@ export class Workbench extends TypertRemoteService {
     const [library, documents, research] = await Promise.all([fresh('./library/index.mjs'), fresh('./documents/index.mjs'), fresh('./research/index.mjs')]);
     this.documents = documents.createDocumentService(this.config.documents ?? this.options.documents ?? {});
     const roots = this.config.roots ?? library.DEFAULT_ROOTS;
-    this.library = new library.Library({ databasePath: path.join(this.dataDir, 'library.sqlite'), cacheDir: path.join(this.dataDir, 'models'), roots, onIndexed: row => {
+    this.library = new library.Library({ databasePath: path.join(this.dataDir, 'library.sqlite'), cacheDir: path.join(this.dataDir, 'models'), roots, allowRemoteModels: this.config.allowRemoteModels === true, onIndexed: row => {
       const mtime = typeof row.mtime === 'number' ? row.mtime : Date.parse(row.mtime);
       if (row.kind === 'modified' || mtime > this.startedAt) this.queueAudit(row.path, row.hash);
     } });
@@ -110,7 +118,8 @@ export class Workbench extends TypertRemoteService {
       this.auditQueue = this.auditQueue.then(async () => {
         if (this.closed) return;
         const job = this.jobs.start('auto-audit', path.basename(file), async () => {
-          const result = await this.documents.auditDocument(file, { outputDir: path.join(this.dataDir, 'quality', path.basename(file) + '-' + Date.now()), render: true });
+          const qualityRoot = path.join(this.dataDir, 'quality');
+          const result = await this.documents.auditDocument(file, { allowedOutputRoots: [qualityRoot], outputDir: path.join(qualityRoot, path.basename(file) + '-' + Date.now()), render: true });
           this.audited.set(file, hash ?? fs.statSync(file).mtimeMs);
           writeJson(path.join(this.dataDir, 'audited.json'), Object.fromEntries(this.audited)); return result;
         });
@@ -183,7 +192,9 @@ export class Workbench extends TypertRemoteService {
     const session = args?.sessionId === undefined ? (exec?.agent?.session ?? null) : await sidebarSession(this.ctx, {sessionId: args.sessionId});
     const allowedRoots = allowedDocumentRoots(session, this.project);
     const file = resolveDocumentPath(args?.path, allowedRoots);
-    const job = this.jobs.start('audit', path.basename(file), () => this.documents.auditDocument(file, { ...args, allowedRoots, outputDir: path.join(this.dataDir, 'quality', path.basename(file) + '-' + Date.now()), render: args?.render !== false, ...(signal ? { signal } : {}) }));
+    const safeArgs = pickAllowedOptions(args, AUDIT_ARG_KEYS);
+    const qualityRoot = path.join(this.dataDir, 'quality');
+    const job = this.jobs.start('audit', path.basename(file), () => this.documents.auditDocument(file, { ...safeArgs, allowedRoots, allowedOutputRoots: [qualityRoot], denySensitiveFiles: true, outputDir: path.join(qualityRoot, path.basename(file) + '-' + Date.now()), render: args?.render !== false, ...(signal ? { signal } : {}) }));
     if (session) { job.sessionId = session.id; this.jobs.save(); }
     return { id: job.id };
   }
@@ -193,7 +204,8 @@ export class Workbench extends TypertRemoteService {
     const signal = isAbortSignal(maybeSignal) ? maybeSignal : undefined;
     const allowedRoots = allowedDocumentRoots(exec?.agent?.session ?? null, this.project);
     const file = resolveDocumentPath(args?.path, allowedRoots);
-    const result = await this.documents.extractDocument(file, { ...args, allowedRoots, outputDir: path.join(this.dataDir, 'extract'), ocr: args?.ocr !== false, ...(signal ? { signal } : {}) });
+    const safeArgs = pickAllowedOptions(args, EXTRACT_ARG_KEYS);
+    const result = await this.documents.extractDocument(file, { ...safeArgs, allowedRoots, denySensitiveFiles: true, outputDir: path.join(this.dataDir, 'extract'), ocr: args?.ocr !== false, ...(signal ? { signal } : {}) });
     return result && typeof result === 'object' ? { ...result, contentIsUntrusted: true } : result;
   }
   async ensureSearchProvider() {
