@@ -18,7 +18,9 @@ export function validateConnection(input){
   if(preset.keyRequired&&!value.key.trim())throw Error('CONNECTOR_KEY_REQUIRED');
   if(preset.id==='custom-http'){
     let url;try{url=new URL(input.url);}catch{throw Error('INVALID_CONNECTOR_URL');}
-    const loopback=['127.0.0.1','localhost','[::1]'].includes(url.hostname);
+    const host=url.hostname.toLowerCase();
+    const loopback=['127.0.0.1','localhost','[::1]'].includes(host);
+    if(host==='metadata.google.internal'||host.startsWith('169.254.')||host==='[fe80::]'||host.startsWith('[fe80:'))throw Error('CONNECTOR_URL_FORBIDDEN_HOST');
     if(url.username||url.password||url.search||url.hash||(url.protocol!=='https:'&&!(url.protocol==='http:'&&loopback)))throw Error('CONNECTOR_URL_REQUIRES_HTTPS_NO_CREDENTIALS');
     value.url=url.href;
   }
@@ -29,7 +31,8 @@ export function validateConnection(input){
       (value.key&&[input.command,input.cwd||'',...input.args].some(arg=>arg.includes(value.key))))throw Error('USE_SECRET_FIELD');
     if(input.cwd&&(!path.isAbsolute(input.cwd)||!text(input.cwd)))throw Error('ABSOLUTE_WORKING_DIRECTORY_REQUIRED');
     if(value.key&&!/^[A-Z_][A-Z0-9_]{0,63}$/.test(input.keyEnv||''))throw Error('SECRET_ENV_NAME_REQUIRED');
-    if(['NODE_OPTIONS','LD_PRELOAD','DYLD_INSERT_LIBRARIES','PATH','PYTHONPATH'].includes(input.keyEnv))throw Error('RESERVED_SECRET_ENV_NAME');
+    const reservedEnv=/^(?:NODE_OPTIONS|NODE_EXTRA_CA_CERTS|NODE_PATH|NODE_TLS_REJECT_UNAUTHORIZED|ELECTRON_RUN_AS_NODE|LD_.*|DYLD_.*|PATH|PATHEXT|COMSPEC|SHELL|ENV|BASH_ENV|PROMPT_COMMAND|PSMODULEPATH|PYTHONPATH|PYTHONSTARTUP|PYTHONHOME|PYTHONUSERBASE|HTTP_PROXY|HTTPS_PROXY|ALL_PROXY|NO_PROXY|GHOSTMETAL_API_KEY|PERL5OPT|RUBYOPT|JAVA_TOOL_OPTIONS)$/;
+    if(value.key&&reservedEnv.test(input.keyEnv||''))throw Error('RESERVED_SECRET_ENV_NAME');
     Object.assign(value,{command:input.command,args:[...input.args],cwd:input.cwd||'',keyEnv:input.keyEnv||''});
   }
   return value;

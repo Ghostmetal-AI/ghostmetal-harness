@@ -13,7 +13,7 @@ export const PRIMARY_PROJECT=null;
 export const DEFAULT_ROOTS=Object.freeze([]);
 const EXTENSIONS=new Set(['.pdf','.docx','.pptx','.xlsx','.txt','.md','.csv']);
 const EXCLUDE=new Set(['.git','.codex','.agents','node_modules','venv','.venv','__pycache__','cache','.cache','models']);
-const SECRETS=/(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|\b(?:sk|ghp|gho|github_pat)[_-][a-z0-9_-]{16,}|\bbearer\s+[a-z0-9._~+\/-]{16,}|(?:api[_ -]?key|access[_ -]?token|password|пароль)\s*[:=]\s*["']?[^\s"']{8,})/i;
+const SECRETS=/(?:-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----|(?<![a-z0-9_-])gm1_[a-z0-9_-]{10,}|\b(?:sk|ghp|gho|ghs|github_pat|hf|xox[baprs])[_-][a-z0-9_-]{10,}|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b|(?:https?|postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^/\s:@]+:[^/\s@]+@|\bbearer\s+[a-z0-9._~+\/-]{12,}|(?:api[_ -]?key|access[_ -]?token|password|пароль)\s*[:=]\s*["']?[^\s"']{8,})/i;
 const STOP=new Set('и в на для с к по из а от у о об это что как где когда который the a an and or in of for to is are be i you'.split(' '));
 export function normalizePath(value){let p=path.resolve(value);try{p=fs.realpathSync.native(p);}catch{}return process.platform==='win32'?p.toLowerCase():p;}
 function inside(p,root){const rel=path.relative(root,p);return !rel || (!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel));}
@@ -27,12 +27,12 @@ async function defaultExtract(file,options){const {extractDocument}=await import
 function locatorText(locator={}){return locator.page?`page ${locator.page}`:locator.slide?`slide ${locator.slide}`:locator.sheet?`sheet ${locator.sheet}${locator.cellRange?' '+locator.cellRange:''}`:locator.type==='paragraph'?`paragraph ${locator.number??''}`:JSON.stringify(locator);}
 /** Persistent per-project content library. All extraction is confined to explicitly configured canonical roots. */
 export class Library {
-  constructor({databasePath,roots=DEFAULT_ROOTS,cacheDir,extractor=defaultExtract,semantic,onIndexed,maxFiles=10000,maxFileBytes=80*1024*1024,debounceMs=1800,reconcileMs=300000}={}) {
+  constructor({databasePath,roots=DEFAULT_ROOTS,cacheDir,extractor=defaultExtract,semantic,allowRemoteModels=false,onIndexed,maxFiles=10000,maxFileBytes=80*1024*1024,debounceMs=1800,reconcileMs=300000}={}) {
     if(!databasePath)throw new TypeError('databasePath is required');
     if(databasePath!==':memory:')fs.mkdirSync(path.dirname(databasePath),{recursive:true});
     this.roots=roots.map(r=>({project:normalizePath(r.project),path:normalizePath(r.path)}));
     if(this.roots.some(r=>r.path===path.parse(r.path).root))throw new Error('Filesystem root is not an allowed library scope');
-    this.extractor=extractor;this.semantic=semantic??new SemanticEngine({cacheDir:cacheDir??path.join(HERE,'models')});this.onIndexed=onIndexed;
+    this.extractor=extractor;this.semantic=semantic??new SemanticEngine({cacheDir:cacheDir??path.join(HERE,'models'),allowRemoteModels});this.onIndexed=onIndexed;
     this.maxFiles=maxFiles;this.maxFileBytes=maxFileBytes;this.debounceMs=debounceMs;this.reconcileMs=reconcileMs;
     this.db=new DatabaseSync(databasePath);this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     if(this.db.prepare('PRAGMA user_version').get().user_version>1)throw new Error('Document library schema is newer than this plugin');

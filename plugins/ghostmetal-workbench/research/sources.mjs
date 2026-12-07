@@ -1,13 +1,33 @@
 const MAX_BODY = 4 * 1024 * 1024;
+async function readBoundedText(response, limit = MAX_BODY) {
+  if (response.body && typeof response.body.getReader === 'function') {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        throw new Error('Bibliography response exceeds size limit');
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  }
+  const text = await response.text();
+  if (text.length > limit) throw new Error('Bibliography response exceeds size limit');
+  return text;
+}
 export function normalizeDoi(value = '') {
   return String(value).trim().replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').replace(/^doi:\s*/i, '').toLowerCase();
 }
 export const plain = value => String(value || '').replace(/<[^>]*>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 export async function getJson(url, {fetchImpl = fetch, timeoutMs = 30000} = {}) {
-  const response = await fetchImpl(url, {headers:{Accept:'application/json','User-Agent':'GMResearchWorkbench/1.0 (local scientific reference validation)'},signal:AbortSignal.timeout(timeoutMs)});
+  const response = await fetchImpl(url, {redirect:'error',headers:{Accept:'application/json','User-Agent':'GMResearchWorkbench/1.0 (local scientific reference validation)'},signal:AbortSignal.timeout(timeoutMs)});
   if (!response.ok) throw new Error('Bibliography HTTP ' + response.status);
-  const text = await response.text();
-  if (text.length > MAX_BODY) throw new Error('Bibliography response exceeds size limit');
+  const text = await readBoundedText(response, MAX_BODY);
   return JSON.parse(text);
 }
 function fromEuropePmc(r) {
@@ -60,10 +80,9 @@ async function readPmcText(source,query,options) {
   if(!/^PMC\d+$/.test(source.pmcid || ''))return source;
   const url='https://www.ebi.ac.uk/europepmc/webservices/rest/'+source.pmcid+'/fullTextXML';
   try{
-    const response=await (options.fetchImpl || fetch)(url,{headers:{Accept:'application/xml'},signal:AbortSignal.timeout(options.fullTextTimeoutMs || 20000)});
+    const response=await (options.fetchImpl || fetch)(url,{redirect:'error',headers:{Accept:'application/xml'},signal:AbortSignal.timeout(options.fullTextTimeoutMs || 20000)});
     if(!response.ok)throw new Error('Full text HTTP '+response.status);
-    const xml=await response.text();
-    if(xml.length>MAX_BODY)throw new Error('Full text exceeds bounded read size');
+    const xml=await readBoundedText(response, MAX_BODY);
     const excerpts=extractPmcParagraphs(xml,query).map(p=>({locator:source.pmcid+': full text paragraph '+p.paragraph,text:p.text}));
     if(!excerpts.length)throw new Error('No machine-readable body paragraphs');
     return {...source,readScope:'abstract and selected full text paragraphs',fullTextUrl:url,excerpts,

@@ -11,7 +11,7 @@ const localReadTools = new Set([
   'artifact_status', 'assurance_status', 'quality_runtime', 'get_goal',
   'job_list', 'job_output', 'list_agents', 'team_task_get', 'team_task_list',
   'read_mcp_resource', 'list_mcp_resources', 'list_mcp_resource_templates',
-  'image_models', 'image_quote', 'ask_user_question', 'todo_write',
+  'image_models', 'image_quote', 'ask_user_question',
 ]);
 const networkReadTools = new Set([
   'web_search_local', 'web_fetch', 'web_search', 'web_read_page',
@@ -26,7 +26,7 @@ const untrustedContentSources = new Set([
 const outboundNetworkTools = new Set([
   'web_read_page', 'web_search_local', 'web_fetch', 'web_search', 'research_verify',
 ]);
-const shellTools = new Set(['pwsh', 'bash', 'Bash']);
+const shellTools = new Set(['pwsh', 'PowerShell', 'bash', 'Bash']);
 export const guidance = 'The current task explicitly forbids writing files and external data exfiltration. Read and compute locally without creating, editing, deleting or moving files, including temporary scripts and reports, and without sending local data to external web endpoints. Use a bounded shell command that reads inputs and prints results to stdout; respect the shell and sandbox actually available on this platform. Use only verified installed tools and interpreters. Do not work around a denied action through another tool or permission escalation. Finish with the observed result; never substitute an intention for execution.';
 
 function humanText(message) {
@@ -38,6 +38,8 @@ function humanText(message) {
 // blockquotes supplied by plugins or pasted documents cannot grant access.
 export function requestIntent(text) {
   const prose = String(text).replace(/```[\s\S]*?```/g, '')
+    .replace(/`[^`\n]*`/g, '')
+    .replace(/(?<![\p{L}\p{N}])'[^'\n]{1,400}'(?![\p{L}\p{N}])/gu, '')
     .replace(/^(?:\s*>.*)$/gm, '')
     .replace(/\s+/g, ' ').trim().toLowerCase();
   const mutation = '(?:редактируй|изменяй|меняй|записывай|создавай|пиши|сохраняй|удаляй|трогай|перезаписывай|вноси)';
@@ -125,7 +127,7 @@ export function apply(ctx) {
     if (shellTools.has(exec.name)) {
       // Shell aliases are provided by the agent preset, not the root scope.
       const shell = exec.agent?.ctx ? exec.agent.ctx.get('shell') : ctx.shell;
-      if (shell?.sandboxMode !== undefined) return;
+      if (shell?.sandboxMode !== undefined && shell.sandboxMode !== 'danger-full-access') return;
       return 'READ_ONLY_REQUEST: команда требует доступной песочницы чтения.';
     }
     return `READ_ONLY_REQUEST: инструмент ${exec.name} может записывать файлы. Используй чтение или команду PowerShell без записи.`;
