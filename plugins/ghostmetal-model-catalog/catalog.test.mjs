@@ -97,6 +97,8 @@ test('new routes use api_default_max_tokens when advertised and preserve explici
   assert.equal(catalog[0].api_default_max_tokens,16384);
   assert.deepEqual(normalizeCatalog({data:catalog}),catalog);
   assert.equal(mergeNativeModels([],catalog)[0].maxTokens,16384);
+  assert.equal(mergeNativeModels([{id:'deepseek-4.1',maxTokens:8192}],catalog)[0].maxTokens,16384);
+  assert.equal(mergeNativeModels([{id:'deepseek-4.1',maxTokens:4096}],catalog)[0].maxTokens,4096);
   assert.equal(mergeNativeModels([{id:'deepseek-4.1',maxTokens:65536}],catalog)[0].maxTokens,65536);
   const capped=normalizeCatalog({data:[{...source,api_default_max_tokens:99999,top_provider:{max_completion_tokens:32768}}]});
   assert.equal(mergeNativeModels([],capped)[0].maxTokens,32768);

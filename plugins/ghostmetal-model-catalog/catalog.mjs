@@ -57,9 +57,16 @@ export function nativeModel(m, previous) {
   // Tiny contexts remain visible in the catalog until explicitly qualified.
   if (!previous && m.context_length < 8192) return null;
   const input = ['text','image'].filter(v=>m.architecture.input_modalities.includes(v));
-  const defaultMaxTokens = m.api_default_max_tokens ?? Math.min(8192, Math.floor(m.context_length * .1));
+  const legacyAutoCap = Math.min(8192, Math.floor(m.context_length * .1));
+  const defaultMaxTokens = m.api_default_max_tokens ?? legacyAutoCap;
+  const previousMaxTokens = positive(previous?.maxTokens);
+  // Automatically lift profiles stuck on the old 8192 fallback cap when the API
+  // advertises a higher default, while preserving explicit user overrides.
+  const effectiveMaxTokens = previousMaxTokens && !(m.api_default_max_tokens && previousMaxTokens === legacyAutoCap && m.api_default_max_tokens > previousMaxTokens)
+    ? previousMaxTokens
+    : defaultMaxTokens;
   return {...previous,id:m.id,name:m.id + (m.availability.state==='available' ? '' : ' · недоступна'),
-    contextWindow:m.context_length,maxTokens:Math.min(positive(previous?.maxTokens)??defaultMaxTokens,m.top_provider.max_completion_tokens),input,
+    contextWindow:m.context_length,maxTokens:Math.min(effectiveMaxTokens,m.top_provider.max_completion_tokens),input,
     // Always sync advertised reasoning levels from the API catalog; never invent
     // levels when the catalog omits supported_efforts.
     ...(previous ? {} : {reasoningEfforts:false}),
