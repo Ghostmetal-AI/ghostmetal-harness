@@ -91,20 +91,31 @@ test('oversized response and tampered cache fail closed without destroying last 
   await assert.rejects(readCatalog(filename),/CATALOG_CACHE_INVALID/);await catalog.close();
 });
 
-test('catalog sync enables only explicitly advertised reasoning levels on new and auto-disabled routes',()=>{
-  const source={...fixture.data[0],id:'deepseek-4.1',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','high','max','none','unrecognised','low'],default_effort:'high'}};
+test('new routes use api_default_max_tokens when advertised and preserve explicit existing limits',()=>{
+  const source={...fixture.data[0],id:'deepseek-4.1',context_length:1048576,top_provider:{max_completion_tokens:65536},api_default_max_tokens:16384};
   const catalog=normalizeCatalog({data:[source]});
-  assert.deepEqual(catalog[0].reasoning.supported_efforts,['high','low','max']);
+  assert.equal(catalog[0].api_default_max_tokens,16384);
   assert.deepEqual(normalizeCatalog({data:catalog}),catalog);
-  const expected={high:'high',low:'low',max:'max'};
+  assert.equal(mergeNativeModels([],catalog)[0].maxTokens,16384);
+  assert.equal(mergeNativeModels([{id:'deepseek-4.1',maxTokens:65536}],catalog)[0].maxTokens,65536);
+  const capped=normalizeCatalog({data:[{...source,api_default_max_tokens:99999,top_provider:{max_completion_tokens:32768}}]});
+  assert.equal(mergeNativeModels([],capped)[0].maxTokens,32768);
+});
+
+test('catalog sync updates reasoning levels from API on new and existing routes without inventing missing ones',()=>{
+  const source={...fixture.data[0],id:'deepseek-4.1',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','medium','high','none','unrecognised','low'],default_effort:'medium'}};
+  const catalog=normalizeCatalog({data:[source]});
+  assert.deepEqual(catalog[0].reasoning.supported_efforts,['high','low','medium']);
+  assert.deepEqual(normalizeCatalog({data:catalog}),catalog);
+  const expected={high:'high',low:'low',medium:'medium'};
   assert.deepEqual(mergeNativeModels([],catalog)[0].reasoningEfforts,expected);
   assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:false}],catalog)[0].reasoningEfforts,expected);
-  const manual={low:'custom-low'};
-  assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:manual}],catalog)[0].reasoningEfforts,manual);
+  const stale={low:'low',medium:'medium',high:'high',max:'max',xhigh:'xhigh'};
+  assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:stale}],catalog)[0].reasoningEfforts,expected);
   const missing=normalizeCatalog({data:[{...source,reasoning:undefined}]});
   assert.equal(mergeNativeModels([],missing)[0].reasoningEfforts,false);
   const denied=normalizeCatalog({data:[{...source,supported_parameters:['tools']}]});
-  assert.equal(mergeNativeModels([{id:source.id,reasoningEfforts:manual}],denied)[0].reasoningEfforts,false);
+  assert.equal(mergeNativeModels([{id:source.id,reasoningEfforts:stale}],denied)[0].reasoningEfforts,false);
 });
 
 test('explicit reasoning metadata survives catalog cache reload',async t=>{

@@ -117,7 +117,7 @@ async function main() {
       fullStatus = await rpc('gmNativeProbe/fullStatus');
       assert(fullStatus.teams && fullStatus.tools.every(t => t.registered),
         'NATIVE_COMPONENTS_NOT_READY: ' + JSON.stringify({teams:fullStatus.teams,missing:fullStatus.tools.filter(t=>!t.registered)}));
-      assert.deepEqual(fullStatus.modelPreparation, ['glm-5.3-long', 'glm-5.3', 'qwen-3.8-next'].map(model => ({ model, reasoningEffort: 'low', maxTokens: 512 })));
+      assert.deepEqual(fullStatus.ghostmetalModels, []);
       assert(fullStatus.skills.complete && ['team-ledger', 'gvs5h-hard-task', 'deliverable-select', 'ecc-agents', 'systematic-debugging'].every(name => fullStatus.skills.names.includes(name)));
       const teamLifecycle = await rpc('gmNativeProbe/teamLifecycle'); assert.equal(teamLifecycle.status, 'TEAM_ARTIFACT_LIFECYCLE_PASSED'); assert.equal(teamLifecycle.llmCalls, 0);
       const specialistLifecycle = await rpc('gmNativeProbe/specialistLifecycle'); assert.equal(specialistLifecycle.status, 'SPECIALIST_NATIVE_LIFECYCLE_PASSED'); assert.equal(specialistLifecycle.paidCalls,0);

@@ -25,15 +25,9 @@ class NativeProbe extends TypertRemoteService {
   }
   async fullStatus() {
     const skills = await this.ctx.get('skills').snapshot({ signal: AbortSignal.timeout(5000) });
-    // Resolve actual native adapter contracts before any network operation.
-    // A route name alone is insufficient: omitted reasoningEfforts rejects
-    // an explicit low selection before the first request can be sent.
-    const modelPreparation = await Promise.all(['glm-5.3-long', 'glm-5.3', 'qwen-3.8-next'].map(async model => {
-      const prepared = await this.ctx.get('llm').prepareCall({ provider: 'ghostmetal', model, reasoningEffort: 'low', maxTokens: 512 });
-      return { model: prepared.config.model, reasoningEffort: prepared.config.reasoningEffort, maxTokens: prepared.config.maxTokens };
-    }));
+    const ghostmetalModels = (await this.ctx.get('llm').listModels('ghostmetal')).map(m => m.id);
     return { teams: typeof this.ctx.get('agentTeams')?.getTask === 'function' && typeof this.ctx.get('subagents')?.rootOf === 'function',
-      modelPreparation,
+      ghostmetalModels,
       skills: { complete: skills.complete, names: skills.skills.map(skill => skill.name) },
       tools: ['quality_runtime', 'artifact_contract', 'artifact_check', 'workspace_search', 'workspace_status',
         'assurance_status', 'lessons_search', 'lessons_propose', 'specialist_roles', 'spawn_specialist'].map(name => ({ name, registered: !!this.ctx.tools.get(name) })) };

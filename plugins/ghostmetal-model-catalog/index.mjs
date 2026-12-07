@@ -20,7 +20,21 @@ export class CatalogController {
       onUpdate:()=>this.sync()});
   }
   busy(){return this.active>0||this.ctx.get('agents')?.list().some(agent=>agent.status==='running')===true;}
-  status(){return {...this.catalog.status(),integration:this.integration,appliedDigest:this.applied?.digest??null};}
+  configuredModels(){
+    try{
+      const settings=this.ctx.get('settings');
+      const descriptor=settings?.describe({redactSecrets:true}).find(item=>item.ns===this.namespace);
+      const list=descriptor?.value?.providers?.ghostmetal?.models;
+      return Array.isArray(list)?list.map(m=>({id:m.id,contextWindow:m.contextWindow??null,maxTokens:m.maxTokens??null})):[];
+    }catch{return [];}
+  }
+  defaultSelection(){
+    try{
+      const sel=this.ctx.get('agentDefaultModel')?.currentSelection?.();
+      return sel?.provider&&sel?.model?{provider:sel.provider,model:sel.model}:null;
+    }catch{return null;}
+  }
+  status(){return {...this.catalog.status(),integration:this.integration,appliedDigest:this.applied?.digest??null,configuredModels:this.configuredModels(),defaultModel:this.defaultSelection()};}
   async images(){await this.catalog.ready;if(!this.catalog.snapshot)await this.catalog.refresh();return imageModels(this.catalog.snapshot?.models??[]);}
   sync(){
     if(this.closed)return Promise.resolve();

@@ -40,5 +40,6 @@ test('shared full-profile components remain the same across native platforms', (
 test('unknown native expressions fail closed and route references credentials by name', () => {
   assert.throws(() => adaptPreset({ $expression: 'process.env.PRIVATE_VALUE' }, { installRoot: root }), /UNREVIEWED/);
   assert.equal(GM_PROVIDER.apiKeyEnv, 'GHOSTMETAL_API_KEY');
+  assert.deepEqual(GM_PROVIDER.models, []);
   assert(!Object.hasOwn(GM_PROVIDER, 'apiKey')); assert(!Object.hasOwn(GM_PROVIDER, 'headers'));
 });

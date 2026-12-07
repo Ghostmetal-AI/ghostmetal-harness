@@ -34,6 +34,8 @@ test('actual Cordis lifecycle and SRC RPC register without UI, update only nativ
     const peer={id:'catalog-test',ctx,principal:{kind:'owner'},interactions:'none',signal:new AbortController().signal};
     const result=await ctx.typertGateway.invoke({namespace:'gmModelCatalog',method:'status',args:{},peer});
     assert.equal(result.integration,'applied');assert.equal(result.models.length,1);
+    assert.deepEqual(result.configuredModels,[{id:'historical-choice',contextWindow:32000,maxTokens:4096},{id:'synthetic-chat',contextWindow:64000,maxTokens:6400}]);
+    assert.equal(result.defaultModel,null);
     await controller.sync();assert.equal(changes,1,'stable snapshots do not rewrite profile');
     assert.equal(modelEvents,1,'stable metadata does not repeatedly refresh native selectors');
     let refreshes=0;controller.catalog.refresh=async()=>{refreshes++;};

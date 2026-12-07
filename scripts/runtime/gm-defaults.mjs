@@ -19,14 +19,8 @@ export const GM_PROVIDER = Object.freeze({ displayName: 'GhostMetal', apiKeyEnv:
     supportsReasoningEffort: true, supportsUsageInStreaming: true }, timeoutMs: 600000, streamIdleTimeoutMs: 600000,
   retryPolicy: { mode: 'normal', maxRetries: 1, retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TRANSPORT'],
     backoff: { initialDelayMs: 2000, maxDelayMs: 60000, jitterRatio: 0.2 } },
-  models: [
-    { id: 'glm-5.3-long', name: 'GLM 5.3 Long', contextWindow: 1048576, maxTokens: 32768, input: ['text', 'image'],
-      reasoningEfforts: { low: 'low', medium: 'medium', high: 'high', max: 'max' } },
-    { id: 'glm-5.3', name: 'GLM 5.3', contextWindow: 262144, maxTokens: 16384, input: ['text', 'image'],
-      reasoningEfforts: { low: 'low', medium: 'medium', high: 'high' } },
-    { id: 'qwen-3.8-next', name: 'Qwen 3.8 Next', contextWindow: 524288, maxTokens: 32768, input: ['text', 'image'],
-      reasoningEfforts: { low: 'low', medium: 'medium', xhigh: 'xhigh' } },
-  ] });
+  // All GhostMetal chat models and reasoning levels are populated from /v1/models.
+  models: [] });
 export const BASELINE_COMPACTION = Object.freeze({ auto: true,
   modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3-long', thresholdRatio: 0.8, retainTokens: 32768, maxTokens: 8192 }] });
 // Native DSH otherwise reserves 65,536 tokens even on newly discovered small

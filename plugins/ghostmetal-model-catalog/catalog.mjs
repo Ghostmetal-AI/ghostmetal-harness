@@ -28,10 +28,12 @@ export function normalizeCatalog(value) {
     const kind = m.kind === 'image_generation' ? 'image_generation' : output?.includes('text') ? 'chat' : 'unknown';
     const state = ['available','unavailable','degraded','maintenance'].includes(m.availability?.state) ? m.availability.state : 'unknown';
     const gen = flag(m.capabilities?.image_generation) ?? (kind === 'image_generation' || output?.includes('image') ? true : null);
+    const apiDefaultMaxTokens = positive(m.api_default_max_tokens ?? m.default_max_tokens);
     return {
       id: m.id, kind, architecture: {input_modalities:input,output_modalities:output},
       context_length: positive(m.context_length ?? m.top_provider?.context_length),
       top_provider:{max_completion_tokens:positive(m.top_provider?.max_completion_tokens)},
+      ...(apiDefaultMaxTokens ? {api_default_max_tokens:apiDefaultMaxTokens} : {}),
       supported_parameters:strings(m.supported_parameters),
       ...(Array.isArray(m.reasoning?.supported_efforts)
         ? {reasoning:{supported_efforts:reasoningLevels(m.reasoning.supported_efforts)}} : {}),
@@ -55,13 +57,13 @@ export function nativeModel(m, previous) {
   // Tiny contexts remain visible in the catalog until explicitly qualified.
   if (!previous && m.context_length < 8192) return null;
   const input = ['text','image'].filter(v=>m.architecture.input_modalities.includes(v));
+  const defaultMaxTokens = m.api_default_max_tokens ?? Math.min(8192, Math.floor(m.context_length * .1));
   return {...previous,id:m.id,name:m.id + (m.availability.state==='available' ? '' : ' · недоступна'),
-    contextWindow:m.context_length,maxTokens:Math.min(positive(previous?.maxTokens)??Math.min(8192,Math.floor(m.context_length*.1)),m.top_provider.max_completion_tokens),input,
-    // Keep explicit mappings; upgrade auto-disabled routes only when the catalog
-    // names supported wire values. Never invent levels from parameter presence.
+    contextWindow:m.context_length,maxTokens:Math.min(positive(previous?.maxTokens)??defaultMaxTokens,m.top_provider.max_completion_tokens),input,
+    // Always sync advertised reasoning levels from the API catalog; never invent
+    // levels when the catalog omits supported_efforts.
     ...(previous ? {} : {reasoningEfforts:false}),
-    ...((!previous?.reasoningEfforts || previous.reasoningEfforts === false)
-       && m.supported_parameters?.includes('reasoning_effort') && m.reasoning?.supported_efforts?.length
+    ...(m.supported_parameters?.includes('reasoning_effort') && m.reasoning?.supported_efforts?.length
        ? {reasoningEfforts:Object.fromEntries(m.reasoning.supported_efforts.map(level=>[level,level]))} : {}),
     ...(Array.isArray(m.supported_parameters) && !m.supported_parameters.includes('reasoning_effort') ? {reasoningEfforts:false} : {}),
   };
