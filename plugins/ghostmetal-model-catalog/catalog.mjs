@@ -25,7 +25,7 @@ export function normalizeCatalog(value) {
     if (!m || !validModelId(m.id) || seen.has(m.id)) throw Error('CATALOG_INVALID_RESPONSE');
     seen.add(m.id);
     const input = strings(m.architecture?.input_modalities), output = strings(m.architecture?.output_modalities);
-    const kind = m.kind === 'image_generation' ? 'image_generation' : output?.includes('text') ? 'chat' : 'unknown';
+    const kind = m.kind === 'image_generation' ? 'image_generation' : (m.kind === 'speech' || output?.includes('audio')) ? 'speech' : output?.includes('text') ? 'chat' : 'unknown';
     const state = ['available','unavailable','degraded','maintenance'].includes(m.availability?.state) ? m.availability.state : 'unknown';
     const gen = flag(m.capabilities?.image_generation) ?? (kind === 'image_generation' || output?.includes('image') ? true : null);
     const apiDefaultMaxTokens = positive(m.api_default_max_tokens ?? m.default_max_tokens);

@@ -135,7 +135,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
         ['profile_read_only','route_not_configured','native_update_failed','revision_conflict','waiting_for_native_services'].includes(value?.integration)&&h('p',{role:'status',style:{fontSize:13}},t.notUpdated),
         value?.error&&h('p',{role:'status',style:{fontSize:13,color:'var(--dsw-alias-state-warn-label)'}},t.warnFailed),
         h('button',{type:'button',disabled:busy,onClick:refresh,style:btn},busy?t.refreshing:t.refresh),
-        value&&h('ul',{style:{listStyle:'none',padding:0,margin:'12px 0 0',borderTop:'1px solid var(--dsw-alias-border-l2)'}},...value.models.map(m=>h('li',{key:m.id,style:{display:'flex',justifyContent:'space-between',gap:12,padding:'7px 0',borderBottom:'1px solid var(--dsw-alias-border-l2)',fontSize:13}},
+        value&&h('ul',{style:{listStyle:'none',padding:0,margin:'12px 0 0',borderTop:'1px solid var(--dsw-alias-border-l2)'}},...value.models.filter(m=>m.kind!=='speech').map(m=>h('li',{key:m.id,style:{display:'flex',justifyContent:'space-between',gap:12,padding:'7px 0',borderBottom:'1px solid var(--dsw-alias-border-l2)',fontSize:13}},
           h('span',{style:{fontFamily:'var(--ds-font-family-code)',fontWeight:500}},m.id),
           h('span',{style:{color:'var(--dsw-alias-label-secondary)',fontSize:12}},(m.kind==='chat'?t.kindChat:m.kind==='image_generation'?t.kindImage:t.kindUnknown)+' · '+(m.availability.state==='available'?t.availOk:t.availUnconfirmed))))),
         error&&h('p',{role:'alert',style:{color:'var(--dsw-alias-state-error-primary)',fontSize:13}},error));

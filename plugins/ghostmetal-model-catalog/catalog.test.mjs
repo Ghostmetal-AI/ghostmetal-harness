@@ -118,6 +118,14 @@ test('catalog sync updates reasoning levels from API on new and existing routes 
   assert.equal(mergeNativeModels([{id:source.id,reasoningEfforts:stale}],denied)[0].reasoningEfforts,false);
 });
 
+test('speech-only models are classified as speech and excluded from chat and image routes',()=>{
+  const speech={id:'piper',kind:'speech',architecture:{input_modalities:['text'],output_modalities:['audio']},capabilities:{text_to_speech:true}};
+  const normalized=normalizeCatalog({data:[...fixture.data,speech]});
+  assert.equal(normalized.find(m=>m.id==='piper')?.kind,'speech');
+  assert(!mergeNativeModels([],normalized).some(m=>m.id==='piper'));
+  assert(!imageModels(normalized).some(m=>m.id==='piper'));
+});
+
 test('explicit reasoning metadata survives catalog cache reload',async t=>{
   const directory=await fs.mkdtemp(path.join(os.tmpdir(),'gm-reasoning-cache-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
