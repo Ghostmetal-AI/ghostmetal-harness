@@ -32,6 +32,12 @@ PROTOCOL = sys.stdout
 sys.stdout = sys.stderr
 from lxml import html as lhtml
 from scrapling.fetchers import FetcherSession
+try:
+    from curl_cffi import CurlOpt as _CURL_OPT
+    from curl_cffi.curl import CURL_WRITEFUNC_ERROR as _CURL_WRITEFUNC_ERROR
+except Exception:
+    _CURL_OPT = None
+    _CURL_WRITEFUNC_ERROR = None
 
 MAX_BYTES = 6_000_000
 SESSION_CONTEXT = FetcherSession(stealthy_headers=False, impersonate="chrome", retries=0)
@@ -56,13 +62,12 @@ SEARCH_MIN_INTERVAL_SEC = max(0.0, float(os.environ.get("GM_WEB_SEARCH_MIN_INTER
 SEARCH_JITTER_SEC = max(0.0, float(os.environ.get("GM_WEB_SEARCH_JITTER_SEC", "1.3")))
 SEARCH_COOLDOWN_SEC = max(1.0, float(os.environ.get("GM_WEB_SEARCH_COOLDOWN_SEC", "90")))
 SEARCH_NEG_TTL_SEC = max(0.0, min(60.0, float(os.environ.get("GM_WEB_SEARCH_NEG_TTL_SEC", "30"))))
-DNS_CACHE = {}
 DNS_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="public-dns")
 CURRENT_DEADLINE = None
 CURRENT_REQUEST_ID = None
 CURRENT_REQUEST_STARTED = None
 SECRET_KEYS = {"apikey", "accesstoken", "refreshtoken", "idtoken", "authorization", "auth", "token", "password", "passwd", "secret", "session", "sessionid", "jwt", "signature", "sig"}
-SECRET_VALUE_RE = re.compile(r"(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)")
+SECRET_VALUE_RE = re.compile(r"(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|hf_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)")
 
 
 def _contains_secret_value(text):
@@ -133,7 +138,7 @@ def error_code(exc, fallback="retrieval_failed"):
     return "timeout" if code == 28 else fallback
 
 
-def safe_url(raw, allow_private=False):
+def _resolve_and_validate_url(raw, allow_private=False):
     value = urlsplit(str(raw))
     if value.scheme not in ("http", "https") or not value.hostname:
         raise ReadError("invalid_url", "Only absolute http(s) URLs are supported.")
@@ -144,6 +149,7 @@ def safe_url(raw, allow_private=False):
     if _contains_secret_value(f"{value.path}?{value.query}"):
         raise ReadError("credential_url", "Secret material in URL path or parameters is not accepted.")
     host = value.hostname.rstrip(".").lower()
+    pinned_resolve = None
     if not allow_private:
         if host in ("localhost", "metadata.google.internal") or host.endswith((".localhost", ".local", ".internal")):
             raise ReadError("private_address", "Local and private network destinations are disabled.")
@@ -158,19 +164,33 @@ def safe_url(raw, allow_private=False):
             # Only perform local DNS resolution when connecting directly; when a proxy is active,
             # let the proxy resolve public hostnames to avoid local DNS leaks.
             try:
+                port = value.port or (443 if value.scheme == "https" else 80)
                 progress("dns_lookup")
-                lookup = DNS_POOL.submit(socket.getaddrinfo, host, value.port or (443 if value.scheme == "https" else 80), 0, socket.SOCK_STREAM)
+                lookup = DNS_POOL.submit(socket.getaddrinfo, host, port, 0, socket.SOCK_STREAM)
                 try:
                     dns_budget = min(8, max(0.1, CURRENT_DEADLINE - time.monotonic())) if CURRENT_DEADLINE else 8
-                    addresses = {entry[4][0] for entry in lookup.result(timeout=dns_budget)}
+                    raw_entries = lookup.result(timeout=dns_budget)
+                    addresses = []
+                    seen_addr = set()
+                    for entry in raw_entries:
+                        addr = entry[4][0].split("%")[0]
+                        if addr not in seen_addr:
+                            seen_addr.add(addr)
+                            addresses.append(addr)
                 except FutureTimeout as exc:
                     lookup.cancel()
                     raise ReadError("dns_timeout", "Public hostname lookup exceeded its time budget.") from exc
-                if not addresses or any(not ipaddress.ip_address(address.split("%")[0]).is_global for address in addresses):
+                if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
                     raise ReadError("private_address", "Local and private network destinations are disabled.")
+                formatted = ",".join(f"[{addr}]" if ":" in addr else addr for addr in addresses[:8])
+                pinned_resolve = [f"{host}:{port}:{formatted}"]
             except socket.gaierror as exc:
                 raise ReadError("connection_failed", "The public hostname could not be resolved.") from exc
-    return urlunsplit((value.scheme, value.netloc, value.path or "/", value.query, ""))
+    return urlunsplit((value.scheme, value.netloc, value.path or "/", value.query, "")), pinned_resolve
+
+
+def safe_url(raw, allow_private=False):
+    return _resolve_and_validate_url(raw, allow_private)[0]
 
 
 def safe_output_url(raw):
@@ -305,28 +325,133 @@ def extract(raw, base, status_code, method):
             "_needsUserKind": ("login" if login else "captcha" if explicit_captcha else None), "_challenge": bool(challenge)}
 
 
+_BINARY_MAGIC_PREFIXES = (
+    b"%PDF-",
+    b"\x89PNG\r\n\x1a\n",
+    b"\xff\xd8\xff",
+    b"GIF87a",
+    b"GIF89a",
+    b"PK\x03\x04",
+    b"PK\x05\x06",
+    b"\x1f\x8b\x08",
+    b"\x7fELF",
+    b"\x00asm",
+    b"RIFF",
+    b"\xfe\xed\xfa\xce",
+    b"\xfe\xed\xfa\xcf",
+    b"\xce\xfa\xed\xfe",
+    b"\xcf\xfa\xed\xfe",
+    b"\xca\xfe\xba\xbe",
+)
+
+
+def _header_get(headers, name):
+    if not headers:
+        return ""
+    val = headers.get(name) or headers.get(name.lower()) or headers.get(name.title())
+    if val is not None:
+        return str(val)
+    target = name.lower()
+    for k, v in headers.items():
+        if str(k).lower() == target:
+            return str(v)
+    return ""
+
+
+def _is_binary_payload(raw):
+    if not raw:
+        return False
+    sample = raw[:4096] if isinstance(raw, bytes) else raw[:4096].encode("utf-8", "ignore")
+    if sample.startswith(_BINARY_MAGIC_PREFIXES):
+        return True
+    if sample.startswith(b"MZ") and b"\x00" in sample[:64]:
+        return True
+    return b"\x00" in sample
+
+
+def _decode_with_content_type(raw, content_type):
+    if not isinstance(raw, bytes):
+        return raw
+    m = re.search(r"charset\s*=\s*[\"']?([a-z0-9._-]+)", content_type or "", re.I)
+    if m:
+        try:
+            return raw.decode(m.group(1), errors="replace")
+        except LookupError:
+            pass
+    return raw
+
+
+def _bounded_session_request(session, method, url, *, data=None, timeout_sec=10.0, proxy=None, pinned_resolve=None):
+    captured = []
+    received = 0
+    overflowed = False
+    callback_called = False
+    kwargs = {"timeout": timeout_sec, "follow_redirects": False, "retries": 0, "proxy": proxy}
+    if _CURL_OPT is not None:
+        curl_opts = {_CURL_OPT.MAXFILESIZE_LARGE: MAX_BYTES}
+        if pinned_resolve and not proxy:
+            curl_opts[_CURL_OPT.RESOLVE] = pinned_resolve
+        kwargs["curl_options"] = curl_opts
+    if _CURL_WRITEFUNC_ERROR is not None:
+        def _on_chunk(chunk):
+            nonlocal received, overflowed, callback_called
+            callback_called = True
+            received += len(chunk)
+            if received > MAX_BYTES:
+                overflowed = True
+                return _CURL_WRITEFUNC_ERROR
+            captured.append(chunk)
+            return len(chunk)
+        kwargs["content_callback"] = _on_chunk
+    try:
+        if method == "POST":
+            response = session.post(url, data=data, **kwargs)
+        else:
+            response = session.get(url, **kwargs)
+    except Exception as exc:
+        if overflowed or getattr(exc, "code", None) == 63:
+            raise ReadError("response_too_large", "The response exceeded the 6 MB text limit.") from exc
+        raise
+    headers = getattr(response, "headers", None) or {}
+    content_length_raw = _header_get(headers, "content-length").strip()
+    if content_length_raw.isdigit() and int(content_length_raw) > MAX_BYTES:
+        raise ReadError("response_too_large", "The response exceeded the 6 MB text limit.")
+    raw_body = b"".join(captured) if callback_called else (getattr(response, "html_content", "") or "")
+    body_size = len(raw_body) if isinstance(raw_body, bytes) else len(raw_body.encode("utf-8", "ignore"))
+    if body_size > MAX_BYTES:
+        raise ReadError("response_too_large", "The response exceeded the 6 MB text limit.")
+    return int(getattr(response, "status", 200)), headers, raw_body
+
+
 def fetch_fast(url, seconds, allow_private):
     current = url
     deadline = time.monotonic() + seconds
     for _ in range(7):
-        current = safe_url(current, allow_private)
+        current, pinned_resolve = _resolve_and_validate_url(current, allow_private)
         remaining = deadline - time.monotonic()
         if remaining < 0.1:
             raise ReadError("timeout", "The HTTP time budget was exhausted.")
         progress("http_request")
-        response = SESSION.get(current, timeout=remaining, follow_redirects=False, retries=0, proxy=system_proxy(current, allow_private))
+        proxy = system_proxy(current, allow_private)
+        code, headers, raw_body = _bounded_session_request(
+            SESSION, "GET", current, timeout_sec=remaining, proxy=proxy, pinned_resolve=pinned_resolve
+        )
         progress("http_response")
-        code = response.status
         if code in (301, 302, 303, 307, 308):
-            location = response.headers.get("location") or response.headers.get("Location")
+            location = _header_get(headers, "location")
             if not location:
                 raise ReadError("redirect_failed", "Redirect had no destination.")
             current = urljoin(current, location)
             continue
-        content_type = str(response.headers.get("content-type") or response.headers.get("Content-Type") or "").lower()
-        if not any(kind in content_type for kind in ("text/", "html", "xml", "json")) and content_type:
-            raise ReadError("unsupported_content", f"This URL returned {content_type.split(';')[0]}, not a web page.")
-        return extract(response.html_content, current, code, "scrapling-http")
+        content_type = _header_get(headers, "content-type").lower()
+        if content_type:
+            if not any(kind in content_type for kind in ("text/", "html", "xml", "json")):
+                raise ReadError("unsupported_content", f"This URL returned {content_type.split(';')[0]}, not a web page.")
+        elif raw_body:
+            raise ReadError("unsupported_content", "This URL did not declare a supported text or HTML Content-Type.")
+        if _is_binary_payload(raw_body):
+            raise ReadError("unsupported_content", "This URL returned binary content, not a web page.")
+        return extract(_decode_with_content_type(raw_body, content_type), current, code, "scrapling-http")
     raise ReadError("too_many_redirects", "The page redirected more than six times.")
 
 
@@ -388,7 +513,6 @@ def fetch_browser(url, seconds, allow_private):
     debug("browser: context")
     page = context.new_page()
     page.set_default_timeout(max(100, min(4000, (deadline - time.monotonic()) * 1000)))
-    route_cache = set()
     blocked_private = []
 
     def guard(route):
@@ -761,40 +885,56 @@ def _search_cooldown_snapshot(now):
     }
 
 
+def _safe_search_request(session, method, url, *, data=None, timeout_sec=10.0, allow_private=False):
+    current = url
+    cur_method = method
+    cur_data = data
+    deadline = time.monotonic() + timeout_sec
+    for _ in range(5):
+        current, pinned_resolve = _resolve_and_validate_url(current, allow_private)
+        remaining = deadline - time.monotonic()
+        if remaining < 0.2:
+            raise ReadError("timeout", "Search request exceeded its time budget.")
+        proxy = system_proxy(current, allow_private)
+        status_code, headers, raw_body = _bounded_session_request(
+            session, cur_method, current, data=cur_data, timeout_sec=remaining, proxy=proxy, pinned_resolve=pinned_resolve
+        )
+        if status_code in (301, 302, 303, 307, 308):
+            location = _header_get(headers, "location")
+            if not location:
+                raise ReadError("redirect_failed", "Search redirect had no destination.")
+            current = urljoin(current, location)
+            if status_code in (301, 302, 303):
+                cur_method = "GET"
+                cur_data = None
+            continue
+        body = raw_body.decode("utf-8", "replace") if isinstance(raw_body, bytes) else (raw_body or "")
+        return status_code, body
+    raise ReadError("too_many_redirects", "Search endpoint redirected too many times.")
+
+
 def _execute_search_engine(engine, query, timeout_sec, allow_private, test_endpoints):
     session = _get_search_session(engine)
     if engine == "ddg-html":
         url = (test_endpoints.get("ddg-html") if test_endpoints else None) or "https://html.duckduckgo.com/html/"
-        url = safe_url(url, allow_private)
-        response = session.post(url, data={"q": query}, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
-        status_code = int(getattr(response, "status", 200))
-        body = response.html_content or ""
+        status_code, body = _safe_search_request(session, "POST", url, data={"q": query}, timeout_sec=timeout_sec, allow_private=allow_private)
         return status_code, body, _ddg_results(body, lite=False) if status_code == 200 else []
     if engine == "ddg-lite":
         base = (test_endpoints.get("ddg-lite") if test_endpoints else None) or "https://lite.duckduckgo.com/lite/"
         sep = "&" if "?" in base else "?"
-        url = safe_url(f"{base}{sep}q={quote_plus(query)}", allow_private)
-        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
-        status_code = int(getattr(response, "status", 200))
-        body = response.html_content or ""
+        status_code, body = _safe_search_request(session, "GET", f"{base}{sep}q={quote_plus(query)}", timeout_sec=timeout_sec, allow_private=allow_private)
         return status_code, body, _ddg_results(body, lite=True) if status_code == 200 else []
     if engine == "bing-html":
         base = (test_endpoints.get("bing-html") if test_endpoints else None) or "https://www.bing.com/search"
         sep = "&" if "?" in base else "?"
-        url = safe_url(f"{base}{sep}q={quote_plus(query)}&setlang=en", allow_private)
-        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
-        status_code = int(getattr(response, "status", 200))
-        body = response.html_content or ""
+        status_code, body = _safe_search_request(session, "GET", f"{base}{sep}q={quote_plus(query)}&setlang=en", timeout_sec=timeout_sec, allow_private=allow_private)
         return status_code, body, _bing_results(body) if status_code == 200 else []
     if engine == "searxng":
         base = (test_endpoints.get("searxng") if test_endpoints else None) or os.environ.get("GM_WEB_SEARXNG_URL", "").strip()
         if not base:
             raise ReadError("engine_unconfigured", "SearXNG URL is not configured.")
         sep = "&" if "?" in base else "?"
-        url = safe_url(f"{base}{sep}q={quote_plus(query)}&format=json", allow_private)
-        response = session.get(url, timeout=timeout_sec, retries=0, proxy=system_proxy(url, allow_private))
-        status_code = int(getattr(response, "status", 200))
-        body = response.html_content or ""
+        status_code, body = _safe_search_request(session, "GET", f"{base}{sep}q={quote_plus(query)}&format=json", timeout_sec=timeout_sec, allow_private=allow_private)
         return status_code, body, _searxng_results(body) if status_code == 200 else []
     raise ReadError("unknown_engine", f"Unknown search engine: {engine}")
 

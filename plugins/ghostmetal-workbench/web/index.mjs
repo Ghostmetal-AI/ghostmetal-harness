@@ -12,7 +12,7 @@ const DEFAULT_PYTHON = path.join(HERE, '.venv', process.platform === 'win32' ? '
 const clone = value => JSON.parse(JSON.stringify(value));
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
 const SECRET_KEYS = new Set(['apikey','accesstoken','refreshtoken','idtoken','authorization','auth','token','password','passwd','secret','session','sessionid','jwt','signature','sig']);
-const SECRET_VALUE_RE = /(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)/;
+const SECRET_VALUE_RE = /(?:gm1_[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9_-]{12,}|hf_[A-Za-z0-9]{12,}|xox[baprs]-[A-Za-z0-9-]{10,}|gh[pousr]_[A-Za-z0-9_]{12,}|github_pat_[A-Za-z0-9_]{16,}|(?:AKIA|ASIA)[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}|-----BEGIN\s+[A-Z0-9 ]*PRIVATE KEY)/;
 const hasSecretQuery = parsed => {
   if ([...parsed.searchParams.keys()].some(key => SECRET_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, '')))) return true;
   const combined = `${parsed.pathname}?${parsed.search}`;

@@ -60,14 +60,62 @@ def ocr_image(path, language='ru', timeout=60):
         raise DocumentError('ocr_failed', result.get('error','Local OCR failed.'))
     return result
 
+MAX_ARCHIVE_ENTRIES = 20000
+MAX_ARCHIVE_MEMBER_BYTES = 64 * 1024 * 1024
+MAX_ARCHIVE_TOTAL_BYTES = 512 * 1024 * 1024
+
+
+class _BoundedArchive:
+    """ZipFile wrapper enforcing real streamed decompression limits per member and total."""
+    def __init__(self, zf):
+        self._z = zf
+        self._total_read = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        return False
+
+    def close(self):
+        self._z.close()
+
+    def namelist(self):
+        return self._z.namelist()
+
+    def infolist(self):
+        return self._z.infolist()
+
+    def read(self, member, max_bytes=MAX_ARCHIVE_MEMBER_BYTES):
+        info = member if isinstance(member, zipfile.ZipInfo) else self._z.getinfo(member)
+        if info.file_size > max_bytes:
+            raise DocumentError('archive_limit', 'An Office archive member exceeds 64 MiB.')
+        chunks = []
+        member_total = 0
+        with self._z.open(info, 'r') as stream:
+            while True:
+                chunk = stream.read(65536)
+                if not chunk:
+                    break
+                member_total += len(chunk)
+                self._total_read += len(chunk)
+                if member_total > max_bytes:
+                    raise DocumentError('archive_limit', 'An Office archive member stream exceeds 64 MiB.')
+                if self._total_read > MAX_ARCHIVE_TOTAL_BYTES:
+                    raise DocumentError('archive_limit', 'Office archive decompressed bytes exceed 512 MiB limit.')
+                chunks.append(chunk)
+        return b''.join(chunks)
+
+
 def open_archive(path):
     z = zipfile.ZipFile(path)
-    entries=z.infolist()
-    if len(entries)>20000 or sum(n.file_size for n in entries)>512*1024*1024:
+    entries = z.infolist()
+    if len(entries) > MAX_ARCHIVE_ENTRIES or sum(n.file_size for n in entries) > MAX_ARCHIVE_TOTAL_BYTES:
         z.close(); raise DocumentError('archive_limit', 'Office archive exceeds safe expansion limits.')
-    if any(n.file_size>64*1024*1024 for n in entries):
+    if any(n.file_size > MAX_ARCHIVE_MEMBER_BYTES for n in entries):
         z.close(); raise DocumentError('archive_limit', 'An Office archive member exceeds 64 MiB.')
-    return z
+    return _BoundedArchive(z)
 
 def ordered_slides(z):
     fallback=sorted((n for n in z.namelist() if re.fullmatch(r'ppt/slides/slide\d+\.xml',n)),key=number_key)

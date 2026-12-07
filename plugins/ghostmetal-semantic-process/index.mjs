@@ -10,7 +10,7 @@ export function apply(ctx,config={}){
  function save(){if(!statusPath)return;try{fs.mkdirSync(path.dirname(statusPath),{recursive:true});const tmp=statusPath+'.tmp';fs.writeFileSync(tmp,JSON.stringify(status(),null,2));fs.renameSync(tmp,statusPath);}catch(e){ctx.logger?.warn?.('Semantic status receipt unavailable: '+e.code);}}
  async function bind(){if(closed||busy)return;const wb=ctx.root.get('gmWorkbench');if(!wb||wb.closed)return;if(current?.wb===wb&&wb.library?.semantic===current.engine&&!current.engine.closed)return;busy=true;let engine;
   try{await wb.ready;if(closed||wb.closed||!wb.library)return;const previous=wb.library.semantic;
-   engine=new SemanticEngine({cacheDir:previous.cacheDir,model:previous.model,maxCache:previous.maxCache,cpuThreads:cfg.cpuThreads??2});await engine.ready();if(closed||wb.closed){await engine.close();return;}
+   engine=new SemanticEngine({cacheDir:previous.cacheDir,model:previous.model,maxCache:previous.maxCache,cpuThreads:cfg.cpuThreads??2,allowRemoteModels:cfg.allowRemoteModels===true||previous.allowRemoteModels===true});await engine.ready();if(closed||wb.closed){await engine.close();return;}
    const embed=engine.embed.bind(engine);engine.embed=(texts,options={})=>embed(texts,{...options,priority:options.priority??priority.getStore()??'interactive'});
    const backfill=wb.library._backfillEmbeddings,wrapped=function(...args){return priority.run('background',()=>backfill.apply(this,args));};
    current={wb,library:wb.library,previous,engine,backfill,wrapped};bindings.push(current);wb.library.semantic=engine;wb.semantic=engine;wb.library._backfillEmbeddings=wrapped;lastError=null;save();

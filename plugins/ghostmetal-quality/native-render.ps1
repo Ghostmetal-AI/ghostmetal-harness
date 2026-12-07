@@ -15,10 +15,12 @@ New-Item -ItemType Directory -Path $OutputFolder -Force | Out-Null
 # PowerPoint is a singleton on some installations. Never quit an existing
 # application, and only close the uniquely named snapshot opened by this job.
 $previous=@(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue | ForEach-Object {$_.Id})
-$app=$null; $pres=$null; $opened=$false; $slides=@()
+$app=$null; $pres=$null; $opened=$false; $slides=@(); $prevSecurity=$null
 try {
   $app=New-Object -ComObject PowerPoint.Application
-  # Force-disable VBA macros and ActiveX controls (msoAutomationSecurityForceDisable = 3).
+  # Force-disable VBA macros and ActiveX controls (msoAutomationSecurityForceDisable = 3),
+  # preserving any existing PowerPoint session's setting to restore in finally.
+  if ($previous.Count -gt 0) { try { $prevSecurity=$app.AutomationSecurity } catch {} }
   $app.AutomationSecurity=3
   $existing=@(); foreach($p in $app.Presentations){$existing+= [string]$p.FullName}
   if ($existing -contains $snapshot) {throw 'SNAPSHOT_ALREADY_OPEN'}
@@ -50,6 +52,7 @@ try {
   if($opened -and $null-ne $pres){$pres.Close()}
   if($null-ne $pres){[void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($pres)}
   if($null-ne $app){
+    if($previous.Count -gt 0 -and $null-ne $prevSecurity){try{$app.AutomationSecurity=$prevSecurity}catch{}}
     if($previous.Count -eq 0 -and $app.Presentations.Count -eq 0){$app.Quit()}
     [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($app)
   }

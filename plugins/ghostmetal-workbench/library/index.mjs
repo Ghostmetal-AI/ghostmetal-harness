@@ -27,12 +27,12 @@ async function defaultExtract(file,options){const {extractDocument}=await import
 function locatorText(locator={}){return locator.page?`page ${locator.page}`:locator.slide?`slide ${locator.slide}`:locator.sheet?`sheet ${locator.sheet}${locator.cellRange?' '+locator.cellRange:''}`:locator.type==='paragraph'?`paragraph ${locator.number??''}`:JSON.stringify(locator);}
 /** Persistent per-project content library. All extraction is confined to explicitly configured canonical roots. */
 export class Library {
-  constructor({databasePath,roots=DEFAULT_ROOTS,cacheDir,extractor=defaultExtract,semantic,onIndexed,maxFiles=10000,maxFileBytes=80*1024*1024,debounceMs=1800,reconcileMs=300000}={}) {
+  constructor({databasePath,roots=DEFAULT_ROOTS,cacheDir,extractor=defaultExtract,semantic,allowRemoteModels=false,onIndexed,maxFiles=10000,maxFileBytes=80*1024*1024,debounceMs=1800,reconcileMs=300000}={}) {
     if(!databasePath)throw new TypeError('databasePath is required');
     if(databasePath!==':memory:')fs.mkdirSync(path.dirname(databasePath),{recursive:true});
     this.roots=roots.map(r=>({project:normalizePath(r.project),path:normalizePath(r.path)}));
     if(this.roots.some(r=>r.path===path.parse(r.path).root))throw new Error('Filesystem root is not an allowed library scope');
-    this.extractor=extractor;this.semantic=semantic??new SemanticEngine({cacheDir:cacheDir??path.join(HERE,'models')});this.onIndexed=onIndexed;
+    this.extractor=extractor;this.semantic=semantic??new SemanticEngine({cacheDir:cacheDir??path.join(HERE,'models'),allowRemoteModels});this.onIndexed=onIndexed;
     this.maxFiles=maxFiles;this.maxFileBytes=maxFileBytes;this.debounceMs=debounceMs;this.reconcileMs=reconcileMs;
     this.db=new DatabaseSync(databasePath);this.db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
     if(this.db.prepare('PRAGMA user_version').get().user_version>1)throw new Error('Document library schema is newer than this plugin');

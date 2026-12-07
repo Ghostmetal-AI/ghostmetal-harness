@@ -9,18 +9,54 @@ import {externalResourcePath} from './resources.mjs';
 import {isStrictStatusRequest} from './status-command.mjs';
 import {sanitizedChildEnv,assertPathWithinRoots} from '../ghostmetal-assurance/security.mjs';
 
-function rejectExternalOoxmlRelationships(filePath){
+const MAX_RELS_BYTES = 2 * 1024 * 1024;
+function decodeXmlEntities(value){
+  return String(value ?? '').replace(/&(?:#x([0-9a-f]+)|#(\d+)|(amp|lt|gt|quot|apos));/gi, (_, hex, dec, named) => {
+    if (hex) { const cp = parseInt(hex, 16); return Number.isFinite(cp) && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
+    if (dec) { const cp = parseInt(dec, 10); return Number.isFinite(cp) && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''; }
+    return ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" })[named.toLowerCase()] ?? '';
+  });
+}
+function decodeXmlBuffer(raw){
+  if(raw.length>=2&&raw[0]===0xff&&raw[1]===0xfe)return raw.subarray(2).toString('utf16le');
+  if(raw.length>=2&&raw[0]===0xfe&&raw[1]===0xff){
+    const swapped=Buffer.from(raw.subarray(2));
+    if(swapped.length%2===0)swapped.swap16();
+    return swapped.toString('utf16le');
+  }
+  if(raw.includes(0))return raw.toString('utf16le').replace(/\0/g,'');
+  return raw.toString('utf8');
+}
+function isSafeExternalHyperlink(type, target){
+  if(!/\/relationships\/hyperlink$/i.test(type.trim()))return false;
+  const clean=target.trim();
+  if(!clean||/[\x00-\x1f\\]/.test(clean))return false;
+  if(/^mailto:[^\s<>]+$/i.test(clean))return true;
+  try{
+    const parsed=new URL(clean);
+    return (parsed.protocol==='https:'||parsed.protocol==='http:')&&!parsed.username&&!parsed.password;
+  }catch{return false;}
+}
+export function rejectExternalOoxmlRelationships(filePath){
   const buf=fs.readFileSync(filePath);
+  if(buf.length<22)throw Object.assign(new Error('Invalid OOXML archive: file too small.'),{code:'PPTX_INVALID_ARCHIVE'});
   let eocd=-1;
   for(let i=buf.length-22;i>=Math.max(0,buf.length-65557);i--){
     if(buf.readUInt32LE(i)===0x06054b50){eocd=i;break;}
   }
-  if(eocd<0)return;
+  if(eocd<0)throw Object.assign(new Error('Invalid or unreadable OOXML archive (missing ZIP EOCD).'),{code:'PPTX_INVALID_ARCHIVE'});
+  const cdEntries=buf.readUInt16LE(eocd+10);
   const cdSize=buf.readUInt32LE(eocd+12);
   const cdOffset=buf.readUInt32LE(eocd+16);
-  let pos=cdOffset;
-  const end=Math.min(buf.length,cdOffset+cdSize);
-  while(pos+46<=end&&buf.readUInt32LE(pos)===0x02014b50){
+  if(cdEntries===0xffff||cdSize===0xffffffff||cdOffset===0xffffffff||cdOffset>eocd||cdOffset+cdSize>buf.length){
+    throw Object.assign(new Error('Unsupported or corrupt OOXML ZIP directory (ZIP64 or truncated).'),{code:'PPTX_INVALID_ARCHIVE'});
+  }
+  let pos=cdOffset,seen=0;
+  const end=cdOffset+cdSize;
+  while(pos<end&&seen<cdEntries){
+    if(pos+46>end||buf.readUInt32LE(pos)!==0x02014b50){
+      throw Object.assign(new Error('Corrupt OOXML ZIP central directory header.'),{code:'PPTX_INVALID_ARCHIVE'});
+    }
     const method=buf.readUInt16LE(pos+10);
     const compSize=buf.readUInt32LE(pos+20);
     const uncompSize=buf.readUInt32LE(pos+24);
@@ -28,21 +64,51 @@ function rejectExternalOoxmlRelationships(filePath){
     const extraLen=buf.readUInt16LE(pos+30);
     const commentLen=buf.readUInt16LE(pos+32);
     const localHeaderOffset=buf.readUInt32LE(pos+42);
+    if(pos+46+nameLen+extraLen+commentLen>end){
+      throw Object.assign(new Error('Truncated OOXML ZIP entry metadata.'),{code:'PPTX_INVALID_ARCHIVE'});
+    }
     const name=buf.subarray(pos+46,pos+46+nameLen).toString('utf8');
     pos+=46+nameLen+extraLen+commentLen;
+    seen++;
     if(!/\.rels$/i.test(name))continue;
-    if(uncompSize>2*1024*1024||localHeaderOffset+30>buf.length)continue;
+    if(compSize===0xffffffff||uncompSize===0xffffffff||localHeaderOffset===0xffffffff||uncompSize>MAX_RELS_BYTES||localHeaderOffset+30>buf.length||buf.readUInt32LE(localHeaderOffset)!==0x04034b50){
+      throw Object.assign(new Error(`Unreadable or oversized OOXML relationship part (${name}).`),{code:'PPTX_INVALID_ARCHIVE'});
+    }
     const lNameLen=buf.readUInt16LE(localHeaderOffset+26);
     const lExtraLen=buf.readUInt16LE(localHeaderOffset+28);
     const dataStart=localHeaderOffset+30+lNameLen+lExtraLen;
-    const slice=buf.subarray(dataStart,Math.min(buf.length,dataStart+compSize));
-    let xmlText='';
+    if(dataStart+compSize>buf.length){
+      throw Object.assign(new Error(`Truncated OOXML relationship part (${name}).`),{code:'PPTX_INVALID_ARCHIVE'});
+    }
+    const slice=buf.subarray(dataStart,dataStart+compSize);
+    let raw;
     try{
-      const raw=method===0?slice:method===8?zlib.inflateRawSync(slice,{maxOutputLength:2*1024*1024}):null;
-      if(raw)xmlText=raw.toString('utf8');
-    }catch{continue;}
-    if(/TargetMode\s*=\s*["']External["']/i.test(xmlText)){
-      throw Object.assign(new Error(`OOXML archive contains external relationship (${name}); external TargetMode links are blocked before native Office COM rendering.`),{code:'PPTX_EXTERNAL_RELATIONSHIP_FORBIDDEN'});
+      if(method===0)raw=slice;
+      else if(method===8)raw=zlib.inflateRawSync(slice,{maxOutputLength:MAX_RELS_BYTES});
+      else throw new Error('Unsupported ZIP compression method '+method);
+    }catch(error){
+      throw Object.assign(new Error(`Failed to inspect OOXML relationship part (${name}): ${error.message}`),{code:'PPTX_INVALID_ARCHIVE'});
+    }
+    if(raw.length>MAX_RELS_BYTES)throw Object.assign(new Error(`OOXML relationship part exceeds size limit (${name}).`),{code:'PPTX_INVALID_ARCHIVE'});
+    const xmlText=decodeXmlBuffer(raw);
+    if(/<!(?:DOCTYPE|ENTITY)\b/i.test(xmlText)){
+      throw Object.assign(new Error(`OOXML relationship part contains forbidden DTD/ENTITY declaration (${name}).`),{code:'PPTX_EXTERNAL_RELATIONSHIP_FORBIDDEN'});
+    }
+    let inspectedTags=0;
+    for(const tagMatch of xmlText.matchAll(/<(?:[A-Za-z_][\w.-]*:)?Relationship\b([^>]*)>/gi)){
+      inspectedTags++;
+      const attrs={};
+      for(const a of tagMatch[1].matchAll(/\b([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)){
+        attrs[a[1].toLowerCase()]=decodeXmlEntities(a[2]??a[3]??'');
+      }
+      if(/^external$/i.test((attrs.targetmode??'').trim())){
+        if(!isSafeExternalHyperlink(attrs.type??'',attrs.target??'')){
+          throw Object.assign(new Error(`OOXML archive contains forbidden external relationship (${name}, type=${attrs.type||'unknown'}); external non-hyperlink or unsafe TargetMode links are blocked before native Office COM rendering.`),{code:'PPTX_EXTERNAL_RELATIONSHIP_FORBIDDEN'});
+        }
+      }
+    }
+    if(inspectedTags===0&&/TargetMode\s*=\s*["']\s*External\s*["']/i.test(xmlText)){
+      throw Object.assign(new Error(`OOXML archive contains unparseable external relationship (${name}); blocked before native Office COM rendering.`),{code:'PPTX_EXTERNAL_RELATIONSHIP_FORBIDDEN'});
     }
   }
 }

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { createReadStream } from 'node:fs';
+import fsSync, { createReadStream } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {pythonCandidates,externalResourcePath} from '../runtime-paths.mjs';
@@ -99,6 +99,52 @@ async function source(filePath, options = {}) {
   return resolved;
 }
 
+function normalizeForDirCompare(target) {
+  const resolved = path.resolve(target);
+  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function isInsideDir(target, root) {
+  const t = normalizeForDirCompare(target);
+  const r = normalizeForDirCompare(root);
+  if (t === r) return true;
+  const prefix = r.endsWith(path.sep) ? r : r + path.sep;
+  return t.startsWith(prefix);
+}
+
+function assertOutputDirWithinRoots(dirPath, allowedOutputRoots) {
+  const roots = (Array.isArray(allowedOutputRoots) ? allowedOutputRoots : [])
+    .filter(r => typeof r === 'string' && path.isAbsolute(r))
+    .map(r => {
+      const raw = path.resolve(r);
+      try { return { raw, real: fsSync.realpathSync.native(raw) }; }
+      catch { return { raw, real: raw }; }
+    });
+  if (!roots.length) throw new DocumentError('unsafe_output', 'Allowed output root is required.');
+  const resolved = path.resolve(dirPath);
+  let matched = null, matchedPrefix = null;
+  for (const entry of roots) {
+    if (isInsideDir(resolved, entry.real)) { matched = entry; matchedPrefix = entry.real; break; }
+    if (isInsideDir(resolved, entry.raw)) { matched = entry; matchedPrefix = entry.raw; break; }
+  }
+  if (!matched) throw new DocumentError('unsafe_output', 'Output directory is outside allowed output roots.');
+  const rel = path.relative(matchedPrefix, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new DocumentError('unsafe_output', 'Output directory escapes allowed output root.');
+  let cursor = matched.real;
+  if (fsSync.existsSync(matched.raw)) {
+    const rootStat = fsSync.lstatSync(matched.raw);
+    if (rootStat.isSymbolicLink()) throw new DocumentError('unsafe_output', 'Output root cannot be a symbolic link.');
+  }
+  for (const part of rel.split(path.sep).filter(Boolean)) {
+    cursor = path.join(cursor, part);
+    if (!fsSync.existsSync(cursor)) break;
+    const lst = fsSync.lstatSync(cursor);
+    if (lst.isSymbolicLink()) throw new DocumentError('unsafe_output', 'Symbolic links are not permitted in output directory path.');
+    if (!lst.isDirectory()) throw new DocumentError('unsafe_output', 'Output directory component is not a directory.');
+  }
+  return path.join(matched.real, rel);
+}
+
 async function hash(file) {
   const digest=createHash('sha256');
   for await (const c of createReadStream(file)) digest.update(c);
@@ -118,7 +164,7 @@ export async function documentCapabilities(options={}) {
 }
 
 export async function extractDocument(filePath, options = {}) {
-  const {signal, allowedRoots, denySensitiveFiles, ...workerOptions} = options; signal?.throwIfAborted();
+  const {signal, allowedRoots, allowedOutputRoots: _ignoredOut, denySensitiveFiles, pythonPath: _p1, python: _p2, ...workerOptions} = options; signal?.throwIfAborted();
   const resolved=await source(filePath, { allowedRoots, denySensitiveFiles });
   const runtime=await python(options);
   const before = await stat(resolved); signal?.throwIfAborted();
@@ -129,14 +175,15 @@ export async function extractDocument(filePath, options = {}) {
 }
 
 export async function auditDocument(filePath, options = {}) {
-  const {allowedRoots, denySensitiveFiles, ...auditOptions} = options;
+  const {signal, allowedRoots, allowedOutputRoots, denySensitiveFiles, pythonPath: _p1, python: _p2, ...auditOptions} = options;
   const resolved=await source(filePath, { allowedRoots, denySensitiveFiles });
+  let base=path.resolve(options.outputDir ?? path.join(process.env.DSH_HOME ?? path.join(harness,'home-gm'),'workbench','document-audits'));
+  if (Array.isArray(allowedOutputRoots)) base = assertOutputDirWithinRoots(base, allowedOutputRoots);
+  if (base===resolved) throw new DocumentError('unsafe_output','Output directory must differ from the source file.');
   const runtime=await python(options);
   const originalHash=await hash(resolved);
-  const result=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'audit',path:resolved,options:auditOptions},{timeoutMs:options.timeoutMs ?? 300000});
+  const result=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'audit',path:resolved,options:auditOptions},{timeoutMs:options.timeoutMs ?? 300000, signal});
   result.sourceSha256=originalHash;
-  const base=path.resolve(options.outputDir ?? path.join(process.env.DSH_HOME ?? path.join(harness,'home-gm'),'workbench','document-audits'));
-  if (base===resolved) throw new DocumentError('unsafe_output','Output directory must differ from the source file.');
   await mkdir(base,{recursive:true});
   const runDir=path.join(base,`audit-${new Date().toISOString().replace(/[:.]/g,'-')}-${randomUUID().slice(0,8)}`);
   await mkdir(runDir);
@@ -146,7 +193,7 @@ export async function auditDocument(filePath, options = {}) {
     try {
       let rendered;
       if (result.format==='pdf') {
-        rendered=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'renderPdf',path:resolved,options:{...options,outputDir:renderDir}},{timeoutMs:options.timeoutMs ?? 300000});
+        rendered=await run(runtime.command,['-I','-B','-X','utf8',externalResourcePath(path.join(here,'document_worker.py'))],{action:'renderPdf',path:resolved,options:{...auditOptions,outputDir:renderDir}},{timeoutMs:options.timeoutMs ?? 300000, signal});
         result.previews=rendered.previews;
       } else {
         rendered=await run(process.execPath,[path.join(here,'office-render.mjs')],{path:resolved,outputDir:renderDir,dpi:options.dpi,maxRenderPages:options.maxRenderPages,timeoutMs:options.renderTimeoutMs ?? 180000},{timeoutMs:(options.renderTimeoutMs ?? 180000)+20000});
@@ -184,11 +231,17 @@ export async function auditDocument(filePath, options = {}) {
   return result;
 }
 
+function stripPerCallExecOptions(options) {
+  if (!options || typeof options !== 'object') return {};
+  const { pythonPath: _p1, python: _p2, ...rest } = options;
+  return rest;
+}
+
 export function createDocumentService(config={}){
   return {
-    documentCapabilities:options=>documentCapabilities({...config,...options}),
-    extractDocument:(file,options)=>extractDocument(file,{...config,...options}),
-    auditDocument:(file,options)=>auditDocument(file,{...config,...options}),
+    documentCapabilities:options=>documentCapabilities({...config,...stripPerCallExecOptions(options)}),
+    extractDocument:(file,options)=>extractDocument(file,{...config,...stripPerCallExecOptions(options)}),
+    auditDocument:(file,options)=>auditDocument(file,{...config,...stripPerCallExecOptions(options)}),
   };
 }
 

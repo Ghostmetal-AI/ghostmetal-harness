@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Journal, AssuranceError, atomicWrite, fileHash, managedPath, requireHash, requireString, sha256 } from './storage.mjs';
@@ -5,7 +6,9 @@ export { AssuranceError, sha256 } from './storage.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 function canonicalRelativeKey(workspaceRoot, targetPath) {
-  const rel = path.relative(workspaceRoot, targetPath).replaceAll('\\', '/');
+  let base = path.resolve(workspaceRoot);
+  try { base = fsSync.realpathSync.native(base); } catch {}
+  const rel = path.relative(base, targetPath).replaceAll('\\', '/');
   return process.platform === 'win32' || process.platform === 'darwin' ? rel.toLowerCase() : rel;
 }
 function taskRef(task) {
