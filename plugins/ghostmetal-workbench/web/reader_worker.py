@@ -387,11 +387,6 @@ def _bounded_session_request(session, method, url, *, data=None, timeout_sec=10.
     overflowed = False
     callback_called = False
     kwargs = {"timeout": timeout_sec, "follow_redirects": False, "retries": 0, "proxy": proxy}
-    if _CURL_OPT is not None:
-        curl_opts = {_CURL_OPT.MAXFILESIZE_LARGE: MAX_BYTES}
-        if pinned_resolve and not proxy:
-            curl_opts[_CURL_OPT.RESOLVE] = pinned_resolve
-        kwargs["curl_options"] = curl_opts
     if _CURL_WRITEFUNC_ERROR is not None:
         def _on_chunk(chunk):
             nonlocal received, overflowed, callback_called
@@ -403,6 +398,17 @@ def _bounded_session_request(session, method, url, *, data=None, timeout_sec=10.
             captured.append(chunk)
             return len(chunk)
         kwargs["content_callback"] = _on_chunk
+    curl_session = getattr(session, "_curl_session", None)
+    prev_curl_options = None
+    curl_options_applied = False
+    if _CURL_OPT is not None and curl_session is not None and hasattr(curl_session, "curl_options"):
+        prev_curl_options = curl_session.curl_options
+        next_opts = dict(prev_curl_options or {})
+        next_opts[_CURL_OPT.MAXFILESIZE_LARGE] = MAX_BYTES
+        if pinned_resolve and not proxy:
+            next_opts[_CURL_OPT.RESOLVE] = pinned_resolve
+        curl_session.curl_options = next_opts
+        curl_options_applied = True
     try:
         if method == "POST":
             response = session.post(url, data=data, **kwargs)
@@ -412,6 +418,9 @@ def _bounded_session_request(session, method, url, *, data=None, timeout_sec=10.
         if overflowed or getattr(exc, "code", None) == 63:
             raise ReadError("response_too_large", "The response exceeded the 6 MB text limit.") from exc
         raise
+    finally:
+        if curl_options_applied:
+            curl_session.curl_options = prev_curl_options
     headers = getattr(response, "headers", None) or {}
     content_length_raw = _header_get(headers, "content-length").strip()
     if content_length_raw.isdigit() and int(content_length_raw) > MAX_BYTES:

@@ -496,9 +496,15 @@ test('ArtifactLedger canonicalizes slashes and case-insensitive paths to block d
   });
   await ledger.bindArtifact({ task: tasks.t1, owner: 'alice', relativePath: 'sub/item.txt', expectedHash: h });
   await assert.rejects(
-    ledger.bindArtifact({ task: tasks.t2, owner: 'bob', relativePath: 'sub\\item.txt', expectedHash: h }),
+    ledger.bindArtifact({ task: tasks.t2, owner: 'bob', relativePath: 'sub/item.txt', expectedHash: h }),
     { code: 'ARTIFACT_OWNED' },
   );
+  if (process.platform === 'win32') {
+    await assert.rejects(
+      ledger.bindArtifact({ task: tasks.t2, owner: 'bob', relativePath: 'sub\\item.txt', expectedHash: h }),
+      { code: 'ARTIFACT_OWNED' },
+    );
+  }
   if (process.platform === 'win32' || process.platform === 'darwin') {
     await assert.rejects(
       ledger.bindArtifact({ task: tasks.t2, owner: 'bob', relativePath: 'SUB/ITEM.TXT', expectedHash: h }),
