@@ -31,8 +31,8 @@ on:
         type: choice
         description: GitHub-hosted runner image for mac-arm64
         required: false
-        default: macos-26
-        options: [macos-26, macos-15, macos-latest]
+        default: macos-15
+        options: [macos-15, macos-26, macos-latest]
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
     runs-on: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner || matrix.runner }}
     timeout-minutes: 60
     steps:

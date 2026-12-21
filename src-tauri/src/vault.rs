@@ -448,11 +448,12 @@ mod tests {
     #[test]
     fn account_id_matches_node_sha256_parity() {
         // Matches Node: createHash('sha256').update(path.resolve(p)).digest('hex')
-        let p = Path::new(r"C:\Users\synthetic-user\AppData\Local\GhostMetal\credentials\ghostmetal.dpapi");
-        let expected = hex::encode(Sha256::digest(
-            r"C:\Users\synthetic-user\AppData\Local\GhostMetal\credentials\ghostmetal.dpapi"
-                .as_bytes(),
-        ));
+        #[cfg(windows)]
+        let raw = r"C:\Users\synthetic-user\AppData\Local\GhostMetal\credentials\ghostmetal.dpapi";
+        #[cfg(not(windows))]
+        let raw = "/home/synthetic-user/.local/share/GhostMetal/credentials/ghostmetal.dpapi";
+        let p = Path::new(raw);
+        let expected = hex::encode(Sha256::digest(raw.as_bytes()));
         assert_eq!(keyring_account_id(p), expected);
     }
 
