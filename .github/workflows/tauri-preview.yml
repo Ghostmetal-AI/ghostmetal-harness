@@ -1,0 +1,103 @@
+name: Tauri v2 Desktop preview
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        description: Native target to build; choose one when retrying a platform
+        required: true
+        default: all
+        options: [all, win-x64, mac-arm64, mac-x64, linux-x64]
+      candidate:
+        type: string
+        description: Staged candidate identifier
+        required: true
+        default: tauri-preview
+permissions:
+  contents: read
+jobs:
+  tauri-preview:
+    name: Tauri v2 ${{ matrix.target }} — unsigned preview
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.21.0'
+          architecture: ${{ matrix.arch }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux Tauri v2 build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libdbus-1-dev \
+            pkg-config \
+            patchelf
+      - name: Verify native platform and architecture
+        env:
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1);console.log(process.platform,process.arch,process.version)"
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Run Rust Tauri tests
+        working-directory: src-tauri
+        run: cargo test
+      - name: Stage isolated runtime candidate
+        run: node scripts/runtime/stage.mjs "${{ inputs.candidate }}"
+      - name: Disable Spotlight indexing on macOS runner to prevent DMG detach races
+        if: runner.os == 'macOS'
+        run: sudo mdutil -a -i off || true
+      - name: Build Tauri v2 .dmg release bundle (macOS)
+        if: runner.os == 'macOS'
+        run: node scripts/tauri/build.mjs --candidate "${{ inputs.candidate }}" --bundle-dmg --install-cli
+      - name: Build Tauri v2 portable and .deb bundle (Linux)
+        if: runner.os == 'Linux'
+        run: node scripts/tauri/build.mjs --candidate "${{ inputs.candidate }}" --bundle-deb --install-cli
+      - name: Verify Linux .deb metadata, binaries, and permissions
+        if: runner.os == 'Linux'
+        run: |
+          DEB_FILE="$(find ".build/tauri-release/${{ inputs.candidate }}" -maxdepth 1 -name '*.deb' | head -n 1)"
+          test -n "$DEB_FILE"
+          dpkg-deb -I "$DEB_FILE"
+          META="$(dpkg-deb -I "$DEB_FILE")"
+          echo "$META" | grep -q 'Homepage: https://ghostmetal.io'
+          echo "$META" | grep -q 'Maintainer: GhostMetal'
+          CONTENTS="$(dpkg-deb -c "$DEB_FILE")"
+          echo "$CONTENTS" | grep -q './usr/bin/ghostmetal-desktop'
+          echo "$CONTENTS" | grep -q './usr/bin/gm'
+          echo "$CONTENTS" | grep -E '^-rw-r--r--.*ghostmetal.*\.desktop'
+          if echo "$CONTENTS" | grep -qE '^(drwx------|drwxr-x---|-rw-------)'; then
+            echo "Found overly restrictive permissions inside .deb:"
+            echo "$CONTENTS" | grep -E '^(drwx------|drwxr-x---|-rw-------)'
+            exit 1
+          fi
+      - name: Build Tauri v2 portable and NSIS installer bundle (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/tauri/build.mjs --candidate "${{ inputs.candidate }}" --bundle-nsis --install-cli
+      - name: Run Tauri sidecar bridge and live smoke tests
+        run: node --test tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
+      - name: Audit source distribution
+        run: npm run audit:source
+      - name: Upload Tauri v2 preview bundle
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gm-tauri-${{ matrix.target }}-${{ github.run_id }}
+          path: .build/tauri-release/${{ inputs.candidate }}/
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7

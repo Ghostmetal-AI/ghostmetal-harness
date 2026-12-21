@@ -220,10 +220,10 @@
         {
           "path": "lib/client.js",
           "beforeSha256": "eef53e82b8cd584d2f0e543a4a93395f9d90df3bba1218891bd99d07d788de5c",
-          "afterSha256": "ffad33452f40b02a9a022fb4f267ee7953b2067274368f270a4274631de94bae",
+          "afterSha256": "663db313c30387b4e83109e4bf745e334d57328048bfb61a4baeb236d2910e78",
           "guardVerified": false,
           "patch": "runtime/deepseek-ai--dsh-client-ui-chat@0.2.2-rc.5/lib__client.js.patch.json",
-          "patchSha256": "6d3481c5ffe897d95f36e73e9ae5cd1afb0e39de94579b3d4fd51c36cb370cff"
+          "patchSha256": "d48daac17304f73507ddcb62fb9b43614e152ea7622cb6763f68a7c80c16f95a"
         }
       ]
     },
@@ -246,10 +246,10 @@
         {
           "path": "lib/client.js",
           "beforeSha256": "3d166eab312749bf8c528dd7d26d95340df75a27fec668b3510e4558fe9b343b",
-          "afterSha256": "67aa2155088a2670af5a87acd23fe89cdf753cdfd635e22cd2fcb3e4c4be0034",
+          "afterSha256": "1602468bf520721cdf572714ebe2b3b585987feb1724f51629b2c1d178b601f1",
           "guardVerified": false,
           "patch": "runtime/deepseek-ai--dsh-client-ui-conversation@0.2.2-rc.5/lib__client.js.patch.json",
-          "patchSha256": "5c67902f714f6e871bb0a6def7e0ad48595f54daff0b152a101f9e4734e113c9"
+          "patchSha256": "428a931de0b2b33d24382c56440c21337be152dc2c5e35a54f7411fc16e8fd62"
         }
       ]
     },
@@ -380,10 +380,10 @@
         {
           "path": "lib/client.js",
           "beforeSha256": "dfbc793b4147fd695fdb2a57c0982d73c668e57493f609945d5d04fb36fdd48e",
-          "afterSha256": "af754c57f95e3bc2a4c10c3e40734d0c2fe0c70962cd1b4cd83f0647546547fc",
+          "afterSha256": "dfa8fed037fa59374f0d73100d0c7cb44a6dbb0db59dcd665f32c95f27d0c497",
           "guardVerified": false,
           "patch": "runtime/deepseek-ai--dsh-client-ui-layout@0.2.2-rc.5/lib__client.js.patch.json",
-          "patchSha256": "b275ed77bbfbb90f37e9fe491299755e13d159c506c69ea9f59608d54241305d"
+          "patchSha256": "2d084aa19f81bf88b4cb2384f5d3e0dd3f5365d2145eef19b5ecd29db99c601b"
         }
       ]
     },

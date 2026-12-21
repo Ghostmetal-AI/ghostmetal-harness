@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import { callRustRpc, isRustRpcAvailable } from '../ghostmetal-account/rust-rpc.mjs';
 
 const canonical = value => {
   if (typeof value !== 'string' || !path.isAbsolute(value)) throw Error('WORKSPACE_NOT_SELECTED: Select a workspace folder first.');
@@ -18,8 +19,8 @@ const stamp = stat => [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs
  * Each workspace owns a separate Library, including its refresh lock and database.
  */
 export class SessionLibraries {
-  constructor({Library, dataDir, configuredProject = '', configuredLibrary, workspaces = () => []}) {
-    Object.assign(this, {Library, dataDir, configuredProject, configuredLibrary, workspaces});
+  constructor({Library, dataDir, configuredProject = '', configuredLibrary, workspaces = () => [], rustRpc, useRustFastPath = false}) {
+    Object.assign(this, {Library, dataDir, configuredProject, configuredLibrary, workspaces, rustRpc, useRustFastPath});
     this.entries = new Map(); this.verified = new Map(); this.closed = false;
   }
   resolve(session) {
@@ -49,7 +50,46 @@ export class SessionLibraries {
   }
   async search(session, args = {}) {
     const scope = this.resolve(session), library = this.open(scope);
-    if (!library || !library.status().lastRefresh) return {status: 'index_required', project: scope.project, results: [], next: 'Call workspace_index for this selected workspace, then retry workspace_search.'};
+    const hasSqliteIndex = Boolean(library && library.status().lastRefresh);
+    const rustConfig = args?.rustRpc ?? this.rustRpc;
+    const rustEnabled = rustConfig !== false && isRustRpcAvailable(rustConfig);
+    if (rustEnabled && (!hasSqliteIndex || this.useRustFastPath || args?.mode === 'rust')) {
+      const query = String(args.query ?? '').slice(0, 4000);
+      const limit = Math.min(20, Math.max(1, Number(args.limit ?? 8)));
+      const rpc = typeof rustConfig === 'object' ? rustConfig : undefined;
+      const found = await callRustRpc('/rpc/workspace/search', { root: scope.project, query, maxResults: limit }, { rpc });
+      const matches = Array.isArray(found?.matches) ? found.matches : [];
+      const results = matches.map((match) => {
+        const filePath = match.path || (match.relativePath ? path.join(scope.project, match.relativePath) : '');
+        const line = Number.isFinite(match.line) ? match.line : 0;
+        const locator = line > 0 ? { type: 'line', line } : { type: 'file' };
+        return {
+          stale: false,
+          extractionFailure: null,
+          path: filePath,
+          relativePath: match.relativePath ?? (filePath ? path.relative(scope.project, filePath).replaceAll('\\', '/') : ''),
+          filename: filePath ? path.basename(filePath) : '',
+          line,
+          text: match.snippet ?? '',
+          snippet: match.snippet ?? '',
+          locator,
+          citation: line > 0 ? `${filePath} (line ${line})` : filePath,
+          score: match.score ?? 0,
+          warnings: [],
+        };
+      });
+      return {
+        results,
+        mode: 'rust-workspace',
+        engine: 'rust',
+        warnings: [],
+        scannedFiles: found?.scannedFiles ?? 0,
+        skippedFiles: found?.skippedFiles ?? 0,
+        elapsedMs: found?.elapsedMs ?? 0,
+        truncated: Boolean(found?.truncated),
+      };
+    }
+    if (!hasSqliteIndex) return {status: 'index_required', project: scope.project, results: [], next: 'Call workspace_index for this selected workspace, then retry workspace_search.'};
     const found = await library.search(String(args.query ?? '').slice(0, 4000), {project: scope.project, limit: Math.min(20, Math.max(1, Number(args.limit ?? 8)))});
     const checked = new Map(), results = [], omitted = [];
     for (const row of found.results) {

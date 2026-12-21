@@ -1,5 +1,7 @@
 window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: require => {
   const React = require('react'), h = React.createElement;
+  let createPortal = null;
+  try { createPortal = require('react-dom')?.createPortal || null; } catch {}
 
   const COPY = {
     en: {
@@ -194,6 +196,26 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: requi
     h('path', { d: 'M224.472 32.4 243.178 21.6 261.884 32.4 243.178 43.2Z', fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1, opacity: 0.75 }),
     h('path', { d: 'M280.59 64.8 299.296 54 318.002 64.8 299.296 75.6Z', fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1, opacity: 0.5 }));
 
+  async function openExternalUrl(url) {
+    if (typeof url !== 'string' || !url) return;
+    const tauri = typeof window !== 'undefined' ? window.__TAURI__ : null;
+    try {
+      if (typeof tauri?.shell?.open === 'function') {
+        await tauri.shell.open(url);
+        return;
+      }
+      if (typeof tauri?.core?.invoke === 'function') {
+        await tauri.core.invoke('plugin:shell|open', { path: url });
+        return;
+      }
+    } catch {}
+    try {
+      if (typeof window !== 'undefined' && typeof window.open === 'function') {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+    } catch {}
+  }
+
   return { inject: ['slots', 'connection'], apply(ctx) {
     async function call(method, args) {
       const result = await ctx.connection.rpc.call('/api', 'gmAccount/' + method, { args: args === undefined ? {} : { args } });
@@ -356,7 +378,7 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: requi
         try {
           const flow = await call('startBrowserLogin');
           setBrowserFlow({ ...flow, tick: 0 });
-          try { window.open(flow.verificationUrl, '_blank', 'noopener,noreferrer'); } catch {}
+          void openExternalUrl(flow.verificationUrl);
         } catch (e) {
           setErrorCode(e.message || 'NETWORK_ERROR');
         } finally {
@@ -397,13 +419,7 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: requi
         h('span', { style: { color: 'var(--dsw-alias-label-secondary)' } }, label),
         h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontWeight: 500, color: tone || 'var(--dsw-alias-label-primary)', textAlign: 'right', overflowWrap: 'anywhere' } }, value));
 
-      return h(React.Fragment, null,
-        h('div', { ref: triggerRef, style: { display: 'flex', gap: 6, width: '100%', padding: '0 4px 6px', boxSizing: 'border-box' } },
-          h('button', { type: 'button', 'data-gm-sidebar-btn': 'true', title: t.accountTitle, onClick: () => setOpen(true), style: { ...btn, flex: 1, minWidth: 0, justifyContent: wide ? 'flex-start' : 'center' } },
-            plateIcon(13),
-            wide ? h('span', { style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, state?.hasKey ? t.btnSignedIn : t.btnSignedOut) : null),
-          h('button', { type: 'button', 'data-gm-sidebar-btn': 'true', title: t.settingsTitle, 'aria-label': t.settingsTitle, onClick: () => openSettings?.(), style: { ...btn, padding: '7px 9px' } }, gearIcon())),
-        open && !inertBlocked && h('div', { style: { position: 'fixed', inset: 0, zIndex: 99999, background: 'var(--dsw-alias-bg-mask-1)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }, onClick: e => { if (e.target === e.currentTarget) closeModal(); } },
+      const modalOverlay = open && !inertBlocked && h('div', { style: { position: 'fixed', inset: 0, zIndex: 99999, background: 'var(--dsw-alias-bg-mask-1)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }, onClick: e => { if (e.target === e.currentTarget) closeModal(); } },
           h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': t.accountTitle, 'data-gm-account-modal': 'true', style: { background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-lg, 10px)', padding: 0, width: account ? 580 : 480, boxSizing: 'border-box', maxWidth: '100%', maxHeight: '88vh', overflowY: 'auto', overflowX: 'hidden', boxShadow: 'none', font: '14px/1.5 var(--dsw-font-family)' } },
             // Recessed ServiceHeader band: official PlateMark + GHOSTMETAL wordmark on one line, sign-in message below, close button upper-right
             h('header', { style: { position: 'relative', overflow: 'hidden', padding: '18px 16px 18px 24px', background: 'var(--dsw-alias-bg-module-platform)', borderBottom: '1px solid var(--dsw-alias-border-l2)', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 14 } },
@@ -434,7 +450,18 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: requi
                       h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginTop: 4 } }, t.browserCodeLabel),
                       h('div', { style: { margin: '12px 0', padding: '12px 14px', borderRadius: 'var(--dsw-radius-sm, 6px)', border: '1px solid var(--dsw-alias-border-l3)', background: 'var(--dsw-alias-bg-layer-2)', fontFamily: 'var(--ds-font-family-code)', fontSize: 22, fontWeight: 500, letterSpacing: '0.14em', textAlign: 'center', color: 'var(--dsw-alias-label-primary)' } }, browserFlow.userCode),
                       h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-                        h('a', { href: browserFlow.verificationUrl, target: '_blank', rel: 'noopener noreferrer', style: { ...primaryBtn, textDecoration: 'none', flex: 1 } }, externalIcon(), t.browserOpenLink),
+                        h('a', {
+                          href: browserFlow.verificationUrl,
+                          target: '_blank',
+                          rel: 'noopener noreferrer',
+                          onClick: (e) => {
+                            if (typeof window !== 'undefined' && window.__TAURI__) {
+                              e.preventDefault();
+                              void openExternalUrl(browserFlow.verificationUrl);
+                            }
+                          },
+                          style: { ...primaryBtn, textDecoration: 'none', flex: 1 },
+                        }, externalIcon(), t.browserOpenLink),
                         h('button', { type: 'button', onClick: copyVerifyLink, style: btn }, copied ? t.browserCopied : t.browserCopyLink),
                         h('button', { type: 'button', onClick: cancelBrowserSignIn, style: btn }, t.browserCancel)))),
 
@@ -488,7 +515,41 @@ window.__ModuleLoader__.load({ id: '@ghostmetal/harness-account', factory: requi
                 h('p', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 12, margin: '8px 0 12px' } }, t.keyHint),
                 h('div', { style: { display: 'flex', gap: 8, justifyContent: 'space-between', flexWrap: 'wrap' } },
                   h('button', { type: 'submit', 'data-gm-primary': 'true', disabled: busy || !key.trim(), style: { ...primaryBtn, padding: '8px 14px', opacity: busy || !key.trim() ? .5 : 1 } }, busy ? t.checking : state?.hasKey ? t.saveKey : t.signInKey),
-                  state?.hasKey && h('button', { type: 'button', disabled: busy, style: btn, onClick: () => perform('logout') }, t.signOut)))))));
+                  state?.hasKey && h('button', { type: 'button', disabled: busy, style: btn, onClick: () => perform('logout') }, t.signOut))))));
+      const modalNode = modalOverlay && typeof createPortal === 'function' && typeof document !== 'undefined' && document.body
+        ? createPortal(modalOverlay, document.body)
+        : modalOverlay;
+      return h(React.Fragment, null,
+        h('div', {
+          ref: triggerRef,
+          'data-gm-account-footer': 'true',
+          style: wide
+            ? { display: 'flex', gap: 6, width: '100%', padding: '0 4px 6px', boxSizing: 'border-box' }
+            : { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, width: 'auto', padding: '0 0 8px', boxSizing: 'border-box' },
+        },
+          h('button', {
+            type: 'button',
+            'data-gm-sidebar-btn': 'true',
+            title: t.accountTitle,
+            'aria-label': t.accountTitle,
+            onClick: () => setOpen(true),
+            style: wide
+              ? { ...btn, flex: 1, minWidth: 0, justifyContent: 'flex-start' }
+              : { ...btn, flex: 'none', width: 36, height: 36, minHeight: 36, padding: 0, justifyContent: 'center' },
+          },
+            plateIcon(13),
+            wide ? h('span', { className: 'gm-sidebar-btn-label', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, state?.hasKey ? t.btnSignedIn : t.btnSignedOut) : null),
+          h('button', {
+            type: 'button',
+            'data-gm-sidebar-btn': 'true',
+            title: t.settingsTitle,
+            'aria-label': t.settingsTitle,
+            onClick: () => openSettings?.(),
+            style: wide
+              ? { ...btn, padding: '7px 9px' }
+              : { ...btn, flex: 'none', width: 36, height: 36, minHeight: 36, padding: 0, justifyContent: 'center' },
+          }, gearIcon())),
+        modalNode);
     }
 
     ctx.slots.inject('settings.launcher', () => ctx.slots.register({ name: 'settings.launcher', priority: -10, locale: 'settings.account', inject: () => ({}) }, AccountButton));

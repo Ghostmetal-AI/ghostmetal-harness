@@ -15,7 +15,9 @@ test('full profile preserves existing compaction policy without mutating upstrea
   assert.deepEqual(adapted.config.plugins[0].config[0].config, PUBLIC_COMPACTION);
   assert.deepEqual(PUBLIC_COMPACTION.modelPolicies[0], {...BASELINE_COMPACTION.modelPolicies[0],headroomTokens:65536});
   assert.deepEqual(adapted.config.plugins[0].config[1].config, { thresholdChars: 8192, headChars: 4096, tailChars: 1024 });
-  assert.equal(adapted.config.plugins[0].config[1].disabled,true);
+  assert.equal(adapted.config.plugins[0].config[1].disabled, false);
+  assert.equal(PUBLIC_COMPACTION.thresholdRatio, 0.7);
+  assert.equal(BASELINE_COMPACTION.modelPolicies[0].thresholdRatio, 0.7);
   assert(adapted.config.plugins.some(p => p.id === 'tool-subagent'));
   assert(adapted.config.plugins.some(p => p.id === 'workflow-ptc'));
 });

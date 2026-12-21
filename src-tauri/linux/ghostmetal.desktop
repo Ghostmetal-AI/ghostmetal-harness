@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=GhostMetal
+GenericName=AI Coding Assistant
+Comment=Private AI workspace and coding agent
+Exec=/usr/bin/ghostmetal %U
+Icon=ghostmetal-desktop
+Terminal=false
+Type=Application
+Categories=Development;Utility;
+StartupNotify=true
+StartupWMClass=ghostmetal-desktop

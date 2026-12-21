@@ -1,0 +1,69 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "GhostMetal",
+  "mainBinaryName": "ghostmetal-desktop",
+  "version": "0.2.2-alpha.8",
+  "identifier": "io.ghostmetal.desktop",
+  "build": {
+    "frontendDist": "../tauri-ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "GhostMetal",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600,
+        "resizable": true,
+        "backgroundColor": "#111111",
+        "additionalBrowserArgs": "--disable-features=ElasticOverscroll"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:* asset: https://asset.localhost; font-src 'self' data: http://127.0.0.1:*; worker-src 'self' blob: http://127.0.0.1:*; style-src 'self' 'unsafe-inline' http://127.0.0.1:*; script-src 'self' http://127.0.0.1:*"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "publisher": "GhostMetal",
+    "homepage": "https://ghostmetal.io",
+    "copyright": "Copyright (c) 2026 GhostMetal",
+    "category": "DeveloperTool",
+    "shortDescription": "GhostMetal Desktop - Private AI workspace and coding agent",
+    "longDescription": "GhostMetal Desktop and CLI (gm) provide a private AI workspace, local file tools, persistent memory, and terminal coding agent backed by GhostMetal.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installerHooks": "./nsis/hooks.nsh",
+        "installerIcon": "./icons/icon.ico"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "devel",
+        "priority": "optional",
+        "desktopTemplate": "./linux/ghostmetal.desktop",
+        "postInstallScript": "./linux/postinst.sh",
+        "preRemoveScript": "./linux/prerm.sh"
+      }
+    }
+  },
+  "plugins": {
+    "shell": {
+      "open": "https://(?:[a-zA-Z0-9-]+\\.)*ghostmetal\\.io(?:[/?#].*)?"
+    }
+  }
+}

@@ -1,21 +1,33 @@
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {randomUUID} from 'node:crypto';
 import {createWireObserver} from './wire.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createLosslessOptimizer} from './lossless.mjs';
 import {createLineageKeys,legacyKey} from './lineage.mjs';
+import {callRustRpc,isRustRpcAvailable,streamRustTransport} from '../ghostmetal-account/rust-rpc.mjs';
 export const name='ghostmetal-cache-affinity-v4';
 export const inject=['attachments','sessions'];
 const ENDPOINT='https://api.ghostmetal.io/v1/chat/completions';
+function createModelMatcher(models) {
+ const explicitModels = Array.isArray(models) && !models.includes('*')
+  ? new Set(models)
+  : null;
+ return {
+  explicitModels,
+  matches: (model) => typeof model === 'string' && model.length > 0
+   && (explicitModels === null || explicitModels.has(model)),
+ };
+}
 export function createAffinity(fetch,options={}){
  const context=new AsyncLocalStorage();
- const models=new Set(options.models??['glm-5.3','glm-5.3-long']);
+ const {explicitModels,matches:matchesModel}=createModelMatcher(options.models);
  const counters={routed:0,skipped:0};
  async function routedFetch(input,init){
   const active=context.getStore(),url=typeof input==='string'?input:input instanceof URL?input.href:input?.url;
-  if(!active||active.provider!=='ghostmetal'||!models.has(active.model)||url!==ENDPOINT||typeof init?.body!=='string')return fetch.call(this,input,init);
+  if(!active||active.provider!=='ghostmetal'||!matchesModel(active.model)||url!==ENDPOINT||typeof init?.body!=='string')return fetch.call(this,input,init);
   let body;try{body=JSON.parse(init.body);}catch{counters.skipped++;return fetch.call(this,input,init);}
-  if(!models.has(body.model)||!active.sessionId){counters.skipped++;return fetch.call(this,input,init);}
+  if(!matchesModel(body.model)||!active.sessionId){counters.skipped++;return fetch.call(this,input,init);}
   const key=body.prompt_cache_key??options.resolveAffinityKey?.(active.sessionId)??legacyKey(active.sessionId);
   const headers=new Headers(init.headers);
   for(const name of ['x-session-affinity','session_id']){
@@ -29,6 +41,155 @@ export function createAffinity(fetch,options={}){
   // Only routing metadata changes. No TTL request, message rewriting or image resizing.
   const wire=body.prompt_cache_key===undefined?JSON.stringify({...body,prompt_cache_key:key}):init.body;
   let finish;try{finish=options.observeWire?.(wire,key);}catch{}
+  const rpcConfig=typeof options.rustRpc==='object'?options.rustRpc:undefined;
+  const shouldUseRust=options.rustRpc!==false&&options.useRustTransport!==false&&isRustRpcAvailable(options.rustRpc)&&body.stream===true;
+  if(shouldUseRust){
+   if(init?.signal?.aborted)throw init.signal.reason??Object.assign(new Error('Aborted'),{name:'AbortError',code:'ABORTED'});
+   const requestId=randomUUID();
+   const authHeader=headers.get('authorization')||'';
+   const apiKeyMatch=/^Bearer\s+(.+)$/i.exec(authHeader);
+   const apiKey=apiKeyMatch?apiKeyMatch[1].trim():'';
+   const headersObj={};
+   for(const [headerName,headerValue] of headers.entries()){
+    const lower=headerName.toLowerCase();
+    if(lower==='authorization'||lower==='content-length')continue;
+    headersObj[headerName]=headerValue;
+   }
+   const wireBody=body.prompt_cache_key===undefined?{...body,prompt_cache_key:key}:body;
+   const transportRequest={
+    requestId,
+    endpoint:url,
+    apiKey,
+    model:body.model,
+    bodyJson:wireBody,
+    headers:headersObj,
+    timeoutMs:options.timeoutMs??600000,
+    streamIdleTimeoutMs:options.streamIdleTimeoutMs??600000,
+    retryPolicy:options.retryPolicy??{mode:'normal',maxRetries:1,initialDelayMs:150,maxDelayMs:2000},
+    proxy:options.proxy??{mode:'system',bypass:[]},
+    affinity:{enabled:true,models:explicitModels?[...explicitModels]:['*'],sessionId:String(active.sessionId),promptCacheKey:key},
+   };
+   let cancelSent=false;
+   const sendCancel=()=>{
+    if(cancelSent)return;
+    cancelSent=true;
+    callRustRpc('/rpc/transport/cancel',{requestId},{rpc:rpcConfig}).catch(()=>{});
+   };
+   const onAbort=()=>sendCancel();
+   init?.signal?.addEventListener?.('abort',onAbort,{once:true});
+   let rustRes;
+   try{
+    rustRes=await streamRustTransport(transportRequest,{signal:init?.signal,rpc:rpcConfig});
+   }catch(error){
+    init?.signal?.removeEventListener?.('abort',onAbort);
+    finish?.(null,error);
+    throw error;
+   }
+   const encoder=new TextEncoder();
+   const decoder=new TextDecoder('utf-8');
+   const reader=rustRes.body?.getReader?.();
+   const readable=new ReadableStream({
+    async start(controller){
+     let rawBuf='';
+     let dataLines=[];
+     let stopped=false;
+     const emitChunk=payload=>{
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
+     };
+     const handleEvent=evt=>{
+      if(!evt||typeof evt!=='object'||stopped)return;
+      const eventType=typeof evt.type==='string'&&evt.type?evt.type[0].toLowerCase()+evt.type.slice(1):'';
+      if(eventType==='textDelta'){
+       emitChunk({id:requestId,object:'chat.completion.chunk',model:body.model,choices:[{index:0,delta:{content:evt.text},finish_reason:null}]});
+      }else if(eventType==='reasoningDelta'){
+       emitChunk({id:requestId,object:'chat.completion.chunk',model:body.model,choices:[{index:0,delta:{reasoning_content:evt.text},finish_reason:null}]});
+      }else if(eventType==='toolCallDelta'){
+       const tc={
+        index:evt.index??0,
+        ...(evt.id?{id:evt.id,type:'function'}:{}),
+        function:{
+         ...(evt.name?{name:evt.name}:{}),
+         ...(evt.argumentsDelta!==undefined?{arguments:evt.argumentsDelta}:{}),
+        },
+       };
+       emitChunk({id:requestId,object:'chat.completion.chunk',model:body.model,choices:[{index:0,delta:{tool_calls:[tc]},finish_reason:null}]});
+      }else if(eventType==='usage'){
+       emitChunk({id:requestId,object:'chat.completion.chunk',model:body.model,choices:[],usage:evt.usage});
+      }else if(eventType==='finish'){
+       emitChunk({id:requestId,object:'chat.completion.chunk',model:body.model,choices:[{index:0,delta:{},finish_reason:evt.finishReason}]});
+      }else if(eventType==='interrupted'){
+       stopped=true;
+       init?.signal?.removeEventListener?.('abort',onAbort);
+       controller.error(Object.assign(new Error('Stream interrupted'),{name:'AbortError',code:'ABORTED',partialText:evt.partialText,partialReasoning:evt.partialReasoning}));
+      }else if(eventType==='error'){
+       stopped=true;
+       init?.signal?.removeEventListener?.('abort',onAbort);
+       controller.error(Object.assign(new Error(evt.message||'Transport error'),{code:evt.code||'TRANSPORT_ERROR',outcomeUnknown:Boolean(evt.outcomeUnknown),partialText:evt.partialText,partialReasoning:evt.partialReasoning}));
+      }
+     };
+     const dispatchData=()=>{
+      if(!dataLines.length)return;
+      const payload=dataLines.join('\n').trim();
+      dataLines=[];
+      if(!payload||payload==='[DONE]')return;
+      let parsed;
+      try{parsed=JSON.parse(payload);}catch{return;}
+      handleEvent(parsed);
+     };
+     const processLine=line=>{
+      if(stopped)return;
+      if(!line){dispatchData();return;}
+      if(line.startsWith(':'))return;
+      if(line.startsWith('data:')){
+       const value=line.slice(5);
+       dataLines.push(value.startsWith(' ')?value.slice(1):value);
+      }else if(line.startsWith('{')&&!dataLines.length){
+       let parsed;
+       try{parsed=JSON.parse(line);}catch{return;}
+       handleEvent(parsed);
+      }
+     };
+     try{
+      while(!stopped&&reader){
+       const {done,value}=await reader.read();
+       if(done)break;
+       rawBuf+=decoder.decode(value,{stream:true});
+       let nl;
+       while(!stopped&&(nl=rawBuf.indexOf('\n'))!==-1){
+        const line=rawBuf.slice(0,nl).replace(/\r$/,'');
+        rawBuf=rawBuf.slice(nl+1);
+        processLine(line);
+       }
+      }
+      if(!stopped){
+       rawBuf+=decoder.decode();
+       if(rawBuf){
+        processLine(rawBuf.replace(/\r$/,''));
+       }
+       dispatchData();
+      }
+      if(!stopped){
+       init?.signal?.removeEventListener?.('abort',onAbort);
+       controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+       controller.close();
+      }
+     }catch(error){
+      init?.signal?.removeEventListener?.('abort',onAbort);
+      if(!stopped){
+       controller.error(error);
+      }
+     }
+    },
+    async cancel(){
+     init?.signal?.removeEventListener?.('abort',onAbort);
+     sendCancel();
+     await reader?.cancel?.().catch(()=>{});
+    },
+   });
+   const response=new Response(readable,{status:200,headers:{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache'}});
+   finish?.(response);
+   return response;
+  }
   try{const response=await fetch.call(this,input,{...init,headers,body:wire});finish?.(response);return response;}catch(error){finish?.(null,error);throw error;}
  }
  function stream(options,next){return(async function*(){
@@ -50,7 +211,8 @@ export function apply(ctx,config={}){
  const optimizer=createLosslessOptimizer(config.imageCacheRoot??path.join(process.env.DSH_HOME??path.dirname(receipt),'performance/lossless-images'));
  if(attachments?.readImageRequest){
   const prior=attachments.readImageRequest;
-  const wrapped=async function(ref,target,signal){const base=await prior.call(this,ref,target,signal),active=affinity.current();if(active?.provider==='ghostmetal'&&['glm-5.3','glm-5.3-long'].includes(active.model))return optimizer.optimize(base,signal);return base;};
+  const {matches:matchesImageModel}=createModelMatcher(config.models);
+  const wrapped=async function(ref,target,signal){const base=await prior.call(this,ref,target,signal),active=affinity.current();if(active?.provider==='ghostmetal'&&matchesImageModel(active.model))return optimizer.optimize(base,signal);return base;};
   attachments.readImageRequest=wrapped;readerInstalled=true;restoreImages=()=>{if(attachments.readImageRequest===wrapped)attachments.readImageRequest=prior;};
  }
  record({phase:'ready'});count=0;

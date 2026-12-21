@@ -28,7 +28,7 @@ export function validateCachePath(parent,{platform=process.platform}={}) {
   if(platform==='win32'&&path.win32.join(parent,'.ghostmetal-laya-v1','loader-checkpoint').length>220)throw Error('CACHE_PATH_TOO_LONG');
 }
 
-export function pythonCandidates({configured='',environment=process.env,platform=process.platform,resourceRoot=process.resourcesPath,installRoot=path.resolve(here,'../..'),exists=existsSync}={}) {
+export function pythonCandidates({configured='',environment=process.env,platform=process.platform,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR,installRoot=path.resolve(here,'../..'),exists=existsSync}={}) {
   if(configured)return [configured];
   // An explicitly configured executable remains authoritative, even if missing.
   if(environment.DSH_PYTHON)return [environment.DSH_PYTHON];

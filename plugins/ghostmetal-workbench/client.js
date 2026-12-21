@@ -2,6 +2,8 @@ window.__ModuleLoader__.load({
   id: '@ghostmetal/harness-workbench',
   factory: require => {
     const React = require('react'), h = React.createElement;
+    let createPortal = null;
+    try { createPortal = require('react-dom')?.createPortal || null; } catch {}
 
     const COPY = {
       en: {
@@ -329,14 +331,18 @@ window.__ModuleLoader__.load({
         };
 
         render();
+        let roTimer = 0;
         const RO = typeof ResizeObserver === 'function' ? ResizeObserver : window.ResizeObserver;
-        const ro = typeof RO === 'function' ? new RO(render) : null;
+        const ro = typeof RO === 'function' ? new RO(() => {
+          if (roTimer) clearTimeout(roTimer);
+          roTimer = setTimeout(() => { roTimer = 0; render(); }, 160);
+        }) : null;
         if (ro && canvas.parentElement) ro.observe(canvas.parentElement);
         const doc = typeof document !== 'undefined' ? document : window.document;
         const MO = typeof MutationObserver === 'function' ? MutationObserver : window.MutationObserver;
         const mo = typeof MO === 'function' && doc?.body ? new MO(render) : null;
         if (mo && doc?.body) mo.observe(doc.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
-        return () => { ro?.disconnect(); mo?.disconnect(); };
+        return () => { if (roTimer) clearTimeout(roTimer); ro?.disconnect(); mo?.disconnect(); };
       }, []);
 
       return h('div', {
@@ -377,15 +383,16 @@ window.__ModuleLoader__.load({
         const lang = useLang();
         const t = COPY[lang];
         const [tab, setTab] = React.useState('status');
-        const [data, setData] = React.useState(null);
+        const [tabData, setTabData] = React.useState({});
         const [meta, setMeta] = React.useState(null);
         const [error, setError] = React.useState('');
         const [query, setQuery] = React.useState('');
         const [busy, setBusy] = React.useState(false);
         const [edit, setEdit] = React.useState(null);
-        const alive = React.useRef(true), serial = React.useRef(0), busyRef = React.useRef(false);
+        const alive = React.useRef(true), serial = React.useRef(0), busyRef = React.useRef(false), tabRef = React.useRef('status');
         const tRef = React.useRef(t);
         tRef.current = t;
+        tabRef.current = tab;
 
         React.useEffect(() => { alive.current = true; return () => { alive.current = false; serial.current++; }; }, []);
         React.useEffect(() => {
@@ -396,7 +403,7 @@ window.__ModuleLoader__.load({
           return () => doc.removeEventListener('keydown', onKey);
         }, [close]);
 
-        const run = async (method, args = {}, target = true) => {
+        const run = async (method, args = {}, target = true, targetTab = tabRef.current) => {
           const revision = ++serial.current;
           const current = () => alive.current && serial.current === revision;
           setError(''); setBusy(true); busyRef.current = true;
@@ -406,25 +413,36 @@ window.__ModuleLoader__.load({
             const value = await call(method, scoped ? { ...args, sessionId } : args, tRef.current);
             if (!current()) return;
             if (method === 'workspaceStatus' && value) setMeta({ projectLabel: value.projectLabel, phase: value.phase });
-            if (target) setData(value);
+            if (target && targetTab) setTabData(prev => ({ ...prev, [targetTab]: value }));
             return value;
           } catch (e) { if (current()) setError(e.message); }
           finally { if (current()) { setBusy(false); busyRef.current = false; } }
         };
 
-        const changeTab = key => { serial.current++; busyRef.current = false; setBusy(false); setTab(key); setData(null); setError(''); setEdit(null); setQuery(''); };
+        const changeTab = key => {
+          if (key === tab) return;
+          serial.current++;
+          busyRef.current = false;
+          setBusy(false);
+          setTab(key);
+          setError('');
+          setEdit(null);
+          setQuery('');
+        };
 
         React.useEffect(() => {
-          if (tab === 'status') run('workspaceStatus');
-          else if (tab === 'memory' || tab === 'evidence') run(tab === 'memory' ? 'memories' : 'evidence');
+          if (tab === 'status') run('workspaceStatus', {}, true, 'status');
+          else if (tab === 'memory' || tab === 'evidence') run(tab === 'memory' ? 'memories' : 'evidence', {}, true, tab);
         }, [tab]);
 
         React.useEffect(() => {
           if (tab !== 'status' || !sessionId) return;
-          const timer = setInterval(() => { if (!busyRef.current) run('workspaceStatus'); }, 10000);
+          const timer = setInterval(() => { if (!busyRef.current) run('workspaceStatus', {}, true, 'status'); }, 10000);
           return () => clearInterval(timer);
         }, [tab, sessionId]);
 
+        const data = tabData[tab] ?? null;
+        const hasLoadedTab = Object.prototype.hasOwnProperty.call(tabData, tab);
         const btn = (text, onClick, extra = {}) => h('button', { type: 'button', style: styles.button, onClick, disabled: busy, ...extra }, text);
         const rows = Array.isArray(data) ? data : data?.records ?? data?.results ?? data?.hits ?? data?.entries ?? (tab === 'web' && data?.text ? [data] : []);
 
@@ -453,8 +471,7 @@ window.__ModuleLoader__.load({
         const totalChunks = data?.library?.chunks ?? 0;
         const semPct = totalChunks > 0 ? Math.min(100, Math.round((embedded / totalChunks) * 100)) : 0;
 
-        return h(React.Fragment, null,
-          h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': t.modalTitle, 'data-gm-workbench-modal': 'true', style: { position: 'fixed', inset: 0, background: 'var(--dsw-alias-bg-mask-1)', zIndex: 10000, display: 'grid', placeItems: 'center', padding: 24 }, onClick: e => { if (e.target === e.currentTarget) close(); } },
+        const modalEl = h('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': t.modalTitle, 'data-gm-workbench-modal': 'true', style: { position: 'fixed', inset: 0, background: 'var(--dsw-alias-bg-mask-1)', zIndex: 10000, display: 'grid', placeItems: 'center', padding: 24 }, onClick: e => { if (e.target === e.currentTarget) close(); } },
             h('section', { style: { background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', border: '1px solid var(--dsw-alias-border-l3)', borderRadius: 'var(--dsw-radius-lg, 10px)', width: 'min(1040px, calc(100vw - 48px))', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', height: 'min(820px, 88vh)', display: 'flex', flexDirection: 'column', boxShadow: 'none', overflow: 'hidden', font: '14px/1.5 var(--dsw-font-family)' } },
               // Recessed ServiceHeader strip with static PlateWaves horizon (matching website inner pages)
               h('header', { style: { position: 'relative', overflow: 'hidden', padding: '24px 24px 22px', minHeight: 108, boxSizing: 'border-box', background: 'var(--dsw-alias-bg-module-platform)', borderBottom: '1px solid var(--dsw-alias-border-l2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 } },
@@ -467,8 +484,8 @@ window.__ModuleLoader__.load({
                     ' · ' + t.subtitle)),
                 btn(t.close, close, { disabled: false, style: { ...styles.button, position: 'relative', zIndex: 1 } })),
 
-              // Hairline tab bar
-              h('nav', { style: { display: 'flex', gap: 6, padding: '12px 22px', flexWrap: 'wrap', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
+              // Hairline tab bar with non-shifting busy indicator
+              h('nav', { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '12px 22px', flexWrap: 'wrap', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
                 ...t.tabs.map(([key, label]) => btn(label, () => changeTab(key), {
                   disabled: false,
                   'aria-pressed': tab === key,
@@ -479,91 +496,108 @@ window.__ModuleLoader__.load({
                     color: tab === key ? 'var(--dsw-alias-label-primary-foreground)' : 'var(--dsw-alias-label-primary)',
                     background: tab === key ? 'var(--dsw-alias-button-primary-fill)' : 'var(--dsw-alias-button-elevated-fill)',
                   },
-                }))),
+                })),
+                h('span', {
+                  role: 'status',
+                  'aria-live': 'polite',
+                  style: {
+                    marginLeft: 'auto',
+                    fontSize: 12,
+                    color: 'var(--dsw-alias-label-secondary)',
+                    opacity: busy ? 1 : 0,
+                    pointerEvents: 'none',
+                    whiteSpace: 'nowrap',
+                    transition: 'opacity 140ms cubic-bezier(0.23, 1, 0.32, 1)',
+                  },
+                }, t.running)),
 
               // Main body
-              h('main', { style: { overflowY: 'auto', padding: '18px 22px 24px', flex: 1, minHeight: 0 } },
-                error && h('p', { role: 'alert', style: { color: 'var(--dsw-alias-state-error-primary)', background: 'var(--dsw-alias-interactive-bg-hover-danger)', border: '1px solid var(--dsw-alias-state-error-primary)', borderRadius: 'var(--dsw-radius-sm, 6px)', padding: '10px 12px', margin: '0 0 14px', fontSize: 13 } }, error),
-                busy && h('p', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13, margin: '0 0 12px' } }, t.running),
-
+              h('main', { style: { overflowY: 'auto', scrollbarGutter: 'stable', padding: '18px 22px 24px', flex: 1, minHeight: 0 } },
                 ['search', 'memory', 'evidence', 'web', 'check'].includes(tab) && h('form', {
                   onSubmit: e => {
                     e.preventDefault();
-                    if (tab === 'check') run('audit', { path: query, ...(sessionId ? { sessionId } : {}) });
-                    else if (tab === 'web') run('webRead', { url: query, mode: 'auto' });
-                    else run(tab === 'search' ? 'workspaceSearch' : tab === 'memory' ? 'memories' : 'evidence', { query });
+                    if (tab === 'check') run('audit', { path: query, ...(sessionId ? { sessionId } : {}) }, true, 'check');
+                    else if (tab === 'web') run('webRead', { url: query, mode: 'auto' }, true, 'web');
+                    else run(tab === 'search' ? 'workspaceSearch' : tab === 'memory' ? 'memories' : 'evidence', { query }, true, tab);
                   },
                   style: { display: 'flex', gap: 8, marginBottom: 14 },
                 },
                   h('input', { style: styles.input, 'aria-label': tab === 'check' ? t.ariaCheck : tab === 'web' ? t.ariaWeb : t.ariaSearch, value: query, onChange: e => setQuery(e.target.value), placeholder: tab === 'check' ? t.phCheck : tab === 'web' ? t.phWeb : t.phSearch }),
                   btn(tab === 'check' ? t.btnCheck : tab === 'web' ? t.btnWeb : t.btnSearch, undefined, { type: 'submit', 'data-gm-primary': 'true', style: { ...styles.button, background: 'var(--dsw-alias-button-primary-fill)', color: 'var(--dsw-alias-label-primary-foreground)', borderColor: 'transparent', padding: '8px 16px' } })),
 
-                tab === 'search' && ['index_required', 'index_stale'].includes(data?.status) && h('p', { role: 'status', style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13 } }, data.status === 'index_required' ? t.indexRequired : t.indexStale),
-                tab === 'web' && h('p', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13, margin: '0 0 10px' } }, t.webHint),
-                tab === 'evidence' && data?.configured === false && h('p', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13 } }, t.evidenceUnconfigured),
-                tab === 'web' && data?.status && data.status !== 'ok' && h('p', { role: 'alert', style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13 } }, (data.status === 'failed' ? t.webFailed : t.webPartial) + (data.error?.message ?? data.warnings?.join(' ') ?? data.status)),
-                tab === 'check' && h('p', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13, margin: '0 0 10px' } }, t.checkHint),
+                h('div', { key: tab, className: 'gm-workbench-tab-pane' },
+                  error && h('p', { role: 'alert', style: { color: 'var(--dsw-alias-state-error-primary)', background: 'var(--dsw-alias-interactive-bg-hover-danger)', border: '1px solid var(--dsw-alias-state-error-primary)', borderRadius: 'var(--dsw-radius-sm, 6px)', padding: '10px 12px', margin: '0 0 14px', fontSize: 13 } }, error),
 
-                // Variant C Status dashboard
-                tab === 'status' && data && h(React.Fragment, null,
-                  h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 18 } },
-                    kpi(t.kpiDocs, String(data.library?.documents ?? 0)),
-                    kpi(t.kpiMemory, String(data.memory?.records ?? 0)),
-                    kpi(t.kpiSemantic, totalChunks > 0 ? embedded + '/' + totalChunks : '0', totalChunks > 0 ? semPct + '%' : undefined),
-                    kpi(t.kpiJobs, String((data.jobs ?? []).length))),
+                  tab === 'search' && ['index_required', 'index_stale'].includes(data?.status) && h('p', { role: 'status', style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13 } }, data.status === 'index_required' ? t.indexRequired : t.indexStale),
+                  tab === 'web' && h('p', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13, margin: '0 0 10px' } }, t.webHint),
+                  tab === 'evidence' && data?.configured === false && h('p', { role: 'status', style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13 } }, t.evidenceUnconfigured),
+                  tab === 'web' && data?.status && data.status !== 'ok' && h('p', { role: 'alert', style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13 } }, (data.status === 'failed' ? t.webFailed : t.webPartial) + (data.error?.message ?? data.warnings?.join(' ') ?? data.status)),
+                  tab === 'check' && h('p', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13, margin: '0 0 10px' } }, t.checkHint),
 
-                  h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, alignItems: 'start' } },
-                    // Left: Variant C open workspace column with 44px #29ADEF focal notch
-                    h('div', { style: { position: 'relative', borderTop: '1px solid var(--dsw-alias-border-l3)', paddingTop: 14, minWidth: 0 } },
-                      h('div', { 'aria-hidden': true, style: { position: 'absolute', left: 0, top: -1, width: 44, height: 2, background: 'var(--dsw-alias-brand-primary)', pointerEvents: 'none' } }),
-                      h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 } },
-                        h('h3', { style: { margin: 0, fontSize: 15, fontWeight: 500 } }, t.workHeading),
-                        btn(t.rebuildIndex, async () => { if (await run('workspaceIndex', {}, false)) run('workspaceStatus'); })),
-                      kvRow(t.rowWatcher, data.library?.running ? t.watcherRunning : data.library?.watching === true ? t.watcherOn : t.watcherOff, data.library?.running ? 'var(--dsw-alias-brand-primary)' : data.library?.watching === true ? 'var(--dsw-alias-state-success-primary)' : undefined),
-                      kvRow(t.rowKeyword, data.library?.lastRefresh ? t.keywordReady : t.keywordMissing, data.library?.lastRefresh ? 'var(--dsw-alias-state-success-primary)' : undefined),
-                      kvRow(t.rowSemantic, data.library?.semantic?.mode === 'ready' ? t.semanticReady : data.library?.semantic?.mode === 'loading' ? t.semanticLoading : t.semanticOff, data.library?.semantic?.mode === 'ready' ? 'var(--dsw-alias-state-success-primary)' : undefined),
-                      totalChunks > 0 && h('div', { style: { padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
-                        h('div', { style: { height: 4, borderRadius: 2, background: 'var(--dsw-alias-border-l2)', overflow: 'hidden' } },
-                          h('div', { style: { height: '100%', width: semPct + '%', background: 'var(--dsw-alias-brand-primary)' } }))),
-                      kvRow(t.rowResearch, data.research?.configured ? t.researchOn : t.researchOff, data.research?.configured ? 'var(--dsw-alias-state-success-primary)' : undefined),
-                      !!data.library?.failures?.length && h('p', { style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13, margin: '10px 0 0' } }, t.failuresPrefix + data.library.failures.length + t.failuresSuffix),
-                      h('details', { style: { marginTop: 12 } },
-                        h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.rawIndexDetails),
-                        h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0', padding: 12, borderRadius: 'var(--dsw-radius-sm, 6px)', background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)' } }, JSON.stringify(data.library, null, 2)))),
+                  // Variant C Status dashboard
+                  tab === 'status' && data && h(React.Fragment, null,
+                    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, marginBottom: 18 } },
+                      kpi(t.kpiDocs, String(data.library?.documents ?? 0)),
+                      kpi(t.kpiMemory, String(data.memory?.records ?? 0)),
+                      kpi(t.kpiSemantic, totalChunks > 0 ? embedded + '/' + totalChunks : '0', totalChunks > 0 ? semPct + '%' : undefined),
+                      kpi(t.kpiJobs, String((data.jobs ?? []).length))),
 
-                    // Right: Variant C utility rail card
-                    h('div', { style: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 'var(--dsw-radius-md, 10px)', background: 'var(--dsw-alias-bg-layer-1)', overflow: 'hidden', minWidth: 0 } },
-                      h('div', { style: { padding: '12px 16px', background: 'var(--dsw-alias-bg-module-platform)', borderBottom: '1px solid var(--dsw-alias-border-l2)', fontSize: 13, fontWeight: 500 } }, t.railHeading),
-                      h('div', { style: { padding: 14 } },
-                        !(data.jobs ?? []).length && !(data.recentTurns ?? []).length
-                          ? h('p', { style: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, t.noJobsYet)
-                          : h(React.Fragment, null,
-                              ...(data.jobs ?? []).map(job => h('details', { key: job.id, style: { padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
-                                h('summary', { style: { cursor: 'pointer', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 } },
-                                  h('span', null, job.label),
-                                  h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 12, color: job.state === 'failed' ? 'var(--dsw-alias-state-error-primary)' : job.state === 'completed' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-brand-primary)' } }, job.kind === 'web' && job.result?.status === 'failed' ? t.jobWebFailed : (t.jobStates[job.state] ?? job.state))),
-                                h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0' } }, JSON.stringify(job.result ?? job.error ?? job, null, 2)))),
-                              (data.recentTurns ?? []).length > 0 && h('details', { style: { paddingTop: 8 } },
-                                h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.recentTurns),
-                                h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0' } }, JSON.stringify(data.recentTurns, null, 2)))))))),
+                    h('div', { style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, alignItems: 'start' } },
+                      // Left: Variant C open workspace column with 44px #29ADEF focal notch
+                      h('div', { style: { position: 'relative', borderTop: '1px solid var(--dsw-alias-border-l3)', paddingTop: 14, minWidth: 0 } },
+                        h('div', { 'aria-hidden': true, style: { position: 'absolute', left: 0, top: -1, width: 44, height: 2, background: 'var(--dsw-alias-brand-primary)', pointerEvents: 'none' } }),
+                        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10 } },
+                          h('h3', { style: { margin: 0, fontSize: 15, fontWeight: 500 } }, t.workHeading),
+                          btn(t.rebuildIndex, async () => { if (await run('workspaceIndex', {}, false, 'status')) run('workspaceStatus', {}, true, 'status'); })),
+                        kvRow(t.rowWatcher, data.library?.running ? t.watcherRunning : data.library?.watching === true ? t.watcherOn : t.watcherOff, data.library?.running ? 'var(--dsw-alias-brand-primary)' : data.library?.watching === true ? 'var(--dsw-alias-state-success-primary)' : undefined),
+                        kvRow(t.rowKeyword, data.library?.lastRefresh ? t.keywordReady : t.keywordMissing, data.library?.lastRefresh ? 'var(--dsw-alias-state-success-primary)' : undefined),
+                        kvRow(t.rowSemantic, data.library?.semantic?.mode === 'ready' ? t.semanticReady : data.library?.semantic?.mode === 'loading' ? t.semanticLoading : t.semanticOff, data.library?.semantic?.mode === 'ready' ? 'var(--dsw-alias-state-success-primary)' : undefined),
+                        totalChunks > 0 && h('div', { style: { padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
+                          h('div', { style: { height: 4, borderRadius: 2, background: 'var(--dsw-alias-border-l2)', overflow: 'hidden' } },
+                            h('div', { style: { height: '100%', width: semPct + '%', background: 'var(--dsw-alias-brand-primary)' } }))),
+                        kvRow(t.rowResearch, data.research?.configured ? t.researchOn : t.researchOff, data.research?.configured ? 'var(--dsw-alias-state-success-primary)' : undefined),
+                        !!data.library?.failures?.length && h('p', { style: { color: 'var(--dsw-alias-state-warn-label)', fontSize: 13, margin: '10px 0 0' } }, t.failuresPrefix + data.library.failures.length + t.failuresSuffix),
+                        h('details', { style: { marginTop: 12 } },
+                          h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.rawIndexDetails),
+                          h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0', padding: 12, borderRadius: 'var(--dsw-radius-sm, 6px)', background: 'var(--dsw-alias-bg-layer-1)', border: '1px solid var(--dsw-alias-border-l2)' } }, JSON.stringify(data.library, null, 2)))),
 
-                tab !== 'status' && rows.length > 0 && rows.map(card),
-                tab !== 'status' && !busy && !error && rows.length === 0 && !data?.id && h('div', { style: { padding: '24px 18px', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 'var(--dsw-radius-md, 10px)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-secondary)', fontSize: 13 } },
-                  tab === 'search' ? t.emptySearch : tab === 'memory' ? t.emptyMemory : tab === 'evidence' ? t.emptyEvidence : tab === 'web' ? t.emptyWeb : t.emptyCheck),
-                tab !== 'status' && data?.id && h('p', { style: { fontSize: 13, color: 'var(--dsw-alias-state-success-primary)' } }, t.auditStarted),
-                edit && h('div', { style: styles.card },
-                  h('label', { style: { display: 'block', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.editLabel,
-                    h('textarea', { rows: 5, style: { ...styles.input, marginTop: 6 }, value: edit.text, onChange: e => setEdit({ ...edit, text: e.target.value }) })),
-                  h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
-                    btn(t.saveBtn, async () => { const r = await run('editMemory', edit, false); if (r) { setEdit(null); run('memories', {}); } }),
-                    btn(t.cancelBtn, () => setEdit(null))))
+                      // Right: Variant C utility rail card
+                      h('div', { style: { border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 'var(--dsw-radius-md, 10px)', background: 'var(--dsw-alias-bg-layer-1)', overflow: 'hidden', minWidth: 0 } },
+                        h('div', { style: { padding: '12px 16px', background: 'var(--dsw-alias-bg-module-platform)', borderBottom: '1px solid var(--dsw-alias-border-l2)', fontSize: 13, fontWeight: 500 } }, t.railHeading),
+                        h('div', { style: { padding: 14 } },
+                          !(data.jobs ?? []).length && !(data.recentTurns ?? []).length
+                            ? h('p', { style: { margin: 0, fontSize: 13, color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 } }, t.noJobsYet)
+                            : h(React.Fragment, null,
+                                ...(data.jobs ?? []).map(job => h('details', { key: job.id, style: { padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l2)' } },
+                                  h('summary', { style: { cursor: 'pointer', fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8 } },
+                                    h('span', null, job.label),
+                                    h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 12, color: job.state === 'failed' ? 'var(--dsw-alias-state-error-primary)' : job.state === 'completed' ? 'var(--dsw-alias-state-success-primary)' : 'var(--dsw-alias-brand-primary)' } }, job.kind === 'web' && job.result?.status === 'failed' ? t.jobWebFailed : (t.jobStates[job.state] ?? job.state))),
+                                  h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0' } }, JSON.stringify(job.result ?? job.error ?? job, null, 2)))),
+                                (data.recentTurns ?? []).length > 0 && h('details', { style: { paddingTop: 8 } },
+                                  h('summary', { style: { cursor: 'pointer', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.recentTurns),
+                                  h('pre', { style: { ...styles.mono, whiteSpace: 'pre-wrap', margin: '8px 0 0' } }, JSON.stringify(data.recentTurns, null, 2)))))))),
+
+                  tab !== 'status' && rows.length > 0 && rows.map(card),
+                  tab !== 'status' && !busy && !error && rows.length === 0 && !data?.id && (!['memory', 'evidence'].includes(tab) || hasLoadedTab) && h('div', { style: { padding: '24px 18px', border: '1px solid var(--dsw-alias-border-l2)', borderRadius: 'var(--dsw-radius-md, 10px)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-secondary)', fontSize: 13 } },
+                    tab === 'search' ? t.emptySearch : tab === 'memory' ? t.emptyMemory : tab === 'evidence' ? t.emptyEvidence : tab === 'web' ? t.emptyWeb : t.emptyCheck),
+                  tab !== 'status' && data?.id && h('p', { style: { fontSize: 13, color: 'var(--dsw-alias-state-success-primary)' } }, t.auditStarted),
+                  edit && h('div', { style: styles.card },
+                    h('label', { style: { display: 'block', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.editLabel,
+                      h('textarea', { rows: 5, style: { ...styles.input, marginTop: 6 }, value: edit.text, onChange: e => setEdit({ ...edit, text: e.target.value }) })),
+                    h('div', { style: { display: 'flex', gap: 8, marginTop: 10 } },
+                      btn(t.saveBtn, async () => { const r = await run('editMemory', edit, false, 'memory'); if (r) { setEdit(null); run('memories', {}, true, 'memory'); } }),
+                      btn(t.cancelBtn, () => setEdit(null))))
+                )
               )
             )
-          )
-        );
+          );
+        if (typeof createPortal === 'function' && typeof document !== 'undefined' && document.body) {
+          return createPortal(modalEl, document.body);
+        }
+        return modalEl;
       }
 
-      function Panel({ useSessions }) {
+      function Panel({ useSessions, wide = true }) {
         const lang = useLang();
         const t = COPY[lang];
         const sessionId = useSessions(state => {
@@ -571,9 +605,44 @@ window.__ModuleLoader__.load({
           return selected.length === 1 ? selected[0].id : undefined;
         });
         const [open, setOpen] = React.useState(false);
+        const rail = wide === false;
         return h(React.Fragment, null,
-          h('div', { style: { width: '100%', padding: '0 4px 6px', boxSizing: 'border-box' } },
-            h('button', { type: 'button', 'data-gm-sidebar-btn': 'true', style: { ...styles.button, display: 'inline-flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 34, textAlign: 'left', background: 'transparent' }, title: t.launcherTitle, onClick: () => setOpen(true) }, layersIcon(), t.launcherLabel)),
+          h('div', {
+            'data-gm-workbench-trigger': 'true',
+            style: {
+              width: rail ? 'auto' : '100%',
+              padding: rail ? '0 0 8px' : '0 4px 6px',
+              boxSizing: 'border-box',
+              display: 'flex',
+              justifyContent: 'center',
+            },
+          },
+            h('button', {
+              type: 'button',
+              'data-gm-sidebar-btn': 'true',
+              'aria-label': t.launcherLabel,
+              style: {
+                ...styles.button,
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: rail ? 'center' : 'flex-start',
+                gap: rail ? 0 : 8,
+                width: rail ? 36 : '100%',
+                height: rail ? 36 : undefined,
+                minHeight: rail ? 36 : 34,
+                minWidth: 0,
+                padding: rail ? 0 : styles.button.padding,
+                textAlign: rail ? 'center' : 'left',
+                background: 'transparent',
+              },
+              title: t.launcherTitle,
+              onClick: () => setOpen(true),
+            },
+              layersIcon(),
+              !rail ? h('span', {
+                className: 'gm-sidebar-btn-label',
+                style: { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+              }, t.launcherLabel) : null)),
           open && h(WorkspacePanel, { key: sessionId === undefined ? 'unselected' : 'session:' + sessionId, sessionId, close: () => setOpen(false) }));
       }
       ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({ name: 'sidebar.footer.action', id: 'ghostmetal-workbench', order: 5 }, Panel));

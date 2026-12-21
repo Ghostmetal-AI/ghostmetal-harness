@@ -84,11 +84,64 @@ function dpapi(action, value) {
     child.stdin.end(JSON.stringify({ action, value }));
   });
 }
+function hasRustRpcConfig(override) {
+  if (override === false) return false;
+  const url = (override && typeof override === 'object' ? (override.url ?? override.rpcUrl) : undefined)
+    ?? process.env.GM_RUST_RPC_URL;
+  const token = (override && typeof override === 'object' ? (override.token ?? override.rpcToken) : undefined)
+    ?? process.env.GM_RUST_RPC_TOKEN;
+  return Boolean(typeof url === 'string' && url.trim() && typeof token === 'string' && token.trim());
+}
+
+function mapRustVaultError(error) {
+  if (error?.code === 'OWNER_REQUIRED' || error?.message === 'OWNER_REQUIRED') {
+    return new Error('OWNER_REQUIRED');
+  }
+  return new Error('STORE_UNAVAILABLE');
+}
+
 export function secureStore(filename = defaultKeyPath(), options = {}) {
+  const useRustRpc = !options.createEntry
+    && options.rustRpc !== false
+    && (options.rustRpc === true || hasRustRpcConfig(options.rustRpc));
+  if (useRustRpc) {
+    const rpc = typeof options.rustRpc === 'object' ? options.rustRpc : undefined;
+    const keyPath = path.resolve(filename);
+    return {
+      async read() {
+        try {
+          const { callRustRpc } = await import('./rust-rpc.mjs');
+          const result = await callRustRpc('/rpc/vault/get', { keyPath }, { rpc });
+          if (result === null || result === undefined) return undefined;
+          if (typeof result === 'string') return result;
+          if (typeof result === 'object' && 'value' in result) return result.value ?? undefined;
+          return undefined;
+        } catch (error) {
+          throw mapRustVaultError(error);
+        }
+      },
+      async write(key) {
+        try {
+          const { callRustRpc } = await import('./rust-rpc.mjs');
+          await callRustRpc('/rpc/vault/set', { keyPath, value: key }, { rpc });
+        } catch (error) {
+          throw mapRustVaultError(error);
+        }
+      },
+      async remove() {
+        try {
+          const { callRustRpc } = await import('./rust-rpc.mjs');
+          await callRustRpc('/rpc/vault/delete', { keyPath }, { rpc });
+        } catch (error) {
+          throw mapRustVaultError(error);
+        }
+      },
+    };
+  }
   const platform = options.platform ?? process.platform;
   if (platform === 'darwin' || platform === 'linux') return keyringStore(filename, { ...options, platform });
   if (platform !== 'win32') throw new Error('STORE_UNAVAILABLE');
-  return {
+  const dpapiStore = {
     async read() { let value; try { value = await fs.readFile(filename, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return undefined; throw e; } return dpapi('unprotect', value.trim()); },
     async write(key) {
       const protectedValue = await dpapi('protect', key);
@@ -98,5 +151,22 @@ export function secureStore(filename = defaultKeyPath(), options = {}) {
       finally { await fs.rm(temporary, { force: true }).catch(() => {}); }
     },
     async remove() { await fs.rm(filename, { force: true }); }
+  };
+  const preferKeyring = Boolean(options.preferKeyring || process.env.GM_DESKTOP_RUNTIME === 'tauri');
+  if (!preferKeyring) return dpapiStore;
+  const keyring = keyringStore(filename, { ...options, platform });
+  return {
+    async read() {
+      const value = await keyring.read();
+      if (value !== undefined) return value;
+      const legacy = await dpapiStore.read();
+      if (legacy !== undefined) await keyring.write(legacy).catch(() => {});
+      return legacy;
+    },
+    async write(key) { await keyring.write(key); },
+    async remove() {
+      await keyring.remove();
+      await dpapiStore.remove().catch(() => {});
+    },
   };
 }

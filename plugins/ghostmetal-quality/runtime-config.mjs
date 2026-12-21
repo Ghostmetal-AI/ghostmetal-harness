@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 export const DEFAULT_INSTALL=path.resolve(fileURLToPath(new URL('../..',import.meta.url)));
 export function qualityStateHome(environment=process.env){return path.resolve(environment.DSH_HOME||path.join(os.homedir(),'.ghostmetal'));}
 
-export function resolveQualityRuntime(config={}, {installRoot=process.env.GM_HARNESS_ROOT||DEFAULT_INSTALL,environment=process.env,platform=process.platform,resourceRoot=process.resourcesPath}={}){
+export function resolveQualityRuntime(config={}, {installRoot=process.env.GM_HARNESS_ROOT||DEFAULT_INSTALL,environment=process.env,platform=process.platform,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR}={}){
   const runtimeRoot=path.join(installRoot,'tools/quality-runtime');
   const manifest=config.runtimeFile||environment.GM_QUALITY_RUNTIME_FILE||path.join(runtimeRoot,'runtime-env.json');
   let stored={},resolutionError=null;

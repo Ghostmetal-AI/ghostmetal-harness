@@ -1,0 +1,79 @@
+[package]
+name = "ghostmetal-desktop"
+version = "0.2.2-alpha.8"
+description = "GhostMetal Desktop - Private AI workspace and coding agent"
+authors = ["GhostMetal <support@ghostmetal.io>"]
+homepage = "https://ghostmetal.io"
+edition = "2021"
+rust-version = "1.77.2"
+default-run = "ghostmetal-desktop"
+
+[[bin]]
+name = "ghostmetal-desktop"
+path = "src/main.rs"
+
+[[bin]]
+name = "gm"
+path = "src/bin/gm.rs"
+
+[lib]
+name = "ghostmetal_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-shell = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
+keyring = { version = "3", features = ["windows-native", "apple-native", "sync-secret-service"] }
+portable-pty = "0.8"
+tokio = { version = "1", features = ["full"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zeroize = { version = "1", features = ["derive"] }
+rand = "0.8"
+sha2 = "0.10"
+hex = "0.4"
+base64 = "0.22"
+rusqlite = { version = "0.32", features = ["bundled", "modern_sqlite"] }
+ignore = "0.4"
+regex = "1"
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["clock"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json", "socks", "gzip"] }
+futures-util = "0.3"
+tokio-util = { version = "0.7", features = ["rt"] }
+url = "2"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "http1"] }
+http-body-util = "0.1"
+bytes = "1"
+http = "1"
+clap = { version = "4", features = ["derive"] }
+ratatui = "0.29"
+crossterm = { version = "0.28", features = ["event-stream"] }
+unicode-width = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_Security_Cryptography",
+  "Win32_System_JobObjects",
+  "Win32_System_Memory",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

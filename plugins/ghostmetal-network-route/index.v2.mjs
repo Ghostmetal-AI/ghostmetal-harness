@@ -3,6 +3,7 @@ import path from 'node:path';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {Dispatcher,ProxyAgent,getGlobalDispatcher,setGlobalDispatcher} from 'undici';
+import {callRustRpc,isRustRpcAvailable} from '../ghostmetal-account/rust-rpc.mjs';
 import {createTransportAttemptObserver} from './transport-attempt.mjs';
 import {sanitizedChildEnv} from '../ghostmetal-assurance/security.mjs';
 import {createSocks5Agent} from './socks5.mjs';
@@ -107,7 +108,41 @@ export async function readLinuxProxy(){
   return {ProxyEnable:1,ProxyServer:parts.join(';'),ProxyOverride:bypass};
  }catch{return {};}
 }
-export async function readSystemProxy(){
+export function rustProxyToWindowsSettings(settings){
+ if(!settings||typeof settings!=='object')return {};
+ if(settings.mode==='explicit_environment')return {};
+ const bypass=Array.isArray(settings.bypass)?settings.bypass.filter(x=>typeof x==='string'&&x.trim()).join(';'):'';
+ const autoConfigUrl=typeof settings.autoConfigUrl==='string'&&settings.autoConfigUrl.trim()?settings.autoConfigUrl.trim():undefined;
+ if(settings.mode==='invalid_windows_proxy'){
+  return {ProxyEnable:1,ProxyServer:typeof settings.rawProxyServer==='string'?settings.rawProxyServer:'',ProxyOverride:bypass,...(autoConfigUrl?{AutoConfigURL:autoConfigUrl}:{})};
+ }
+ if(!settings.enabled){
+  return autoConfigUrl?{ProxyEnable:0,AutoConfigURL:autoConfigUrl}:{ProxyEnable:0};
+ }
+ let proxyServer=typeof settings.rawProxyServer==='string'&&settings.rawProxyServer.trim()?settings.rawProxyServer.trim():'';
+ if(!proxyServer){
+  if(settings.socks){
+   const socksAddr=String(settings.socks).trim().replace(/^socks5?h?:\/\//i,'');
+   if(socksAddr)proxyServer='socks='+socksAddr;
+  }
+  if(!proxyServer){
+   const parts=[];
+   if(settings.http)parts.push('http='+String(settings.http).trim());
+   if(settings.https)parts.push('https='+String(settings.https).trim());
+   proxyServer=parts.join(';');
+  }
+ }
+ return {ProxyEnable:1,ProxyServer:proxyServer,ProxyOverride:bypass,...(autoConfigUrl?{AutoConfigURL:autoConfigUrl}:{})};
+}
+export async function readSystemProxy(options={}){
+ const explicitRpc=options&&typeof options==='object'&&options.rustRpc&&typeof options.rustRpc==='object';
+ const shouldUseRust=options?.rustRpc!==false&&(explicitRpc||process.platform==='win32')&&isRustRpcAvailable(options?.rustRpc);
+ if(shouldUseRust){
+  try{
+   const settings=await callRustRpc('/rpc/proxy/system',undefined,{method:'GET',timeoutMs:2500,rpc:explicitRpc?options.rustRpc:undefined});
+   return rustProxyToWindowsSettings(settings);
+  }catch{}
+ }
  if(process.platform==='win32')return readWindowsProxy();
  if(process.platform==='darwin')return readMacOsProxy();
  if(process.platform==='linux')return readLinuxProxy();
@@ -185,7 +220,7 @@ export async function installNetworkRoute(config={}){
  let stopped=false,refreshing=false,status={mode:'initializing'},timer;
  const refresh=async()=>{if(stopped||refreshing)return;refreshing=true;try{
    const userSettings=store.get();
-   const systemSettings=userSettings.mode==='system'?await readSystemProxy():{};
+   const systemSettings=userSettings.mode==='system'?await readSystemProxy({rustRpc:config.rustRpc}):{};
    const next=resolvePolicy(systemSettings,process.env,userSettings);if(stopped)return;wrapper.policy=next;
    status={mode:next.mode,settings:store.publicView(),hosts,httpProxy:visibleProxy(next.http),httpsProxy:visibleProxy(next.https),checkedAt:new Date().toISOString(),scope:'All external hosts (loopback direct); in-flight requests are preserved',recovery:wrapper.status(),globalDispatcherActive:getGlobalDispatcher()===wrapper};
    if(config.statusPath){fs.mkdirSync(path.dirname(config.statusPath),{recursive:true});fs.writeFileSync(config.statusPath,JSON.stringify(status,null,2)+'\n');}

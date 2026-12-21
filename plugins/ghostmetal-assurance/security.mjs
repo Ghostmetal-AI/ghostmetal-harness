@@ -96,6 +96,9 @@ export function sanitizedChildEnv(
     if (value === undefined || value === null) delete env[key];
     else env[key] = String(value);
   }
+  delete env.GM_RUST_RPC_TOKEN;
+  delete env.GM_SIDECAR_TOKEN;
+  delete env.GM_CLI_BRIDGE_TOKEN;
   return env;
 }
 

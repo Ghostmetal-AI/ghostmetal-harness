@@ -34,3 +34,23 @@ test('forked sessions receive independent random affinity keys by default',()=>{
     assert.notEqual(rootKey,forkKey);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+test('cache affinity applies to all ghostmetal chat models by default and honors explicit allowlist',async()=>{
+  for(const model of ['deepseek-4.1-1214','qwen-3.8-next']){
+    let actual,headers;
+    const affinity=createAffinity(async(_url,init)=>{actual=JSON.parse(init.body);headers=new Headers(init.headers);return new Response('ok');});
+    const body={model,messages:[{role:'user',content:'ping'}]};
+    const stream=affinity.stream({provider:'ghostmetal',model,sessionId:'session-all-models'},()=>({async *[Symbol.asyncIterator](){await affinity.fetch('https://api.ghostmetal.io/v1/chat/completions',{body:JSON.stringify(body)});yield 'done';}}));
+    for await(const value of stream)assert.equal(value,'done');
+    assert.match(actual.prompt_cache_key,/^gm-[a-f0-9]{40}$/);
+    assert.equal(headers.get('x-session-affinity'),actual.prompt_cache_key);
+    assert.equal(headers.get('session_id'),actual.prompt_cache_key);
+  }
+  let skippedActual,skippedHeaders;
+  const restricted=createAffinity(async(_url,init)=>{skippedActual=JSON.parse(init.body);skippedHeaders=new Headers(init.headers);return new Response('ok');},{models:['glm-5.3']});
+  const body={model:'deepseek-4.1-1214',messages:[{role:'user',content:'ping'}]};
+  const stream=restricted.stream({provider:'ghostmetal',model:'deepseek-4.1-1214',sessionId:'session-restricted'},()=>({async *[Symbol.asyncIterator](){await restricted.fetch('https://api.ghostmetal.io/v1/chat/completions',{body:JSON.stringify(body)});yield 'done';}}));
+  for await(const value of stream)assert.equal(value,'done');
+  assert.equal(skippedActual.prompt_cache_key,undefined);
+  assert.equal(skippedHeaders.get('x-session-affinity'),null);
+  assert.equal(skippedHeaders.get('session_id'),null);
+});

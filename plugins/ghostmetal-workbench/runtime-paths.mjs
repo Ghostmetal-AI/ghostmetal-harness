@@ -35,13 +35,14 @@ export function executableOnPath(command,{environment=process.env,platform=proce
   return null;
 }
 
-export function pythonCandidates({configured,environment=process.env,installRoot,resourceRoot=process.resourcesPath,platform=process.platform,environmentKey='GM_DOCUMENT_PYTHON',localVenv}={}){
+export function pythonCandidates({configured,environment=process.env,installRoot,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR,platform=process.platform,environmentKey='GM_DOCUMENT_PYTHON',localVenv}={}){
   const explicit=configured || environment[environmentKey] || environment.DSH_PYTHON;
   if(explicit)return [executableOnPath(explicit,{environment,platform}) || explicit];
   const relative=platform==='win32'?'python.exe':'bin/python3';
   const appRoot=installRoot&&path.dirname(installRoot);
   const packagedRoot=appRoot&&['app.asar','app.asar.unpacked'].includes(path.basename(appRoot))?path.dirname(appRoot):null;
   const roots=[resourceRoot&&path.join(resourceRoot,'runtime/primary-runtime/dependencies/python'),
+    resourceRoot&&path.join(resourceRoot,'runtime/gm-python-workers'),
     // Shipped dsh/plugins live inside app.asar (or app.asar.unpacked), while
     // Python is an extraResource outside that archive. Do not scan ancestors.
     packagedRoot&&path.join(packagedRoot,'runtime/primary-runtime/dependencies/python'),
@@ -55,11 +56,16 @@ export function pythonCandidates({configured,environment=process.env,installRoot
   return [...new Set(values.filter(value=>fs.existsSync(value)))];
 }
 
-export function nodeExecutable({configured,environment=process.env,resourceRoot=process.resourcesPath,platform=process.platform,electron=Boolean(process.versions.electron),execPath=process.execPath}={}){
+export function nodeExecutable({configured,environment=process.env,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR,platform=process.platform,electron=Boolean(process.versions.electron),tauri=environment.GM_DESKTOP_RUNTIME==='tauri',execPath=process.execPath}={}){
   const explicit=configured||environment.GM_NODE_EXECUTABLE;
   if(explicit){const found=executableOnPath(explicit,{environment,platform});if(!found)throw Error('Configured Node runtime is unavailable');return found;}
-  if(!electron)return execPath;
-  const candidate=resourceRoot&&path.join(resourceRoot,'runtime/primary-runtime/dependencies/node/bin',platform==='win32'?'node.exe':'node');
-  if(candidate&&fs.existsSync(candidate))return candidate;
+  if(!electron&&!tauri)return execPath;
+  const binary=platform==='win32'?'node.exe':'node';
+  const candidates=resourceRoot?[
+    path.join(resourceRoot,'runtime/primary-runtime/dependencies/node/bin',binary),
+    path.join(resourceRoot,'runtime/node',binary),
+  ]:[];
+  for(const candidate of candidates){if(fs.existsSync(candidate))return candidate;}
+  if(tauri&&execPath&&/^node(?:\.exe)?$/i.test(path.basename(execPath)))return execPath;
   throw Error('Bundled Node runtime is unavailable; configure GM_NODE_EXECUTABLE');
 }

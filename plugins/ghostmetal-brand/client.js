@@ -401,7 +401,7 @@ html body[data-ds-dark-theme] [data-menu-material] {
   align-items: center;
   justify-content: center;
   overflow: visible !important;
-  contain: layout style !important;
+  contain: style !important;
 }
 
 [data-chat-running] [class*="_runningIcon"]::before {
@@ -425,13 +425,75 @@ html body[data-ds-dark-theme] [data-menu-material] {
   isolation: isolate;
 }
 
-/* Native 0-lag CSS container-query width axis (eliminates 1-2 frame JS ResizeObserver snap during window resize) */
-[data-conversation-content]:not([class*="_embeddedBody"]) {
-  container-type: inline-size;
-  --dsh-chat-content-width: var(
-    --dsh-chat-user-width,
-    clamp(min(680px, calc(100cqi - 32px)), 64cqi, 920px)
-  );
+/* Suppress upstream backdrop-filter blurs & freeze transitions cleanly during window resize (no universal * selector, never add contain:layout or transform on sidebarCol so modals stay viewport-fixed) */
+[role="dialog"],
+[class*="_overlay"],
+[class*="_backdrop"],
+[data-composer-seat] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Lock root document viewport to prevent top/bottom elastic overscroll from shifting UI */
+html,
+body,
+#root {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  overscroll-behavior: none !important;
+  overscroll-behavior-x: none !important;
+  overscroll-behavior-y: none !important;
+}
+
+[class*="_frame"],
+[class*="_sidebarCol"],
+[class*="_centerCol"],
+[class*="_rightbarCol"],
+[class*="_scrollArea"],
+[class*="_listArea"],
+[class*="_viewArea"],
+[data-conversation-scroll],
+[data-sidebar-scrollport],
+.gm-plugins-scroll {
+  overscroll-behavior: none !important;
+  overscroll-behavior-y: none !important;
+}
+
+html[data-gm-resizing="true"] [class*="_frame"],
+html[data-gm-resizing="true"] [class*="_sidebarCol"],
+html[data-gm-resizing="true"] [class*="_centerCol"],
+html[data-gm-resizing="true"] [class*="_rightbarCol"],
+html[data-gm-resizing="true"] [class*="_handle"],
+html[data-gm-resizing="true"] .gm-persistent-waves-wrap,
+html[data-gm-resizing="true"] .gm-hero-waves-wrap,
+html[data-gm-resizing="true"] [data-composer-seat],
+html[data-gm-resizing="true"] [data-composer-card] {
+  transition: none !important;
+}
+
+@keyframes gm-tab-pane-in {
+  from { opacity: 0.48; transform: translate3d(0, 4px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes gm-view-enter {
+  from { opacity: 0.38; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.gm-workbench-tab-pane,
+.gm-tab-swap {
+  animation: gm-tab-pane-in 175ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gm-plugins-body,
+[data-testid="task-manager-page"] [class*="_list"] {
+  animation: gm-view-enter 190ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .gm-hero-waves-layer {
@@ -443,6 +505,7 @@ html body[data-ds-dark-theme] [data-menu-material] {
   inset: 0;
   z-index: -1;
   pointer-events: none;
+  overflow: hidden !important;
   contain: strict;
   opacity: 0.85;
   transition: opacity 700ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -452,10 +515,58 @@ html body[data-ds-dark-theme] [data-menu-material] {
   opacity: 0.22;
 }
 
-.gm-hero-waves-wrap canvas {
+.gm-hero-waves-wrap:empty {
+  display: none;
+}
+
+.gm-hero-waves-wrap canvas,
+.gm-persistent-waves-wrap canvas {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate3d(-50%, -50%, 0);
   display: block;
-  width: 100%;
-  height: 100%;
+  max-width: none !important;
+  max-height: none !important;
+}
+
+/* Persistent single living PlateWaves layer across all chats (zero jump between chats, 0% overhead on non-chat views) */
+[class*="_centerCol"][data-gm-waves-host] {
+  position: relative;
+  isolation: isolate;
+}
+
+[class*="_centerCol"][data-gm-waves-host] > :not(.gm-persistent-waves-wrap) {
+  position: relative;
+  z-index: 1;
+}
+
+[class*="_centerCol"][data-gm-waves-host="hero"] [class*="_mainPanel"],
+[class*="_centerCol"][data-gm-waves-host="active"] [class*="_mainPanel"],
+[class*="_centerCol"][data-gm-waves-host="hero"] [data-phase],
+[class*="_centerCol"][data-gm-waves-host="active"] [data-phase],
+[class*="_centerCol"][data-gm-waves-host="hero"] [data-conversation-content]:not([class*="_embeddedBody"]),
+[class*="_centerCol"][data-gm-waves-host="active"] [data-conversation-content]:not([class*="_embeddedBody"]) {
+  background: transparent !important;
+}
+
+.gm-persistent-waves-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden !important;
+  contain: strict;
+  opacity: 0.85;
+  transition: opacity 550ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gm-persistent-waves-wrap.is-quiet {
+  opacity: 0.22;
+}
+
+.gm-persistent-waves-wrap.is-hidden {
+  opacity: 0;
 }
 
 /* Website-matched hero PlateMark badge (52x52 rounded box, never wobbles) */
@@ -741,6 +852,16 @@ html[data-gm-dock-collapsed="true"] [data-phase="settling"] [data-composer-card]
   transform: rotate(45deg);
 }
 
+[data-gm-gliding="true"] [data-composer-seat] {
+  background: transparent !important;
+}
+
+[data-gm-gliding="true"] [class*="_composerStack"] {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+[data-gm-gliding="true"] [data-composer-card],
 [data-gm-gliding="true"] [data-composer-seat] [data-slot="conversation.composer.bar"] > [class*="_root"],
 [data-gm-gliding="true"] [data-composer-card] + [data-composer-dock],
 [data-gm-gliding="true"] .gm-dock-handle {
@@ -897,7 +1018,7 @@ button[class*="_button"]:not([class*="_addPrimary"]):not([class*="_addMore"]):no
 [class*="_addButton"],
 button[class*="_filterTab"],
 [class*="_footAction"],
-[class*="_wide"],
+button[class*="_wide"]:not([class*="_brand"]),
 [class*="_versionHint"],
 [class*="_ruleInput"] {
   border-radius: var(--dsw-radius-sm, 6px) !important;
@@ -991,17 +1112,77 @@ html body:not([data-ds-dark-theme]) [class*="_sidebarCol"] {
 
 [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_logoRow"] {
   height: auto !important;
-  min-height: 54px;
-  padding: 14px 4px 14px 4px !important;
-  margin-top: 2px;
-  margin-bottom: 2px;
+  min-height: 48px;
+  padding: 10px 4px !important;
+  margin-top: 0;
+  margin-bottom: 4px;
 }
 
 [data-windows-titlebar] [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_logoRow"] {
-  min-height: 56px;
-  padding: 16px 4px 14px 4px !important;
-  margin-top: 2px;
-  margin-bottom: 2px;
+  min-height: 48px;
+  padding: 10px 4px !important;
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] {
+  padding-top: 12px !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [class*="_logoRow"] button[data-sidebar-toggle] {
+  pointer-events: none !important;
+  cursor: default !important;
+  background: transparent !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [class*="_logoRow"] button[data-sidebar-toggle] [class*="_panelIcon"] {
+  display: none !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [class*="_logoRow"] button[data-sidebar-toggle] [class*="_railMark"] {
+  display: inline-flex !important;
+}
+
+[class*="_header"]:has([data-conversation-header-leading]) {
+  padding-top: 16px !important;
+}
+
+[class*="_sidebarCol"] [data-row-key="workspace:"] .gm-ungrouped-actions {
+  margin-left: auto;
+  display: none;
+  align-items: center;
+  flex: none;
+  height: 20px;
+}
+
+@media (hover: hover) {
+  [class*="_sidebarCol"] [data-row-key="workspace:"]:hover .gm-ungrouped-actions {
+    display: inline-flex;
+  }
+}
+
+.gm-ungrouped-new-btn {
+  width: 24px;
+  height: 24px;
+  margin: -4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition:
+    color 140ms cubic-bezier(0.23, 1, 0.32, 1),
+    background-color 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gm-ungrouped-new-btn:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 [data-windows-titlebar] [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class$="_brand"] {
@@ -1012,8 +1193,101 @@ html body:not([data-ds-dark-theme]) [class*="_sidebarCol"] {
   gap: 8px !important;
 }
 
+[class*="_sidebarCol"] [class*="_brand"],
+[class*="_sidebarCol"] [class*="_brandIdentity"],
+[class*="_sidebarCol"] [class*="_brandMark"],
+[class*="_sidebarCol"] [class*="_brandMark"] svg {
+  border-radius: 0 !important;
+  overflow: visible !important;
+}
+
+html:not([data-windows-titlebar]) [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_logoRow"] button[data-sidebar-toggle] {
+  display: none !important;
+}
+
+[class*="_sidebarCol"] .gm-sidebar-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[class*="_sidebarCol"] [class*="_fading"] [data-gm-workbench-trigger],
+[class*="_sidebarCol"] [class*="_fading"] [data-gm-account-footer] {
+  opacity: 0;
+  transition: opacity 110ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] .gm-sidebar-btn-label {
+  display: none !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [data-gm-account-footer="true"] {
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  padding: 0 0 8px !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [data-gm-workbench-trigger="true"] {
+  width: auto !important;
+  padding: 0 0 8px !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [data-gm-workbench-trigger="true"] > button,
+[class*="_sidebarCol"] [class*="_root"][class*="_collapsed"] [data-gm-account-footer="true"] > button {
+  width: 36px !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  flex: none !important;
+  justify-content: center !important;
+  border-radius: var(--dsw-radius-md, 10px) !important;
+}
+
 [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_newSessionRow"] {
   margin: 2px 4px 10px !important;
+}
+
+.gm-upper-tray-toggle {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background-color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.gm-upper-tray-toggle:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.gm-upper-tray-toggle:active {
+  transform: scale(0.96);
+}
+
+.gm-upper-tray-toggle svg {
+  flex: none;
+}
+
+[data-conversation-header-leading] .gm-upper-tray-toggle {
+  margin-left: -8px;
+  margin-right: 8px;
 }
 
 [class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) button[class*="_newSession"] {
@@ -1055,6 +1329,73 @@ html body:not([data-ds-dark-theme]) [class*="_sidebarCol"] {
 [class*="_sidebarCol"] [class*="_panelList"] [class*="_moreAnchor"],
 [class*="_sidebarCol"] [class*="_panelList"] [class*="_panelUnpin"] {
   display: none !important;
+}
+
+/* Keep sidebar scroll region full-height in CSS Grid so collapsing a group never shrink-wraps lower rows mid-glide */
+[class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_scrollArea"] {
+  grid-template-rows: 8px max-content 2px minmax(0, 1fr) !important;
+  align-content: stretch !important;
+  overflow: hidden !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_regionArea"] {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_regionArea"] > [class*="_root"]:not([class*="_rail"]) {
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_regionArea"] [class*="_listArea"] {
+  flex: 1 1 0% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+}
+
+[class*="_sidebarCol"] [class*="_root"]:not([class*="_collapsed"]) [class*="_treeBody"] {
+  position: relative;
+  flex: 1 0 auto !important;
+}
+
+[class*="_sidebarCol"] [class*="_treeBody"] > [class*="_list"] {
+  position: relative;
+  z-index: 1;
+}
+
+[class*="_sidebarCol"] [class*="_treeBody"] > [class*="_exits"] {
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Prevent workspace group expand overlap by keeping project row headers opaque above sliding children */
+[class*="_sidebarCol"] [class*="_groupSection"] {
+  position: relative;
+}
+
+[class*="_sidebarCol"] [class*="_groupSection"] > [class*="_projectRow"] {
+  position: relative;
+  z-index: 2;
+  background-color: var(--dsw-specific-sidebar-fill);
+}
+
+[class*="_sidebarCol"] [class*="_projectRow"] svg {
+  transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) {
+  [class*="_sidebarCol"] [class*="_groupSection"] > [class*="_projectRow"]:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
 }
 
 /* Hero headline stacked layout & typography matching ghostmetal.io/chat */
@@ -1256,6 +1597,10 @@ html body:not([data-ds-dark-theme]) [class*="_sidebarCol"] {
 /* Live thinking indicator and newly arriving assistant/process nodes during active turn */
 [data-chat-running] {
   animation: gm-msg-live-in 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+[data-chat-flow] > [class*="_flowItem"] {
+  contain: style paint;
 }
 
 @keyframes gm-msg-live-in {
@@ -1974,6 +2319,10 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
   .gm-plugins-btn,
   .gm-plugin-card,
   .gm-plugin-card-details,
+  .gm-workbench-tab-pane,
+  .gm-tab-swap,
+  .gm-plugins-body,
+  [data-testid="task-manager-page"] [class*="_list"],
   [role="dialog"],
   [data-phase="hero"] [class*="_headline"],
   [data-chat-motion] [data-chat-flow-kind="assistant"],
@@ -1989,6 +2338,22 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
       n = Math.imul(n ^ (n >>> 13), 1274126177);
       return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    }
+
+    function noise2(x, y) {
+      const ix = Math.floor(x), iy = Math.floor(y);
+      const fx = x - ix, fy = y - iy;
+      const ux = fx * fx * (3 - 2 * fx);
+      const uy = fy * fy * (3 - 2 * fy);
+      const a = hash2(ix, iy);
+      const b = hash2(ix + 1, iy);
+      const c = hash2(ix, iy + 1);
+      const d = hash2(ix + 1, iy + 1);
+      return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+    }
+
+    function fbm2(x, y) {
+      return noise2(x, y) * 0.65 + noise2(x * 2.07 + 13.7, y * 2.03 - 7.9) * 0.35;
     }
 
     function smoothstep(e0, e1, x) {
@@ -2032,18 +2397,598 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       return `rgba(${r},${gr},${b},${alpha})`;
     }
 
+    function mountPlateWavesEngine(wrap, { host, initialQuiet = false, initialVisible = true } = {}) {
+      if (!wrap || typeof window === 'undefined' || typeof document === 'undefined') {
+        return { setMode() {}, destroy() {} };
+      }
+
+      // Fresh canvas per mount so transferControlToOffscreen() is always safe under StrictMode remounts
+      const canvas = document.createElement('canvas');
+      wrap.replaceChildren(canvas);
+
+      const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const moveTarget = host || wrap.closest('main, section') || wrap.parentElement?.parentElement || wrap.parentElement;
+      const pickCanvasBox = (viewW, viewH) => {
+        const maxW = Math.max(1920, Math.round(window.screen?.availWidth || 1920));
+        const maxH = Math.max(1200, Math.round(window.screen?.availHeight || 1200));
+        const bw = Math.min(maxW, Math.max(640, Math.ceil((viewW + 512) / 512) * 512));
+        const bh = Math.min(maxH, Math.max(480, Math.ceil((viewH + 384) / 384) * 384));
+        return { bw, bh };
+      };
+      const measureWrapBox = () => {
+        const wr = wrap.getBoundingClientRect();
+        return {
+          viewW: Math.max(120, Math.round(wr.width || 640)),
+          viewH: Math.max(120, Math.round(wr.height || 420)),
+        };
+      };
+      let cachedRect = canvas.getBoundingClientRect();
+      const refreshRect = () => { cachedRect = canvas.getBoundingClientRect(); };
+      let currentQuiet = Boolean(initialQuiet);
+      let activeVisible = Boolean(initialVisible);
+
+      // Primary path: Dedicated Web Worker + OffscreenCanvas (0.00ms main-thread draw cost for 60-120+fps UI)
+      const canUseWorker = typeof Worker === 'function'
+        && typeof canvas.transferControlToOffscreen === 'function'
+        && typeof window.location?.protocol === 'string'
+        && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
+
+      if (canUseWorker) {
+        let worker = null;
+        let started = false;
+        let curBw = 640;
+        let curBh = 420;
+        let curDpr = Math.min(window.devicePixelRatio || 1, 1.25);
+        try {
+          const { viewW, viewH } = measureWrapBox();
+          const box = pickCanvasBox(viewW, viewH);
+          curBw = box.bw;
+          curBh = box.bh;
+          canvas.style.width = `${curBw}px`;
+          canvas.style.height = `${curBh}px`;
+          refreshRect();
+          const offscreen = canvas.transferControlToOffscreen();
+          worker = new Worker('/gm-brand/waves-worker.js');
+          worker.postMessage({
+            type: 'init',
+            canvas: offscreen,
+            w: curBw,
+            h: curBh,
+            vw: viewW,
+            vh: viewH,
+            dpr: curDpr,
+            pal: readWavesPalette(),
+            quiet: currentQuiet,
+            reduced,
+            overlay: false,
+          }, [offscreen]);
+          if (document.hidden || !activeVisible) worker.postMessage({ type: 'visibility', value: false });
+          started = true;
+        } catch {
+          if (worker) { try { worker.terminate(); } catch {} }
+          worker = null;
+        }
+
+        if (started && worker) {
+          let resizeTimer = 0;
+          let ptrRaf = 0;
+          let pendingPtr = null;
+          let isIntersecting = true;
+          let isResizing = false;
+
+          const flushPointer = () => {
+            ptrRaf = 0;
+            if (pendingPtr && worker) {
+              worker.postMessage(pendingPtr);
+              pendingPtr = null;
+            }
+          };
+
+          const onMove = (e) => {
+            if (currentQuiet || !activeVisible || isResizing) return;
+            const r = cachedRect;
+            const px = e.clientX - r.left;
+            const py = e.clientY - r.top;
+            const inside = px >= 0 && px <= r.width && py >= 0 && py <= r.height;
+            pendingPtr = inside ? { type: 'pointer', inside: true, x: px, y: py } : { type: 'pointer', inside: false };
+            if (!ptrRaf) ptrRaf = requestAnimationFrame(flushPointer);
+          };
+          const onLeave = () => {
+            pendingPtr = { type: 'pointer', inside: false };
+            if (!ptrRaf) ptrRaf = requestAnimationFrame(flushPointer);
+          };
+
+          if (!reduced) {
+            moveTarget?.addEventListener('pointermove', onMove, { passive: true });
+            moveTarget?.addEventListener('pointerleave', onLeave, { passive: true });
+          }
+
+          const syncVisibility = () => {
+            worker?.postMessage({ type: 'visibility', value: activeVisible && isIntersecting && !document.hidden });
+          };
+
+          const commitViewportOrResize = () => {
+            isResizing = false;
+            const { viewW, viewH } = measureWrapBox();
+            const nextDpr = Math.min(window.devicePixelRatio || 1, 1.25);
+            const needsAlloc = viewW > curBw
+              || viewH > curBh
+              || nextDpr !== curDpr;
+            if (needsAlloc) {
+              const nextBox = pickCanvasBox(viewW, viewH);
+              curBw = nextBox.bw;
+              curBh = nextBox.bh;
+              curDpr = nextDpr;
+              canvas.style.width = `${curBw}px`;
+              canvas.style.height = `${curBh}px`;
+              refreshRect();
+              worker?.postMessage({
+                type: 'resize',
+                w: curBw,
+                h: curBh,
+                vw: viewW,
+                vh: viewH,
+                dpr: curDpr,
+                pal: readWavesPalette(),
+              });
+            } else {
+              refreshRect();
+              worker?.postMessage({ type: 'viewport', vw: viewW, vh: viewH });
+            }
+          };
+
+          const scheduleResizeSettle = (immediatePause) => {
+            if (immediatePause) {
+              if (!isResizing) {
+                isResizing = true;
+                worker?.postMessage({ type: 'resizing', value: true });
+              }
+            }
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+              resizeTimer = 0;
+              commitViewportOrResize();
+            }, 60);
+          };
+
+          const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+            scheduleResizeSettle(true);
+          }) : null;
+          ro?.observe(wrap);
+
+          const onHostWinResize = () => {
+            if (!isResizing) {
+              isResizing = true;
+              worker?.postMessage({ type: 'resizing', value: true });
+            }
+          };
+          const onGmResizing = (e) => {
+            if (e?.detail?.active) {
+              scheduleResizeSettle(true);
+            } else if (!resizeTimer) {
+              commitViewportOrResize();
+            }
+          };
+          window.addEventListener('resize', onHostWinResize, { passive: true });
+          window.addEventListener('gm-window-resizing', onGmResizing);
+
+          const themeObs = typeof MutationObserver === 'function' && document.body
+            ? new MutationObserver(() => { worker?.postMessage({ type: 'palette', pal: readWavesPalette() }); })
+            : null;
+          if (themeObs && document.body) themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
+
+          const io = typeof IntersectionObserver === 'function'
+            ? new IntersectionObserver((entries) => {
+              const latest = entries[entries.length - 1];
+              isIntersecting = latest ? latest.isIntersecting : true;
+              syncVisibility();
+            })
+            : null;
+          io?.observe(wrap);
+
+          const onVis = () => { syncVisibility(); };
+          const onOverlay = (e) => { worker?.postMessage({ type: 'overlay', value: Boolean(e?.detail?.open) }); };
+          document.addEventListener('visibilitychange', onVis);
+          window.addEventListener('gm-overlay-state', onOverlay);
+
+          return {
+            setMode(isQuiet, nextVisible = true) {
+              const prevVisible = activeVisible;
+              activeVisible = Boolean(nextVisible);
+              if (Boolean(isQuiet) !== currentQuiet) {
+                currentQuiet = Boolean(isQuiet);
+                worker?.postMessage({ type: 'quiet', value: currentQuiet });
+              }
+              if (activeVisible !== prevVisible) {
+                syncVisibility();
+              }
+            },
+            destroy() {
+              if (resizeTimer) clearTimeout(resizeTimer);
+              if (ptrRaf) cancelAnimationFrame(ptrRaf);
+              io?.disconnect();
+              ro?.disconnect();
+              themeObs?.disconnect();
+              document.removeEventListener('visibilitychange', onVis);
+              window.removeEventListener('gm-overlay-state', onOverlay);
+              window.removeEventListener('resize', onHostWinResize);
+              window.removeEventListener('gm-window-resizing', onGmResizing);
+              moveTarget?.removeEventListener('pointermove', onMove);
+              moveTarget?.removeEventListener('pointerleave', onLeave);
+              try { worker?.terminate(); } catch {}
+              worker = null;
+              canvas.remove();
+            },
+          };
+        }
+      }
+
+      // Main-thread fallback (used only when OffscreenCanvas/Worker is unavailable)
+      const g = canvas.getContext('2d', { alpha: false });
+      if (!g) return { setMode() {}, destroy() { canvas.remove(); } };
+
+      let pal = readWavesPalette();
+      let w = 0, ht = 0, vw = 640, vh = 420, dpr = 1;
+      let visible = true, raf = 0, last = 0, lastDraw = 0, t = 2.4 + Math.random() * 48;
+      let resizing = false, resizeTimer = 0;
+      let quietAmt = currentQuiet ? 1 : 0;
+      const pointer = { x: -9999, y: -9999, sx: -9999, sy: -9999, inside: false };
+
+      const gridCanvas = document.createElement('canvas');
+      const gridCtx = gridCanvas.getContext('2d', { alpha: false });
+      const vignetteCanvas = document.createElement('canvas');
+      const vignetteCtx = vignetteCanvas.getContext('2d');
+      const K = 0.8660254;
+      const step = 21.6;
+      const stepK = step * K;
+      const stepHalf = step * 0.5;
+      const dx2 = stepK;
+      const dy2 = stepHalf;
+
+      const rebuildCaches = () => {
+        if (gridCtx) {
+          gridCanvas.width = canvas.width;
+          gridCanvas.height = canvas.height;
+          gridCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          gridCtx.fillStyle = pal.carbon;
+          gridCtx.fillRect(0, 0, w, ht);
+          const cx = w * 0.5, cy = ht * 0.52;
+          const span = Math.ceil(Math.max(w / stepK, ht / step) * 0.64) + 6;
+          gridCtx.lineWidth = 1;
+          gridCtx.strokeStyle = pal.graphite;
+          gridCtx.beginPath();
+          const jA = -span - 0.5, jB = span + 0.5;
+          for (let n = -span; n <= span; n++) {
+            const p0 = n - 0.5;
+            gridCtx.moveTo(cx + (p0 - jA) * stepK, cy + (p0 + jA) * stepHalf);
+            gridCtx.lineTo(cx + (p0 - jB) * stepK, cy + (p0 + jB) * stepHalf);
+            gridCtx.moveTo(cx + (jA - p0) * stepK, cy + (jA + p0) * stepHalf);
+            gridCtx.lineTo(cx + (jB - p0) * stepK, cy + (jB + p0) * stepHalf);
+          }
+          gridCtx.stroke();
+        }
+        if (vignetteCtx) {
+          vignetteCanvas.width = canvas.width;
+          vignetteCanvas.height = canvas.height;
+          vignetteCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          vignetteCtx.clearRect(0, 0, w, ht);
+          const rx = Math.max(1, w * 0.54), ry = Math.max(1, ht * 0.48), scaleY = ry / rx;
+          vignetteCtx.save();
+          vignetteCtx.translate(w * 0.5, ht * 0.46);
+          vignetteCtx.scale(1, scaleY);
+          const grad = vignetteCtx.createRadialGradient(0, 0, rx * 0.24, 0, 0, rx);
+          grad.addColorStop(0, hexToRgba(pal.carbon, 0));
+          grad.addColorStop(0.55, hexToRgba(pal.carbon, 0.35));
+          grad.addColorStop(1, hexToRgba(pal.carbon, 1));
+          vignetteCtx.fillStyle = grad;
+          const big = Math.max(w, ht / Math.max(0.1, scaleY)) * 2;
+          vignetteCtx.fillRect(-big, -big, big * 2, big * 2);
+          vignetteCtx.restore();
+        }
+      };
+
+      const resize = () => {
+        const { viewW, viewH } = measureWrapBox();
+        const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        vw = viewW;
+        vh = viewH;
+        const needsAlloc = w === 0
+          || viewW > w - 32
+          || viewH > ht - 32
+          || (w - viewW) > 480
+          || (ht - viewH) > 480
+          || nextDpr !== dpr;
+        if (!needsAlloc) {
+          refreshRect();
+          return;
+        }
+        const box = pickCanvasBox(viewW, viewH);
+        w = box.bw;
+        ht = box.bh;
+        dpr = nextDpr;
+        canvas.style.width = `${w}px`;
+        canvas.style.height = `${ht}px`;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(ht * dpr);
+        refreshRect();
+        pal = readWavesPalette();
+        rebuildCaches();
+      };
+
+      const render = () => {
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (gridCanvas.width === canvas.width && gridCanvas.height === canvas.height) {
+          g.drawImage(gridCanvas, 0, 0, w, ht);
+        } else {
+          g.fillStyle = pal.carbon;
+          g.fillRect(0, 0, w, ht);
+        }
+
+        const maxLift = 13.5 * (1 - quietAmt * 0.55);
+        const cx = w * 0.5, cy = ht * 0.52;
+        const halfW = w * 0.5, halfH = ht * 0.5;
+        const visW = Math.max(120, Math.min(w, vw || w));
+        const visH = Math.max(120, Math.min(ht, vh || ht));
+        const invW = 1 / (visW * 0.62), invH = 1 / (visH * 0.56);
+        const span = Math.ceil(Math.max(visW / stepK, visH / step) * 0.64) + 6;
+        const padX = Math.max(0, (w - visW) * 0.5), padY = Math.max(0, (ht - visH) * 0.5);
+        const minX = padX - step * 2, maxX = w - padX + step * 2, minY = padY - step * 2, maxY = ht - padY + step * 2;
+        const t49 = t * 0.49, t37 = t * 0.37, t112 = t * 1.12, t73 = t * 0.73 - 2.1, t57 = t * 0.57 - 1.3;
+        const t14 = t * 0.14, t11 = t * 0.11, t10 = t * 0.10, t12 = t * 0.12, t08 = t * 0.08, t09 = t * 0.09;
+        const usePointer = pointer.inside && quietAmt < 0.85;
+        const oneMinusQuiet = 1 - quietAmt;
+        const sigThreshold = 0.88 + quietAmt * 0.08;
+        const sigEdgeThreshold = 0.80 + quietAmt * 0.1;
+
+        g.lineWidth = 1;
+        let curFill = '';
+        let curStroke = '';
+
+        for (let sum = -span * 2; sum <= span * 2; sum++) {
+          const iMin = Math.max(-span, sum - span);
+          const iMax = Math.min(span, sum + span);
+          for (let i = iMin; i <= iMax; i++) {
+            const j = sum - i;
+            const bx = cx + (i - j) * stepK;
+            const by = cy + (i + j) * stepHalf;
+            if (bx < minX || bx > maxX || by < minY || by > maxY) continue;
+
+            const ex = (bx - cx) * invW;
+            const ey = (by - cy) * invH;
+            const ellip = Math.sqrt(ex * ex * 0.75 + ey * ey * 0.85);
+            const box = Math.max(Math.abs(ex), Math.abs(ey));
+            const rEdge = ellip * 0.55 + box * 0.45;
+            if (rEdge >= 1.0) continue;
+            const edge = 1 - smoothstep(0.55, 1.0, rEdge);
+            if (edge <= 0.04) continue;
+
+            const dx = bx - halfW;
+            const dy = by - halfH;
+            const nWarp = fbm2(dx * 0.0029 + t14, dy * 0.0029 - t11) - 0.5;
+            const nWarp2 = fbm2(dx * 0.0022 - t10 + 23.1, dy * 0.0024 + t12 - 14.7) - 0.5;
+            const nAmp = fbm2(dx * 0.0023 - t08 + 7.4, dy * 0.0021 + t09 + 19.2);
+
+            const q1 = dx * 0.0081 - dy * 0.0063;
+            const p1 = dx * 0.0092 + dy * 0.0131;
+            const bend1 = nWarp * 4.4 + 1.15 * Math.sin(q1 * 0.78 - t49);
+            const wave1 = Math.pow(0.5 + 0.5 * Math.sin(p1 + bend1 - t112), 1.8);
+
+            const p2 = -dx * 0.0071 + dy * 0.0109;
+            const bend2 = nWarp2 * 3.8 + 0.95 * Math.cos(q1 * 0.61 + t37);
+            const wave2 = Math.pow(0.5 + 0.5 * Math.sin(p2 + bend2 - t73), 1.7);
+
+            const p3 = dx * 0.0124 - dy * 0.0053;
+            const wave3 = Math.pow(0.5 + 0.5 * Math.sin(p3 + nWarp * 2.6 + t57), 2.0);
+
+            const swell = (wave1 * 0.52 + wave2 * 0.31 + wave3 * 0.17) * (0.64 + 0.54 * nAmp);
+            let raw = smoothstep(0.24, 0.86, swell);
+            if (usePointer) {
+              const pdx = bx - pointer.sx, pdy = by - pointer.sy;
+              const d2 = pdx * pdx + pdy * pdy;
+              if (d2 < 65000) {
+                const wake = Math.exp(-d2 / 10368) * oneMinusQuiet;
+                raw = Math.max(raw, Math.min(0.88, raw + wake * 0.34)) + wake * 0.06;
+              }
+            }
+            const grit = (hash2(i, j) - 0.5) * 0.095;
+            const v = Math.max(0, Math.min(1, raw + grit)) * edge;
+            if (v <= 0.2) continue;
+            const lift = ((v - 0.2) / 0.8) * maxLift;
+            if (lift < 0.5) continue;
+
+            const ty = by - lift;
+            const pick = hash2(i + 19, j - 37);
+            const isSig = v >= sigThreshold && pick > 0.78;
+            const isSigEdge = !isSig && v >= sigEdgeThreshold && pick > 0.68;
+            const sideStroke = isSig || isSigEdge ? pal.sigEdge : pal.steel;
+
+            if (curFill !== pal.well) { g.fillStyle = pal.well; curFill = pal.well; }
+            if (curStroke !== sideStroke) { g.strokeStyle = sideStroke; curStroke = sideStroke; }
+            g.beginPath();
+            g.moveTo(bx - dx2, ty);
+            g.lineTo(bx, ty + dy2);
+            g.lineTo(bx, by + dy2);
+            g.lineTo(bx - dx2, by);
+            g.closePath();
+            g.fill();
+            g.stroke();
+
+            if (curFill !== pal.strip) { g.fillStyle = pal.strip; curFill = pal.strip; }
+            g.beginPath();
+            g.moveTo(bx, ty + dy2);
+            g.lineTo(bx + dx2, ty);
+            g.lineTo(bx + dx2, by);
+            g.lineTo(bx, by + dy2);
+            g.closePath();
+            g.fill();
+            g.stroke();
+
+            const topFill = v > 0.54 ? pal.graphite : pal.carbon;
+            const topStroke = isSig ? pal.sig : isSigEdge ? pal.sigEdge : v > 0.5 ? pal.line : pal.steel;
+            if (curFill !== topFill) { g.fillStyle = topFill; curFill = topFill; }
+            if (curStroke !== topStroke) { g.strokeStyle = topStroke; curStroke = topStroke; }
+            g.beginPath();
+            g.moveTo(bx, ty - dy2);
+            g.lineTo(bx + dx2, ty);
+            g.lineTo(bx, ty + dy2);
+            g.lineTo(bx - dx2, ty);
+            g.closePath();
+            g.fill();
+            g.stroke();
+          }
+        }
+
+        if (vignetteCanvas.width === canvas.width && vignetteCanvas.height === canvas.height) {
+          g.drawImage(vignetteCanvas, 0, 0, w, ht);
+        }
+      };
+
+      resize();
+      render();
+
+      const stop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
+      const canRun = () => Boolean(!reduced && visible && activeVisible && !document.hidden && !resizing && (!currentQuiet || quietAmt < 0.995));
+      const loop = (now) => {
+        raf = 0;
+        if (!canRun()) return;
+        const minFrameMs = 33;
+        if (now - lastDraw < minFrameMs) {
+          raf = requestAnimationFrame(loop);
+          return;
+        }
+        const dt = Math.min(0.05, Math.max(0, (now - (last || now)) * 0.001));
+        last = now;
+        lastDraw = now;
+        const targetQuiet = currentQuiet ? 1 : 0;
+        quietAmt += (targetQuiet - quietAmt) * Math.min(1, dt * 4.2);
+        if (currentQuiet && quietAmt >= 0.995) {
+          quietAmt = 1;
+          render();
+          stop();
+          return;
+        }
+        if (!currentQuiet && quietAmt <= 0.005) quietAmt = 0;
+        t += dt * 0.58 * (1 - quietAmt * 0.85);
+        pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 12);
+        pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 12);
+        render();
+        if (canRun()) raf = requestAnimationFrame(loop);
+      };
+      const schedule = () => {
+        if (canRun() && !raf) {
+          last = 0;
+          lastDraw = 0;
+          raf = requestAnimationFrame(loop);
+        }
+      };
+
+      const scheduleFallbackResize = () => {
+        resizing = true;
+        stop();
+        if (resizeTimer) clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          resizeTimer = 0;
+          resizing = false;
+          resize();
+          render();
+          schedule();
+        }, 160);
+      };
+
+      const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(scheduleFallbackResize) : null;
+      ro?.observe(wrap);
+      const onFallbackWinResize = () => {
+        resizing = true;
+        stop();
+      };
+      const onFallbackGmResizing = (e) => {
+        if (e?.detail?.active) {
+          scheduleFallbackResize();
+        } else if (!resizeTimer) {
+          resizing = false;
+          resize();
+          render();
+          schedule();
+        }
+      };
+      window.addEventListener('resize', onFallbackWinResize, { passive: true });
+      window.addEventListener('gm-window-resizing', onFallbackGmResizing);
+      const themeObs = typeof MutationObserver === 'function' && document.body
+        ? new MutationObserver(() => { pal = readWavesPalette(); rebuildCaches(); render(); })
+        : null;
+      if (themeObs && document.body) themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
+
+      const onMove = (e) => {
+        if (currentQuiet || !activeVisible || resizing) { pointer.inside = false; return; }
+        const r = cachedRect;
+        pointer.x = e.clientX - r.left;
+        pointer.y = e.clientY - r.top;
+        if (!pointer.inside) { pointer.sx = pointer.x; pointer.sy = pointer.y; }
+        pointer.inside = pointer.x >= 0 && pointer.x <= r.width && pointer.y >= 0 && pointer.y <= r.height;
+      };
+      const onLeave = () => { pointer.inside = false; };
+      if (!reduced) {
+        moveTarget?.addEventListener('pointermove', onMove, { passive: true });
+        moveTarget?.addEventListener('pointerleave', onLeave, { passive: true });
+      }
+
+      const io = typeof IntersectionObserver === 'function'
+        ? new IntersectionObserver((entries) => {
+          const latest = entries[entries.length - 1];
+          visible = latest ? latest.isIntersecting : true;
+          if (visible) schedule(); else stop();
+        })
+        : null;
+      io?.observe(wrap);
+      if (!io) schedule();
+
+      const onVis = () => { if (document.hidden) stop(); else schedule(); };
+      document.addEventListener('visibilitychange', onVis);
+
+      return {
+        setMode(isQuiet, nextVisible = true) {
+          activeVisible = Boolean(nextVisible);
+          currentQuiet = Boolean(isQuiet);
+          if (currentQuiet) pointer.inside = false;
+          if (!activeVisible) {
+            stop();
+            return;
+          }
+          if (reduced) {
+            quietAmt = currentQuiet ? 1 : 0;
+            stop();
+            render();
+            return;
+          }
+          schedule();
+        },
+        destroy() {
+          stop();
+          if (resizeTimer) clearTimeout(resizeTimer);
+          io?.disconnect();
+          ro?.disconnect();
+          themeObs?.disconnect();
+          document.removeEventListener('visibilitychange', onVis);
+          window.removeEventListener('resize', onFallbackWinResize);
+          window.removeEventListener('gm-window-resizing', onFallbackGmResizing);
+          moveTarget?.removeEventListener('pointermove', onMove);
+          moveTarget?.removeEventListener('pointerleave', onLeave);
+          canvas.remove();
+        },
+      };
+    }
+
     function HeroPlateWaves({ hero, children }) {
       const wrapRef = React.useRef(null);
-      const workerRef = React.useRef(null);
-      const quietCbRef = React.useRef(null);
-      const quietRef = React.useRef(!hero);
-      quietRef.current = !hero;
+      const engineRef = React.useRef(null);
+      const usingSingletonRef = React.useRef(false);
 
       React.useEffect(() => {
-        if (workerRef.current) {
-          try { workerRef.current.postMessage({ type: 'quiet', value: !hero }); } catch {}
+        if (usingSingletonRef.current && typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+          window.dispatchEvent(new CustomEvent('gm-waves-mode', { detail: { mode: hero ? 'hero' : 'active' } }));
+          return;
         }
-        if (quietCbRef.current) quietCbRef.current(!hero);
+        engineRef.current?.setMode(!hero, true);
       }, [hero]);
 
       React.useEffect(() => {
@@ -2052,415 +2997,22 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         // Skip spawning canvas/worker inside embedded subagent sidebar panes
         if (wrap.closest?.('[class*="_embeddedBody"]')) return;
 
-        // Fresh canvas per mount so transferControlToOffscreen() is always safe under StrictMode remounts
-        const canvas = document.createElement('canvas');
-        wrap.replaceChildren(canvas);
-
-        const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const host = wrap.closest('main, section') || wrap.parentElement?.parentElement || wrap.parentElement;
-        let cachedRect = canvas.getBoundingClientRect();
-        const refreshRect = () => { cachedRect = canvas.getBoundingClientRect(); };
-
-        // Primary path: Dedicated Web Worker + OffscreenCanvas (0.00ms main-thread draw cost for 60-120+fps UI)
-        const canUseWorker = typeof Worker === 'function'
-          && typeof canvas.transferControlToOffscreen === 'function'
-          && typeof window.location?.protocol === 'string'
-          && (window.location.protocol === 'http:' || window.location.protocol === 'https:');
-
-        if (canUseWorker) {
-          let worker = null;
-          let started = false;
-          try {
-            const offscreen = canvas.transferControlToOffscreen();
-            worker = new Worker('/gm-brand/waves-worker.js');
-            workerRef.current = worker;
-            const r = cachedRect;
-            worker.postMessage({
-              type: 'init',
-              canvas: offscreen,
-              w: Math.max(120, r.width),
-              h: Math.max(120, r.height),
-              dpr: Math.min(window.devicePixelRatio || 1, 1.25),
-              pal: readWavesPalette(),
-              quiet: quietRef.current,
-              reduced,
-              overlay: Boolean(document.querySelector('[data-menu-material], [role="dialog"], [popover]:popover-open')),
-            }, [offscreen]);
-            started = true;
-          } catch {
-            if (worker) { try { worker.terminate(); } catch {} }
-            worker = null;
-            workerRef.current = null;
+        // If the persistent centerCol singleton host is active, delegate mode instead of recreating canvas/worker on chat switch
+        if (document.querySelector('[data-gm-plate-waves-singleton="true"]') || wrap.closest?.('[class*="_centerCol"]')) {
+          usingSingletonRef.current = true;
+          if (typeof CustomEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('gm-waves-mode', { detail: { mode: hero ? 'hero' : 'active' } }));
           }
-
-          if (started && worker) {
-            let resizeTimer = 0;
-            let ptrRaf = 0;
-            let pendingPtr = null;
-
-            const flushPointer = () => {
-              ptrRaf = 0;
-              if (pendingPtr && worker) {
-                worker.postMessage(pendingPtr);
-                pendingPtr = null;
-              }
-            };
-
-            const onMove = (e) => {
-              if (quietRef.current) return;
-              const r = cachedRect;
-              const px = e.clientX - r.left;
-              const py = e.clientY - r.top;
-              const inside = px >= 0 && px <= r.width && py >= 0 && py <= r.height;
-              pendingPtr = inside ? { type: 'pointer', inside: true, x: px, y: py } : { type: 'pointer', inside: false };
-              if (!ptrRaf) ptrRaf = requestAnimationFrame(flushPointer);
-            };
-            const onLeave = () => {
-              pendingPtr = { type: 'pointer', inside: false };
-              if (!ptrRaf) ptrRaf = requestAnimationFrame(flushPointer);
-            };
-
-            if (!reduced) {
-              host?.addEventListener('pointermove', onMove, { passive: true });
-              host?.addEventListener('pointerleave', onLeave, { passive: true });
-            }
-
-            const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-              worker.postMessage({ type: 'resizing', value: true });
-              if (resizeTimer) clearTimeout(resizeTimer);
-              resizeTimer = setTimeout(() => {
-                resizeTimer = 0;
-                refreshRect();
-                worker.postMessage({
-                  type: 'resize',
-                  w: Math.max(120, cachedRect.width),
-                  h: Math.max(120, cachedRect.height),
-                  dpr: Math.min(window.devicePixelRatio || 1, 1.25),
-                  pal: readWavesPalette(),
-                });
-              }, 100);
-            }) : null;
-            ro?.observe(wrap);
-
-            const themeObs = typeof MutationObserver === 'function' && document.body
-              ? new MutationObserver(() => { worker.postMessage({ type: 'palette', pal: readWavesPalette() }); })
-              : null;
-            if (themeObs && document.body) themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
-
-            const io = typeof IntersectionObserver === 'function'
-              ? new IntersectionObserver((entries) => {
-                const latest = entries[entries.length - 1];
-                worker.postMessage({ type: 'visibility', value: latest ? latest.isIntersecting : true });
-              })
-              : null;
-            io?.observe(wrap);
-
-            const onVis = () => { worker.postMessage({ type: 'visibility', value: !document.hidden }); };
-            const onOverlay = (e) => { worker.postMessage({ type: 'overlay', value: Boolean(e?.detail?.open) }); };
-            document.addEventListener('visibilitychange', onVis);
-            window.addEventListener('gm-overlay-state', onOverlay);
-
-            return () => {
-              if (resizeTimer) clearTimeout(resizeTimer);
-              if (ptrRaf) cancelAnimationFrame(ptrRaf);
-              io?.disconnect();
-              ro?.disconnect();
-              themeObs?.disconnect();
-              document.removeEventListener('visibilitychange', onVis);
-              window.removeEventListener('gm-overlay-state', onOverlay);
-              host?.removeEventListener('pointermove', onMove);
-              host?.removeEventListener('pointerleave', onLeave);
-              if (workerRef.current === worker) workerRef.current = null;
-              try { worker.terminate(); } catch {}
-              canvas.remove();
-            };
-          }
+          return () => {
+            usingSingletonRef.current = false;
+          };
         }
 
-        // Main-thread fallback (used only when OffscreenCanvas/Worker is unavailable)
-        const g = canvas.getContext('2d', { alpha: false });
-        if (!g) return () => { canvas.remove(); };
-
-        let pal = readWavesPalette();
-        let w = 640, ht = 420, dpr = 1;
-        let visible = true, raf = 0, last = 0, lastDraw = 0, t = 2.4;
-        let resizing = false, resizeTimer = 0;
-        let quietAmt = quietRef.current ? 1 : 0;
-        const pointer = { x: -9999, y: -9999, sx: -9999, sy: -9999, inside: false };
-
-        const gridCanvas = document.createElement('canvas');
-        const gridCtx = gridCanvas.getContext('2d', { alpha: false });
-        const vignetteCanvas = document.createElement('canvas');
-        const vignetteCtx = vignetteCanvas.getContext('2d');
-        const K = 0.8660254;
-        const step = 21.6;
-        const stepK = step * K;
-        const stepHalf = step * 0.5;
-        const dx2 = stepK;
-        const dy2 = stepHalf;
-
-        const rebuildCaches = () => {
-          if (gridCtx) {
-            gridCanvas.width = canvas.width;
-            gridCanvas.height = canvas.height;
-            gridCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            gridCtx.fillStyle = pal.carbon;
-            gridCtx.fillRect(0, 0, w, ht);
-            const cx = w * 0.5, cy = ht * 0.52;
-            const span = Math.ceil(Math.max(w / stepK, ht / step) * 0.64) + 6;
-            gridCtx.lineWidth = 1;
-            gridCtx.strokeStyle = pal.graphite;
-            gridCtx.beginPath();
-            const jA = -span - 0.5, jB = span + 0.5;
-            for (let n = -span; n <= span; n++) {
-              const p0 = n - 0.5;
-              gridCtx.moveTo(cx + (p0 - jA) * stepK, cy + (p0 + jA) * stepHalf);
-              gridCtx.lineTo(cx + (p0 - jB) * stepK, cy + (p0 + jB) * stepHalf);
-              gridCtx.moveTo(cx + (jA - p0) * stepK, cy + (jA + p0) * stepHalf);
-              gridCtx.lineTo(cx + (jB - p0) * stepK, cy + (jB + p0) * stepHalf);
-            }
-            gridCtx.stroke();
-          }
-          if (vignetteCtx) {
-            vignetteCanvas.width = canvas.width;
-            vignetteCanvas.height = canvas.height;
-            vignetteCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            vignetteCtx.clearRect(0, 0, w, ht);
-            const rx = Math.max(1, w * 0.54), ry = Math.max(1, ht * 0.48), scaleY = ry / rx;
-            vignetteCtx.save();
-            vignetteCtx.translate(w * 0.5, ht * 0.46);
-            vignetteCtx.scale(1, scaleY);
-            const grad = vignetteCtx.createRadialGradient(0, 0, rx * 0.24, 0, 0, rx);
-            grad.addColorStop(0, hexToRgba(pal.carbon, 0));
-            grad.addColorStop(0.55, hexToRgba(pal.carbon, 0.35));
-            grad.addColorStop(1, hexToRgba(pal.carbon, 1));
-            vignetteCtx.fillStyle = grad;
-            const big = Math.max(w, ht / Math.max(0.1, scaleY)) * 2;
-            vignetteCtx.fillRect(-big, -big, big * 2, big * 2);
-            vignetteCtx.restore();
-          }
-        };
-
-        const resize = () => {
-          refreshRect();
-          w = Math.max(120, cachedRect.width);
-          ht = Math.max(120, cachedRect.height);
-          dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-          canvas.width = Math.round(w * dpr);
-          canvas.height = Math.round(ht * dpr);
-          pal = readWavesPalette();
-          rebuildCaches();
-        };
-
-        const render = () => {
-          g.setTransform(dpr, 0, 0, dpr, 0, 0);
-          if (gridCanvas.width === canvas.width && gridCanvas.height === canvas.height) {
-            g.drawImage(gridCanvas, 0, 0, w, ht);
-          } else {
-            g.fillStyle = pal.carbon;
-            g.fillRect(0, 0, w, ht);
-          }
-
-          const maxLift = 13.5 * (1 - quietAmt * 0.55);
-          const cx = w * 0.5, cy = ht * 0.52;
-          const halfW = w * 0.5, halfH = ht * 0.5;
-          const invW = 1 / (w * 0.49), invH = 1 / (ht * 0.48);
-          const span = Math.ceil(Math.max(w / stepK, ht / step) * 0.64) + 6;
-          const minX = -step * 2, maxX = w + step * 2, minY = -step * 2, maxY = ht + step * 2;
-          const t46 = t * 0.46, t41 = t * 0.41, t90 = t * 0.9, t66 = t * 0.66 - 1.9, t50 = t * 0.5 + 3.4;
-          const usePointer = pointer.inside && quietAmt < 0.85;
-          const oneMinusQuiet = 1 - quietAmt;
-          const sigThreshold = 0.90 + quietAmt * 0.08;
-          const sigEdgeThreshold = 0.84 + quietAmt * 0.1;
-
-          g.lineWidth = 1;
-          let curFill = '';
-          let curStroke = '';
-
-          for (let sum = -span * 2; sum <= span * 2; sum++) {
-            const iMin = Math.max(-span, sum - span);
-            const iMax = Math.min(span, sum + span);
-            for (let i = iMin; i <= iMax; i++) {
-              const j = sum - i;
-              const bx = cx + (i - j) * stepK;
-              const by = cy + (i + j) * stepHalf;
-              if (bx < minX || bx > maxX || by < minY || by > maxY) continue;
-
-              const ex = Math.abs(bx - cx) * invW;
-              const ey = Math.abs(by - cy) * invH;
-              const em = ex > ey ? ex : ey;
-              if (em >= 0.99) continue;
-              const edge = 1 - Math.pow(em, 2.8);
-              if (edge <= 0.02) continue;
-
-              let ux = (bx - halfW) * 0.0054;
-              let uy = (by - halfH) * 0.006;
-              ux += 0.38 * Math.sin(uy * 1.12 - t46);
-              uy += 0.34 * Math.cos(ux * 1.05 + t41);
-              const w1 = Math.sin(-ux * 0.94 - uy * 0.62 - t90) * 0.5 + 0.5;
-              const w2 = Math.sin(ux * 0.76 - uy * 0.96 - t66) * 0.5 + 0.5;
-              const w3 = Math.cos(ux * 0.5 + uy * 0.83 + t50) * 0.5 + 0.5;
-              let raw = smoothstep(0.4, 0.88, w1 * 0.44 + w2 * 0.34 + w3 * 0.22);
-              if (usePointer) {
-                const pdx = bx - pointer.sx, pdy = by - pointer.sy;
-                const d2 = pdx * pdx + pdy * pdy;
-                if (d2 < 65000) {
-                  const wake = Math.exp(-d2 / 10368) * oneMinusQuiet;
-                  raw = Math.max(raw, Math.min(0.88, raw + wake * 0.34)) + wake * 0.06;
-                }
-              }
-              const grit = (hash2(i, j) - 0.5) * 0.1056;
-              const v = Math.max(0, Math.min(1, raw + grit)) * edge;
-              if (v <= 0.2) continue;
-              const lift = ((v - 0.2) / 0.8) * maxLift;
-              if (lift < 0.5) continue;
-
-              const ty = by - lift;
-              const pick = hash2(i + 19, j - 37);
-              const isSig = v >= sigThreshold && pick > 0.78;
-              const isSigEdge = !isSig && v >= sigEdgeThreshold && pick > 0.68;
-              const sideStroke = isSig || isSigEdge ? pal.sigEdge : pal.steel;
-
-              if (curFill !== pal.well) { g.fillStyle = pal.well; curFill = pal.well; }
-              if (curStroke !== sideStroke) { g.strokeStyle = sideStroke; curStroke = sideStroke; }
-              g.beginPath();
-              g.moveTo(bx - dx2, ty);
-              g.lineTo(bx, ty + dy2);
-              g.lineTo(bx, by + dy2);
-              g.lineTo(bx - dx2, by);
-              g.closePath();
-              g.fill();
-              g.stroke();
-
-              if (curFill !== pal.strip) { g.fillStyle = pal.strip; curFill = pal.strip; }
-              g.beginPath();
-              g.moveTo(bx, ty + dy2);
-              g.lineTo(bx + dx2, ty);
-              g.lineTo(bx + dx2, by);
-              g.lineTo(bx, by + dy2);
-              g.closePath();
-              g.fill();
-              g.stroke();
-
-              const topFill = v > 0.54 ? pal.graphite : pal.carbon;
-              const topStroke = isSig ? pal.sig : isSigEdge ? pal.sigEdge : v > 0.5 ? pal.line : pal.steel;
-              if (curFill !== topFill) { g.fillStyle = topFill; curFill = topFill; }
-              if (curStroke !== topStroke) { g.strokeStyle = topStroke; curStroke = topStroke; }
-              g.beginPath();
-              g.moveTo(bx, ty - dy2);
-              g.lineTo(bx + dx2, ty);
-              g.lineTo(bx, ty + dy2);
-              g.lineTo(bx - dx2, ty);
-              g.closePath();
-              g.fill();
-              g.stroke();
-            }
-          }
-
-          if (vignetteCanvas.width === canvas.width && vignetteCanvas.height === canvas.height) {
-            g.drawImage(vignetteCanvas, 0, 0, w, ht);
-          }
-        };
-
-        resize();
-        render();
-
-        const stop = () => { if (raf) { cancelAnimationFrame(raf); raf = 0; } };
-        const loop = (now) => {
-          raf = 0;
-          if (!visible || document.hidden || resizing || quietRef.current) return;
-          // Cap main-thread fallback frame rate to 30fps on Hero; active chats stay static for 0% overhead
-          const minFrameMs = 33;
-          if (now - lastDraw < minFrameMs) {
-            raf = requestAnimationFrame(loop);
-            return;
-          }
-          const dt = Math.min(0.05, Math.max(0, (now - (last || now)) * 0.001));
-          last = now;
-          lastDraw = now;
-          quietAmt += (0 - quietAmt) * Math.min(1, dt * 4);
-          t += dt * 0.58;
-          pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 12);
-          pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 12);
-          render();
-          if (visible && !document.hidden && !resizing && !quietRef.current) raf = requestAnimationFrame(loop);
-        };
-        const schedule = () => {
-          if (!reduced && visible && !document.hidden && !resizing && !quietRef.current && !raf) {
-            last = 0;
-            lastDraw = 0;
-            raf = requestAnimationFrame(loop);
-          }
-        };
-        quietCbRef.current = (isQuiet) => {
-          if (isQuiet) {
-            quietAmt = 1;
-            pointer.inside = false;
-            stop();
-            render();
-          } else {
-            schedule();
-          }
-        };
-
-        const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
-          resizing = true;
-          stop();
-          if (resizeTimer) clearTimeout(resizeTimer);
-          resizeTimer = setTimeout(() => {
-            resizeTimer = 0;
-            resizing = false;
-            resize();
-            render();
-            schedule();
-          }, 110);
-        }) : null;
-        ro?.observe(wrap);
-        const themeObs = typeof MutationObserver === 'function' && document.body
-          ? new MutationObserver(() => { pal = readWavesPalette(); rebuildCaches(); render(); })
-          : null;
-        if (themeObs && document.body) themeObs.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
-
-        if (reduced) {
-          return () => { if (resizeTimer) clearTimeout(resizeTimer); ro?.disconnect(); themeObs?.disconnect(); canvas.remove(); };
-        }
-
-        const onMove = (e) => {
-          if (quietRef.current || resizing) { pointer.inside = false; return; }
-          const r = cachedRect;
-          pointer.x = e.clientX - r.left;
-          pointer.y = e.clientY - r.top;
-          if (!pointer.inside) { pointer.sx = pointer.x; pointer.sy = pointer.y; }
-          pointer.inside = pointer.x >= 0 && pointer.x <= r.width && pointer.y >= 0 && pointer.y <= r.height;
-        };
-        const onLeave = () => { pointer.inside = false; };
-        host?.addEventListener('pointermove', onMove, { passive: true });
-        host?.addEventListener('pointerleave', onLeave, { passive: true });
-
-        const io = typeof IntersectionObserver === 'function'
-          ? new IntersectionObserver((entries) => {
-            const latest = entries[entries.length - 1];
-            visible = latest ? latest.isIntersecting : true;
-            if (visible) schedule(); else stop();
-          })
-          : null;
-        io?.observe(wrap);
-        if (!io) schedule();
-
-        const onVis = () => { if (document.hidden) stop(); else schedule(); };
-        document.addEventListener('visibilitychange', onVis);
-
+        const engine = mountPlateWavesEngine(wrap, { initialQuiet: !hero, initialVisible: true });
+        engineRef.current = engine;
         return () => {
-          quietCbRef.current = null;
-          stop();
-          if (resizeTimer) clearTimeout(resizeTimer);
-          io?.disconnect();
-          ro?.disconnect();
-          themeObs?.disconnect();
-          document.removeEventListener('visibilitychange', onVis);
-          host?.removeEventListener('pointermove', onMove);
-          host?.removeEventListener('pointerleave', onLeave);
-          canvas.remove();
+          engineRef.current = null;
+          engine.destroy();
         };
       }, []);
 
@@ -2761,17 +3313,59 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
         const syncOverlayState = () => {
           if (typeof window === 'undefined' || typeof CustomEvent !== 'function') return;
-          let open = gliding;
-          if (!open) {
-            try {
-              open = Boolean(document.querySelector('[data-menu-material], [role="dialog"], [popover]:popover-open'));
-            } catch {
-              open = Boolean(document.querySelector('[data-menu-material], [role="dialog"]'));
-            }
-          }
+          // Keep PlateWaves running while chat popovers/menus/dialogs are open; yield only during active composer FLIP glide.
+          const open = Boolean(gliding);
           if (open !== lastOverlayOpen) {
             lastOverlayOpen = open;
             window.dispatchEvent(new CustomEvent('gm-overlay-state', { detail: { open } }));
+          }
+        };
+
+        const syncCollapsedLogoToggle = (root) => {
+          if (!root || typeof root.querySelectorAll !== 'function') return;
+          const toggles = root.querySelectorAll('[class*="_sidebarCol"] [class*="_root"] [class*="_logoRow"] button[data-sidebar-toggle]');
+          for (const btn of toggles) {
+            const isCollapsed = Boolean(btn.closest?.('[class*="_root"][class*="_collapsed"]'));
+            if (isCollapsed) {
+              setAttrIfChanged(btn, 'tabindex', '-1');
+            } else if (btn.getAttribute?.('tabindex') === '-1') {
+              btn.removeAttribute?.('tabindex');
+            }
+          }
+        };
+
+        const syncUngroupedNewSessionBtn = (root) => {
+          if (!root || typeof root.querySelectorAll !== 'function') return;
+          const rows = root.matches?.('[data-row-key="workspace:"]')
+            ? [root]
+            : root.querySelectorAll('[class*="_sidebarCol"] [data-row-key="workspace:"]');
+          for (const row of rows) {
+            if (!row.closest?.('[class*="_sidebarCol"]')) continue;
+            let actions = row.querySelector?.('[class*="_rowActions"]');
+            if (!actions) {
+              actions = document.createElement('span');
+              actions.className = 'gm-ungrouped-actions';
+              row.appendChild(actions);
+            }
+            if (actions.querySelector?.('[data-gm-ungrouped-new-session="true"]')) continue;
+            const siblingBtn = document.querySelector?.('[class*="_sidebarCol"] [data-row-key^="workspace:"]:not([data-row-key="workspace:"]) [class*="_rowActions"] button[class*="_iconButton"]');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.setAttribute('data-gm-ungrouped-new-session', 'true');
+            btn.className = siblingBtn?.className
+              ? `${siblingBtn.className} gm-ungrouped-new-btn`
+              : 'gm-ungrouped-new-btn';
+            const isRu = /^ru\b/i.test(document.documentElement?.lang || '');
+            const label = isRu ? 'Новая сессия' : 'New session';
+            btn.setAttribute('aria-label', label);
+            btn.title = label;
+            btn.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 2.5H4.25A1.75 1.75 0 0 0 2.5 4.25v7.5A1.75 1.75 0 0 0 4.25 13.5h7.5a1.75 1.75 0 0 0 1.75-1.75V7.5"/><path d="M12.25 2.5v3.5M10.5 4.25H14"/></svg>';
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              e.preventDefault();
+              document.querySelector('[class*="_sidebarCol"] button[class*="_newSession"]')?.click();
+            });
+            actions.appendChild(btn);
           }
         };
 
@@ -2860,27 +3454,197 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         };
 
         // Smooth WAAPI FLIP glide for composer hero <-> active transition:
-        // tracks the mounted [data-conversation-content] instance, reads parent [data-phase] first,
-        // ignores DraftEditor/ConnectionIndicator data-phase mutations, tracks hero bottom while typing,
-        // locks dock transitions during glide, and prevents cross-mount or same-session bounce/wiggle.
+        // tracks the mounted [data-conversation-content] instance, supports smooth bidirectional hero <-> active glides
+        // (including panel swap when switching back to New Chat), ignores DraftEditor/ConnectionIndicator mutations,
+        // locks paint transitions during glide, and prevents same-session bounce/wiggle.
         let lastContentEl = null;
         let lastStablePhase = '';
         let lastCardBottom = null;
         let lastSessionId = '';
         let lastActivatedAt = 0;
         let lastActivatedSession = '';
+        let lastConversationSeenAt = 0;
         let activeSeatAnim = null;
 
+        // Persistent single PlateWaves host inside [class*="_centerCol"] across all chats
+        let wavesHostEl = null;
+        let wavesWrapEl = null;
+        let wavesEngine = null;
+        let lastWavesMode = '';
+
+        const detectCenterWavesMode = (centerCol) => {
+          if (!centerCol || typeof centerCol.querySelector !== 'function') return 'hidden';
+          const conv = centerCol.querySelector('[data-conversation-content]:not([class*="_embeddedBody"])');
+          if (!conv) return 'hidden';
+          const rootPhase = conv.closest?.('[data-phase]')?.getAttribute('data-phase') || '';
+          const contentPhase = conv.getAttribute('data-content-phase') || '';
+          const raw = rootPhase || contentPhase;
+          return raw === 'hero' ? 'hero' : 'active';
+        };
+
+        const applyPersistentWavesMode = (mode) => {
+          if (!wavesHostEl || !wavesWrapEl || !wavesEngine) return;
+          const next = mode === 'hero' || mode === 'active' || mode === 'hidden' ? mode : 'hidden';
+          if (next === lastWavesMode) return;
+          lastWavesMode = next;
+          setAttrIfChanged(wavesHostEl, 'data-gm-waves-host', next);
+          wavesWrapEl.className = next === 'hero'
+            ? 'gm-persistent-waves-wrap'
+            : next === 'active'
+              ? 'gm-persistent-waves-wrap is-quiet'
+              : 'gm-persistent-waves-wrap is-hidden';
+          wavesEngine.setMode(next !== 'hero', next !== 'hidden');
+        };
+
+        const syncPersistentWaves = (overrideMode) => {
+          if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+          const centerCol = document.querySelector('[class*="_centerCol"]');
+          if (!centerCol || typeof centerCol.prepend !== 'function') return;
+          const mode = overrideMode || detectCenterWavesMode(centerCol);
+          if (wavesHostEl !== centerCol || !wavesWrapEl || wavesWrapEl.isConnected === false) {
+            if (wavesEngine) {
+              try { wavesEngine.destroy(); } catch {}
+              wavesEngine = null;
+            }
+            if (wavesWrapEl) {
+              try { wavesWrapEl.remove(); } catch {}
+              wavesWrapEl = null;
+            }
+            const existing = centerCol.querySelector?.('[data-gm-plate-waves-singleton="true"]');
+            if (existing) existing.remove();
+            const wrap = document.createElement('div');
+            wrap.setAttribute('data-gm-plate-waves-singleton', 'true');
+            wrap.setAttribute('aria-hidden', 'true');
+            wrap.className = mode === 'hero'
+              ? 'gm-persistent-waves-wrap'
+              : mode === 'active'
+                ? 'gm-persistent-waves-wrap is-quiet'
+                : 'gm-persistent-waves-wrap is-hidden';
+            centerCol.prepend(wrap);
+            wavesHostEl = centerCol;
+            wavesWrapEl = wrap;
+            lastWavesMode = mode;
+            setAttrIfChanged(centerCol, 'data-gm-waves-host', mode);
+            wavesEngine = mountPlateWavesEngine(wrap, {
+              host: centerCol,
+              initialQuiet: mode !== 'hero',
+              initialVisible: mode !== 'hidden',
+            });
+            return;
+          }
+          applyPersistentWavesMode(mode);
+        };
+
+        const onWavesModeEvent = (e) => {
+          const mode = e?.detail?.mode;
+          if (mode === 'hero' || mode === 'active' || mode === 'hidden') {
+            syncPersistentWaves(mode);
+          } else {
+            syncPersistentWaves();
+          }
+        };
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener('gm-waves-mode', onWavesModeEvent);
+        }
+
+        // Smooth reveal when expanding a workspace accordion group so lower rows never visibly pass through newly shown sessions
+        const expandedWorkspaces = new WeakMap();
+        const activeSectionAnims = new WeakMap();
+
+        const seedExpandedWorkspaces = (root) => {
+          if (!root || typeof root.querySelectorAll !== 'function') return;
+          const rows = root.matches?.('[data-row-key^="workspace:"]')
+            ? [root]
+            : root.querySelectorAll('[class*="_sidebarCol"] [data-row-key^="workspace:"]');
+          for (const row of rows) {
+            expandedWorkspaces.set(row, row.getAttribute('aria-expanded') === 'true');
+          }
+        };
+
+        const cancelWorkspaceExpandAnim = (row) => {
+          const section = row?.closest?.('[class*="_groupSection"]');
+          if (!section) return;
+          const prevAnim = activeSectionAnims.get(section);
+          if (prevAnim) {
+            try { prevAnim.cancel(); } catch {}
+            activeSectionAnims.delete(section);
+          }
+        };
+
+        const animateWorkspaceExpand = (row) => {
+          if (!row) return;
+          const reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (reduced) return;
+          const section = row.closest?.('[class*="_groupSection"]');
+          if (!section || typeof section.getBoundingClientRect !== 'function' || typeof section.animate !== 'function') return;
+          const revealH = Math.round(section.getBoundingClientRect().height - row.getBoundingClientRect().height);
+          if (revealH < 4) return;
+          const prevAnim = activeSectionAnims.get(section);
+          if (prevAnim) {
+            try { prevAnim.cancel(); } catch {}
+          }
+          const clipAnim = section.animate(
+            [{ clipPath: `inset(0 0 ${revealH}px 0)` }, { clipPath: 'inset(0 0 0px 0)' }],
+            { duration: 210, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+          );
+          activeSectionAnims.set(section, clipAnim);
+          const clear = () => {
+            if (activeSectionAnims.get(section) === clipAnim) activeSectionAnims.delete(section);
+          };
+          clipAnim.onfinish = clear;
+          clipAnim.oncancel = clear;
+          for (const child of section.children || []) {
+            if (child === row || typeof child.animate !== 'function') continue;
+            child.animate(
+              [{ transform: 'translate3d(0, -8px, 0)' }, { transform: 'translate3d(0, 0, 0)' }],
+              { duration: 210, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+            );
+          }
+        };
+
+        const animateWorkspaceCollapse = (row) => {
+          cancelWorkspaceExpandAnim(row);
+          if (!row || typeof row.getBoundingClientRect !== 'function') return;
+          const reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (reduced) return;
+          const treeBody = row.closest?.('[class*="_treeBody"]');
+          const exits = treeBody?.querySelector?.('[class*="_exits"]');
+          if (!exits) return;
+          const rowTop = row.getBoundingClientRect().top;
+          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+          sched(() => {
+            if (!exits.isConnected) return;
+            const exitsRect = exits.getBoundingClientRect?.();
+            if (!exitsRect) return;
+            for (const clone of exits.children || []) {
+              if (!clone || clone.dataset?.gmCollapseAnim === 'true' || typeof clone.animate !== 'function') continue;
+              const top = parseFloat(clone.style?.top || '0') + exitsRect.top;
+              if (top >= rowTop - 4) {
+                clone.dataset.gmCollapseAnim = 'true';
+                clone.animate(
+                  [
+                    { transform: 'translate3d(0, 0, 0)', opacity: 0.92 },
+                    { transform: 'translate3d(0, -14px, 0)', opacity: 0 },
+                  ],
+                  { duration: 190, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }
+                );
+              }
+            }
+          });
+        };
+
         const readCardBottom = () => {
-          const card = document.querySelector('[data-conversation-content] [data-composer-card]');
+          const card = document.querySelector('[data-conversation-content]:not([class*="_embeddedBody"]) [data-composer-card]');
           if (!card || typeof card.getBoundingClientRect !== 'function') return null;
           const bottom = card.getBoundingClientRect().bottom;
           return bottom > 0 ? bottom : null;
         };
 
-        // Keep hero card bottom fresh while user types multi-line messages before hitting Enter
+        // Keep card bottom fresh while user types or interacts in hero/active phase
         const syncHeroCardBottom = (e) => {
-          if (activeSeatAnim || lastStablePhase !== 'hero') return;
+          if (activeSeatAnim || (lastStablePhase !== 'hero' && lastStablePhase !== 'active')) return;
           if (!e?.target?.closest?.('[data-composer-card]')) return;
           const bottom = readCardBottom();
           if (bottom !== null) lastCardBottom = bottom;
@@ -2892,7 +3656,7 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
         const syncPhaseGlide = (root) => {
           if (!root || typeof root.querySelector !== 'function') return;
-          const el = root.querySelector('[data-conversation-content][data-content-phase]');
+          const el = root.querySelector('[data-conversation-content][data-content-phase]:not([class*="_embeddedBody"])');
           if (!el) return;
           const rootPhase = el.closest?.('[data-phase]')?.getAttribute('data-phase') || '';
           const contentPhase = el.getAttribute('data-content-phase') || '';
@@ -2908,22 +3672,33 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
           const rectBottom = card.getBoundingClientRect().bottom;
           if (rectBottom <= 0) return;
 
-          // Fresh mount or newly swapped ConversationContent DOM node: record baseline cleanly (never FLIP across unmounted panels)
-          if (!lastStablePhase || el !== lastContentEl) {
-            if (activeSeatAnim) {
-              try { activeSeatAnim.cancel(); } catch {}
-              activeSeatAnim = null;
-            }
-            if (glidePauseTimer) {
-              clearTimeout(glidePauseTimer);
-              glidePauseTimer = 0;
-            }
-            gliding = false;
+          const now = Date.now();
+          if (el !== lastContentEl) {
+            const canCrossMountFlip = Boolean(
+              lastStablePhase
+              && lastStablePhase !== phase
+              && lastCardBottom !== null
+              && (now - lastConversationSeenAt) < 400
+            );
             lastContentEl = el;
-            lastStablePhase = phase;
-            lastCardBottom = rectBottom;
-            lastSessionId = sessionId;
-            return;
+            lastConversationSeenAt = now;
+            if (!canCrossMountFlip) {
+              if (activeSeatAnim) {
+                try { activeSeatAnim.cancel(); } catch {}
+                activeSeatAnim = null;
+              }
+              if (glidePauseTimer) {
+                clearTimeout(glidePauseTimer);
+                glidePauseTimer = 0;
+              }
+              gliding = false;
+              lastStablePhase = phase;
+              lastCardBottom = rectBottom;
+              lastSessionId = sessionId;
+              return;
+            }
+          } else {
+            lastConversationSeenAt = now;
           }
 
           const reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -2931,7 +3706,6 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
           if (lastStablePhase !== phase) {
             // Guard against transient same-session hero flicker right after sending a message (prevents down -> up -> down wiggle)
-            const now = Date.now();
             if (phase === 'hero' && sessionId && sessionId === lastActivatedSession && now - lastActivatedAt < 600) {
               return;
             }
@@ -2946,7 +3720,7 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
               try { activeSeatAnim.cancel(); } catch {}
               activeSeatAnim = null;
             }
-            const delta = prevBottom !== null ? prevBottom - rectBottom : 0;
+            const delta = prevBottom !== null ? Math.round(prevBottom - rectBottom) : 0;
             lastCardBottom = rectBottom;
             if (!reduced && Math.abs(delta) >= 6 && typeof stack.animate === 'function') {
               gliding = true;
@@ -2958,11 +3732,11 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                 gliding = false;
                 el.removeAttribute('data-gm-gliding');
                 syncOverlayState();
-              }, 320);
+              }, 340);
 
               const anim = stack.animate(
                 [{ transform: `translate3d(0, ${delta}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }],
-                { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+                { duration: 300, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
               );
               activeSeatAnim = anim;
               const finish = () => {
@@ -2985,8 +3759,8 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
               if (phase === 'hero') {
                 const headline = el.querySelector('[class*="_headline"]');
                 headline?.animate?.(
-                  [{ opacity: 0, transform: 'translate3d(0, -8px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
-                  { duration: 260, delay: 60, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' }
+                  [{ opacity: 0, transform: 'translate3d(0, 10px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+                  { duration: 260, delay: 50, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' }
                 );
               }
             }
@@ -3003,20 +3777,48 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
           }
         };
 
-        let resizeRaf = 0;
+        let winResizeTimer = 0;
+        let isWindowResizing = false;
+        const dispatchResizingEvent = (active) => {
+          if (typeof window !== 'undefined' && typeof CustomEvent === 'function' && typeof window.dispatchEvent === 'function') {
+            window.dispatchEvent(new CustomEvent('gm-window-resizing', { detail: { active } }));
+          }
+        };
+        const onRootScrollLock = () => {
+          if (typeof window !== 'undefined' && (window.scrollX !== 0 || window.scrollY !== 0)) {
+            window.scrollTo?.(0, 0);
+          }
+          if (document?.documentElement) {
+            if (document.documentElement.scrollTop !== 0) document.documentElement.scrollTop = 0;
+            if (document.documentElement.scrollLeft !== 0) document.documentElement.scrollLeft = 0;
+          }
+          if (document?.body) {
+            if (document.body.scrollTop !== 0) document.body.scrollTop = 0;
+            if (document.body.scrollLeft !== 0) document.body.scrollLeft = 0;
+          }
+        };
         const onWindowResize = () => {
-          if (resizeRaf) return;
-          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-          resizeRaf = sched(() => {
-            resizeRaf = 0;
+          isWindowResizing = true;
+          const rootEl = typeof document !== 'undefined' ? document.documentElement : null;
+          if (rootEl && rootEl.getAttribute?.('data-gm-resizing') !== 'true') {
+            rootEl.setAttribute?.('data-gm-resizing', 'true');
+            dispatchResizingEvent(true);
+          }
+          if (winResizeTimer) clearTimeout(winResizeTimer);
+          winResizeTimer = setTimeout(() => {
+            winResizeTimer = 0;
+            isWindowResizing = false;
+            rootEl?.removeAttribute?.('data-gm-resizing');
+            dispatchResizingEvent(false);
             if (!activeSeatAnim && (lastStablePhase === 'hero' || lastStablePhase === 'active')) {
               const bottom = readCardBottom();
               if (bottom !== null) lastCardBottom = bottom;
             }
-          });
+          }, 60);
         };
         if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
           window.addEventListener('resize', onWindowResize, { passive: true });
+          window.addEventListener('scroll', onRootScrollLock, { passive: true });
         }
 
         const fixTitle = () => {
@@ -3031,12 +3833,21 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         syncAddMenuSections(document);
         syncMenuOverlays(document);
         syncPhaseGlide(document);
+        syncPersistentWaves();
+        seedExpandedWorkspaces(document);
+        syncCollapsedLogoToggle(document);
+        syncUngroupedNewSessionBtn(document);
         fixTitle();
 
         if (typeof MutationObserver !== 'function') {
           return () => {
             if (glidePauseTimer) clearTimeout(glidePauseTimer);
             if (dockToggleTimer) clearTimeout(dockToggleTimer);
+            if (winResizeTimer) clearTimeout(winResizeTimer);
+            document?.documentElement?.removeAttribute?.('data-gm-resizing');
+            wavesEngine?.destroy?.();
+            wavesWrapEl?.remove?.();
+            wavesHostEl?.removeAttribute?.('data-gm-waves-host');
             if (typeof document.removeEventListener === 'function') {
               document.removeEventListener('click', onAddCloseClick, true);
               document.removeEventListener('input', syncHeroCardBottom, true);
@@ -3044,6 +3855,8 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
             }
             if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
               window.removeEventListener('resize', onWindowResize);
+              window.removeEventListener('scroll', onRootScrollLock);
+              window.removeEventListener('gm-waves-mode', onWavesModeEvent);
             }
           };
         }
@@ -3054,16 +3867,21 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         let needDock = false;
         let needOverlay = false;
         let needAddMenu = false;
+        let needWaves = false;
         const pendingRoots = new Set();
         const INLINE_SKIP_TAGS = new Set(['SPAN', 'P', 'CODE', 'PRE', 'LI', 'UL', 'OL', 'A', 'STRONG', 'EM', 'B', 'I', 'BR', 'HR', 'TD', 'TR', 'TH', 'THEAD', 'TBODY', 'TABLE', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'SMALL', 'MARK', 'DEL', 'SUP', 'SUB']);
 
         const flushHygiene = () => {
           hygieneRaf = 0;
+          if (isWindowResizing) return;
           if (pendingRoots.size > 0) {
             for (const node of pendingRoots) {
               if (!node || node.isConnected === false) continue;
               const target = node.nodeName?.toLowerCase() === 'svg' ? (node.parentElement || node) : node;
               replaceLegacyPromptIcons(target);
+              seedExpandedWorkspaces(target);
+              syncCollapsedLogoToggle(target);
+              syncUngroupedNewSessionBtn(target);
             }
             pendingRoots.clear();
           }
@@ -3079,11 +3897,18 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
             needAddMenu = false;
             syncAddMenuSections(document);
           }
+          if (needWaves) {
+            needWaves = false;
+            syncPersistentWaves();
+          }
           if (!lastStablePhase || (lastContentEl && lastContentEl.isConnected === false)) {
             syncPhaseGlide(document);
-          } else if (lastStablePhase === 'hero' && !activeSeatAnim) {
+          } else if ((lastStablePhase === 'hero' || lastStablePhase === 'active') && !activeSeatAnim) {
             const bottom = readCardBottom();
-            if (bottom !== null) lastCardBottom = bottom;
+            if (bottom !== null) {
+              lastCardBottom = bottom;
+              lastConversationSeenAt = Date.now();
+            }
           }
           if (needOverlay) {
             needOverlay = false;
@@ -3126,11 +3951,27 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                 if (m.target?.hasAttribute?.('data-conversation-content')) {
                   phaseChanged = true;
                 }
+              } else if (m.attributeName === 'aria-expanded') {
+                const tEl = m.target;
+                if (tEl?.getAttribute?.('data-row-key')?.startsWith('workspace:') && tEl.closest?.('[class*="_sidebarCol"]')) {
+                  const isExpanded = tEl.getAttribute('aria-expanded') === 'true';
+                  const wasExpanded = expandedWorkspaces.get(tEl);
+                  expandedWorkspaces.set(tEl, isExpanded);
+                  if (wasExpanded === false && isExpanded) {
+                    animateWorkspaceExpand(tEl);
+                  } else if (wasExpanded === true && !isExpanded) {
+                    animateWorkspaceCollapse(tEl);
+                  }
+                }
               }
             } else if (m.type === 'childList') {
               const tEl = m.target?.nodeType === 1 ? m.target : null;
               // Fast-path skip ALL streamed message / markdown / Shiki token mutations inside the chat transcript (0.00ms streaming overhead)
               if (tEl && tEl.closest?.('[data-chat-flow]')) continue;
+              if (isWindowResizing) {
+                dirty = true;
+                continue;
+              }
               if (tEl && (tEl.hasAttribute?.('data-composer-dock') || tEl.closest?.('[data-composer-dock]'))) {
                 dockMounted = true;
                 needDock = true;
@@ -3159,6 +4000,11 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                   if (node.hasAttribute?.('data-conversation-content') || (hasKids && node.querySelector?.('[data-conversation-content]'))) {
                     phaseChanged = true;
                   }
+                  if (node.matches?.('[class*="_centerCol"], .gm-plugins-page, [data-testid="task-manager-page"], [class*="_mainPanel"]')
+                    || (hasKids && node.querySelector?.('.gm-plugins-page, [data-testid="task-manager-page"]'))) {
+                    needWaves = true;
+                    dirty = true;
+                  }
                   if (node.hasAttribute?.('data-trigger-menu') || (hasKids && node.querySelector?.('[data-trigger-menu]'))) {
                     menuAdded = true;
                     needAddMenu = true;
@@ -3182,6 +4028,11 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                     needOverlay = true;
                     dirty = true;
                   }
+                  if (node.hasAttribute?.('data-conversation-content') || node.hasAttribute?.('data-phase')
+                    || (hasKids && node.querySelector?.('[data-conversation-content]'))) {
+                    needWaves = true;
+                    dirty = true;
+                  }
                   if (node.hasAttribute?.('data-trigger-menu') || (hasKids && node.querySelector?.('[data-trigger-menu]'))) {
                     menuAdded = true;
                     needAddMenu = true;
@@ -3194,6 +4045,7 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
           if (phaseChanged) {
             syncDockTray(document);
             syncPhaseGlide(document);
+            syncPersistentWaves();
           } else if (dockMounted) {
             syncDockTray(document);
           }
@@ -3212,26 +4064,49 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
           subtree: true,
           childList: true,
           attributes: true,
-          attributeFilter: ['lang', 'data-content-phase', 'data-phase', 'data-conversation-session'],
+          attributeFilter: ['lang', 'data-content-phase', 'data-phase', 'data-conversation-session', 'aria-expanded'],
         });
         const onPopoverToggle = () => { syncOverlayState(); };
+        const onTaskTabClick = (e) => {
+          const btn = e.target?.closest?.('[data-testid="task-manager-page"] button[class*="_filterTab"]');
+          if (!btn) return;
+          const reduced = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (reduced) return;
+          const sched = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 0);
+          sched(() => {
+            const list = document.querySelector?.('[data-testid="task-manager-page"] [class*="_list"]');
+            list?.animate?.(
+              [{ opacity: 0.45, transform: 'translate3d(0, 5px, 0)' }, { opacity: 1, transform: 'translate3d(0, 0, 0)' }],
+              { duration: 175, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+            );
+          });
+        };
         if (typeof document.addEventListener === 'function') {
           document.addEventListener('toggle', onPopoverToggle, true);
+          document.addEventListener('click', onTaskTabClick, false);
         }
         return () => {
           obs.disconnect();
           if (glidePauseTimer) clearTimeout(glidePauseTimer);
           if (dockToggleTimer) clearTimeout(dockToggleTimer);
+          wavesEngine?.destroy?.();
+          wavesWrapEl?.remove?.();
+          wavesHostEl?.removeAttribute?.('data-gm-waves-host');
           if (typeof document.removeEventListener === 'function') {
             document.removeEventListener('toggle', onPopoverToggle, true);
+            document.removeEventListener('click', onTaskTabClick, false);
             document.removeEventListener('click', onAddCloseClick, true);
             document.removeEventListener('input', syncHeroCardBottom, true);
             document.removeEventListener('keydown', syncHeroCardBottom, true);
           }
           if (hygieneRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(hygieneRaf);
-          if (resizeRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(resizeRaf);
+          if (winResizeTimer) clearTimeout(winResizeTimer);
+          document?.documentElement?.removeAttribute?.('data-gm-resizing');
           if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
             window.removeEventListener('resize', onWindowResize);
+            window.removeEventListener('scroll', onRootScrollLock);
+            window.removeEventListener('gm-waves-mode', onWavesModeEvent);
           }
         };
       };
@@ -3352,6 +4227,71 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       const doc = typeof document !== 'undefined' ? document : typeof window !== 'undefined' ? window.document : null;
       return /^ru\b/i.test(doc?.documentElement?.lang || '') ? 'ru' : 'en';
     };
+
+    function UpperTraySidebarToggle({ className = '' } = {}) {
+      const readCollapsed = () => {
+        if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return false;
+        const frame = document.querySelector('[class*="_frame"][data-sidebar-collapsed]');
+        return frame?.getAttribute?.('data-sidebar-collapsed') === 'true';
+      };
+      const useStateFn = typeof React.useState === 'function' ? React.useState : null;
+      const useEffectFn = typeof React.useEffect === 'function' ? React.useEffect : null;
+      const [lang, setLang] = useStateFn ? useStateFn(readBrandLang) : [readBrandLang(), () => {}];
+      const [collapsed, setCollapsed] = useStateFn ? useStateFn(readCollapsed) : [readCollapsed(), () => {}];
+      if (useEffectFn) {
+        useEffectFn(() => {
+          if (!useStateFn || typeof MutationObserver !== 'function' || typeof document === 'undefined' || !document.documentElement) return;
+          const syncLang = () => setLang(readBrandLang());
+          const syncCollapsed = () => setCollapsed(readCollapsed());
+          syncLang();
+          syncCollapsed();
+          const langObs = new MutationObserver(syncLang);
+          langObs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+          const frame = typeof document.querySelector === 'function'
+            ? document.querySelector('[class*="_frame"][data-sidebar-collapsed]')
+            : null;
+          let frameObs = null;
+          if (frame) {
+            frameObs = new MutationObserver(syncCollapsed);
+            frameObs.observe(frame, { attributes: true, attributeFilter: ['data-sidebar-collapsed'] });
+          }
+          return () => {
+            langObs.disconnect();
+            frameObs?.disconnect();
+          };
+        }, []);
+      }
+
+      const label = lang === 'ru'
+        ? (collapsed ? 'Развернуть панель' : 'Свернуть панель')
+        : (collapsed ? 'Expand sidebar' : 'Collapse sidebar');
+
+      const panelIcon = h('svg', {
+        viewBox: '0 0 16 16',
+        width: 15,
+        height: 15,
+        fill: 'none',
+        stroke: 'currentColor',
+        strokeWidth: 1.4,
+        strokeLinecap: 'round',
+        strokeLinejoin: 'round',
+        'aria-hidden': true,
+      },
+      h('rect', { x: 2, y: 2.5, width: 12, height: 11, rx: 1.75 }),
+      h('path', { d: 'M6 2.5v11' }),
+      collapsed
+        ? h('path', { d: 'M9 6.2 11 8l-2 1.8' })
+        : h('path', { d: 'M10.8 6.2 8.8 8l2 1.8' }));
+
+      return h('button', {
+        type: 'button',
+        className: className ? `gm-upper-tray-toggle ${className}` : 'gm-upper-tray-toggle',
+        'data-gm-upper-tray-toggle': 'true',
+        title: label,
+        'aria-label': label,
+        onClick: () => document.querySelector('[class*="_sidebarCol"] button[data-sidebar-toggle]')?.click(),
+      }, panelIcon);
+    }
 
     const PLUGINS_COPY = {
       en: {
@@ -3499,13 +4439,19 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
       return typeof rawDesc === 'string' ? sanitizeBrandCopy(rawDesc) : '';
     };
 
+    let cachedLocalPluginsEntries = null;
+
     const LocalPluginsPage = ({ listInventory, resolveText, startPluginSession }) => {
       const [lang, setLang] = React.useState(readBrandLang);
       const [tab, setTab] = React.useState('local');
       const [query, setQuery] = React.useState('');
       const [expandedKey, setExpandedKey] = React.useState(null);
       const [reloadSeq, setReloadSeq] = React.useState(0);
-      const [view, setView] = React.useState({ status: 'loading', entries: [] });
+      const [view, setView] = React.useState(() => (
+        Array.isArray(cachedLocalPluginsEntries)
+          ? { status: 'ready', entries: cachedLocalPluginsEntries }
+          : { status: 'loading', entries: [] }
+      ));
       const [addOpen, setAddOpen] = React.useState(false);
       const [repoSource, setRepoSource] = React.useState('');
       const [addError, setAddError] = React.useState('');
@@ -3540,11 +4486,12 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
           .then((snap) => {
             if (!alive) return;
             const entries = Array.isArray(snap?.entries) ? snap.entries : [];
+            cachedLocalPluginsEntries = entries;
             setView({ status: 'ready', entries });
           })
           .catch(() => {
             if (!alive) return;
-            setView({ status: 'error', entries: [] });
+            setView(prev => (prev.entries.length > 0 ? { status: 'ready', entries: prev.entries } : { status: 'error', entries: [] }));
           });
         return () => { alive = false; };
       }, [listInventory, reloadSeq]);
@@ -3632,10 +4579,12 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         h('div', { className: 'gm-plugins-scroll' },
           h('header', { className: 'gm-plugins-head' },
             h('div', { className: 'gm-plugins-head-inner' },
-              h('h1', { style: { margin: 0, display: 'inline-flex', alignItems: 'center', gap: 12, fontSize: 19, fontWeight: 500, letterSpacing: '-0.02em', lineHeight: 1.2, minWidth: 0 } },
-                h('span', { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l3)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', flexShrink: 0, boxSizing: 'border-box' } },
-                  h(PluginsMonolithIcon, { size: 17 })),
-                h('span', null, t.title)),
+              h('div', { style: { display: 'inline-flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                h(UpperTraySidebarToggle, { className: 'gm-upper-tray-toggle-plugins' }),
+                h('h1', { style: { margin: 0, display: 'inline-flex', alignItems: 'center', gap: 12, fontSize: 19, fontWeight: 500, letterSpacing: '-0.02em', lineHeight: 1.2, minWidth: 0 } },
+                  h('span', { style: { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 36, height: 36, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l3)', background: 'var(--dsw-alias-bg-layer-2)', color: 'var(--dsw-alias-label-primary)', flexShrink: 0, boxSizing: 'border-box' } },
+                    h(PluginsMonolithIcon, { size: 17 })),
+                  h('span', null, t.title))),
               h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
                 h('button', { type: 'button', className: 'gm-plugins-btn', title: t.refresh, 'aria-label': t.refresh, onClick: () => setReloadSeq(n => n + 1) }, iconRefresh),
                 h('button', { type: 'button', className: 'gm-plugins-btn', onClick: openAddDialog }, t.addPlugin),
@@ -3654,57 +4603,58 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
                 iconSearch,
                 h('input', { type: 'search', value: query, placeholder: t.searchPlaceholder, 'aria-label': t.searchPlaceholder, onChange: e => setQuery(e.target.value) }))),
 
-            view.status === 'loading' && h('div', { className: 'gm-plugins-grid' },
-              [0, 1, 2, 3].map(n => h('div', { key: n, className: 'gm-plugin-card', style: { height: 84, opacity: 0.55 } }))),
+            h('div', { key: tab, className: 'gm-tab-swap' },
+              view.status === 'loading' && h('div', { className: 'gm-plugins-grid' },
+                [0, 1, 2, 3].map(n => h('div', { key: n, className: 'gm-plugin-card', style: { height: 84, opacity: 0.55 } }))),
 
-            view.status === 'error' && h('div', { style: { padding: '20px', borderRadius: 10, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
-              h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.errorTitle),
-              h('button', { type: 'button', className: 'gm-plugins-btn', onClick: () => setReloadSeq(n => n + 1) }, t.retry)),
+              view.status === 'error' && h('div', { style: { padding: '20px', borderRadius: 10, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' } },
+                h('span', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.errorTitle),
+                h('button', { type: 'button', className: 'gm-plugins-btn', onClick: () => setReloadSeq(n => n + 1) }, t.retry)),
 
-            view.status === 'ready' && filtered.length === 0 && h('div', { style: { padding: '36px 24px', borderRadius: 10, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 } },
-              h('div', { style: { fontSize: 13.5, color: 'var(--dsw-alias-label-secondary)' } }, query.trim() ? t.emptySearch : (tab === 'builtin' ? t.emptyBuiltin : t.emptyLocal)),
-              query.trim()
-                ? h('button', { type: 'button', className: 'gm-plugins-btn', onClick: () => setQuery('') }, t.clearFilter)
-                : h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' } },
-                    h('button', { type: 'button', className: 'gm-plugins-btn', onClick: openAddDialog }, t.addPlugin),
-                    h('button', { type: 'button', className: 'gm-plugins-btn gm-plugins-btn-primary', onClick: () => startPluginSession(t.createPrompt) }, iconPlus, t.createPlugin))),
+              view.status === 'ready' && filtered.length === 0 && h('div', { style: { padding: '36px 24px', borderRadius: 10, border: '1px solid var(--dsw-alias-border-l2)', background: 'var(--dsw-alias-bg-layer-2)', textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 } },
+                h('div', { style: { fontSize: 13.5, color: 'var(--dsw-alias-label-secondary)' } }, query.trim() ? t.emptySearch : (tab === 'builtin' ? t.emptyBuiltin : t.emptyLocal)),
+                query.trim()
+                  ? h('button', { type: 'button', className: 'gm-plugins-btn', onClick: () => setQuery('') }, t.clearFilter)
+                  : h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'center' } },
+                      h('button', { type: 'button', className: 'gm-plugins-btn', onClick: openAddDialog }, t.addPlugin),
+                      h('button', { type: 'button', className: 'gm-plugins-btn gm-plugins-btn-primary', onClick: () => startPluginSession(t.createPrompt) }, iconPlus, t.createPlugin))),
 
-            view.status === 'ready' && filtered.length > 0 && h('ul', { className: 'gm-plugins-grid' },
-              filtered.map(item => {
-                const open = expandedKey === item.key;
-                return h('li', { key: item.key, className: 'gm-plugin-card', 'data-plugin-module': item.entry.moduleName },
-                  h('button', {
-                    type: 'button',
-                    className: 'gm-plugin-card-btn',
-                    'aria-expanded': open,
-                    onClick: () => setExpandedKey(prev => prev === item.key ? null : item.key),
-                  },
-                    h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' } },
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
-                        h('span', { className: 'gm-plugin-monogram', 'aria-hidden': true }, String(item.title || 'P').trim().charAt(0).toUpperCase()),
-                        h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
-                          h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
-                          h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.moduleDisplay))),
-                      h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
-                        item.status !== 'active' && h('span', { style: { fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
-                        iconChevron(open))),
-                    item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description)),
-                  open && h('div', { className: 'gm-plugin-card-details' },
-                    h('div', { style: { display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '4px 10px' } },
-                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailModule),
-                      h('span', { style: { color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' } }, item.moduleDisplay),
-                      item.entryDisplay && h(React.Fragment, null,
-                        h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailEntry),
-                        h('span', { style: { overflowWrap: 'anywhere' } }, item.entryDisplay)),
-                      h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailStatus),
-                      h('span', { style: { color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)' } }, statusLabel(item.status)),
-                      item.entry.fiberPhase && h(React.Fragment, null,
-                        h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailPhase),
-                        h('span', null, String(item.entry.fiberPhase))),
-                      item.entry.diagnostic && h(React.Fragment, null,
-                        h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, t.detailDiagnostic),
-                        h('span', { style: { color: 'var(--dsw-alias-state-error-primary)', overflowWrap: 'anywhere' } }, sanitizeBrandCopy(String(item.entry.diagnostic)))))));
-              })))),
+              view.status === 'ready' && filtered.length > 0 && h('ul', { className: 'gm-plugins-grid' },
+                filtered.map(item => {
+                  const open = expandedKey === item.key;
+                  return h('li', { key: item.key, className: 'gm-plugin-card', 'data-plugin-module': item.entry.moduleName },
+                    h('button', {
+                      type: 'button',
+                      className: 'gm-plugin-card-btn',
+                      'aria-expanded': open,
+                      onClick: () => setExpandedKey(prev => prev === item.key ? null : item.key),
+                    },
+                      h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, width: '100%' } },
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 } },
+                          h('span', { className: 'gm-plugin-monogram', 'aria-hidden': true }, String(item.title || 'P').trim().charAt(0).toUpperCase()),
+                          h('div', { style: { minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 } },
+                            h('span', { style: { fontSize: 13.5, fontWeight: 500, color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.title),
+                            h('span', { style: { fontFamily: 'var(--ds-font-family-code)', fontSize: 11, color: 'var(--dsw-alias-label-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, item.moduleDisplay))),
+                        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 } },
+                          item.status !== 'active' && h('span', { style: { fontSize: 11, fontWeight: 500, padding: '2px 7px', borderRadius: 999, border: '1px solid var(--dsw-alias-border-l3)', color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-tertiary)' } }, statusLabel(item.status)),
+                          iconChevron(open))),
+                      item.description && h('div', { style: { fontSize: 12.5, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' } }, item.description)),
+                    open && h('div', { className: 'gm-plugin-card-details' },
+                      h('div', { style: { display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '4px 10px' } },
+                        h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailModule),
+                        h('span', { style: { color: 'var(--dsw-alias-label-primary)', overflowWrap: 'anywhere' } }, item.moduleDisplay),
+                        item.entryDisplay && h(React.Fragment, null,
+                          h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailEntry),
+                          h('span', { style: { overflowWrap: 'anywhere' } }, item.entryDisplay)),
+                        h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailStatus),
+                        h('span', { style: { color: item.status === 'failed' ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)' } }, statusLabel(item.status)),
+                        item.entry.fiberPhase && h(React.Fragment, null,
+                          h('span', { style: { color: 'var(--dsw-alias-label-tertiary)' } }, t.detailPhase),
+                          h('span', null, String(item.entry.fiberPhase))),
+                        item.entry.diagnostic && h(React.Fragment, null,
+                          h('span', { style: { color: 'var(--dsw-alias-state-error-primary)' } }, t.detailDiagnostic),
+                          h('span', { style: { color: 'var(--dsw-alias-state-error-primary)', overflowWrap: 'anywhere' } }, sanitizeBrandCopy(String(item.entry.diagnostic)))))));
+                }))))),
 
         addOpen && h('div', {
           style: { position: 'fixed', inset: 0, zIndex: 99999, background: 'var(--dsw-alias-bg-mask-1)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 },
@@ -3742,16 +4692,35 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
 
     function installLocalPlugins(ctx) {
       if (typeof ctx.inject !== 'function') return;
-      ctx.inject(['slots', 'remote', 'remote.pluginInventory'], (scope) => {
-        if (!scope?.slots || !scope?.remote?.pluginInventory) return;
+      ctx.inject(['slots'], (scope) => {
+        if (!scope?.slots) return;
         const listInventory = async () => {
-          const res = await scope.remote.pluginInventory.list();
+          if (typeof fetch === 'function') {
+            try {
+              const httpRes = await fetch('/gm-brand/plugins-inventory', { credentials: 'same-origin' });
+              if (httpRes && httpRes.ok) {
+                const payload = await httpRes.json();
+                if (payload && Array.isArray(payload.entries)) {
+                  cachedLocalPluginsEntries = payload.entries;
+                  return payload;
+                }
+              }
+            } catch {}
+          }
+          const inv = scope.get?.('remote')?.pluginInventory || ctx.get?.('remote')?.pluginInventory;
+          if (!inv) throw new Error('inventory error');
+          const res = await inv.list();
           if (res && typeof res === 'object' && 'ok' in res) {
             if (!res.ok) throw new Error(res.error?.message || 'inventory error');
             return res.value;
           }
           return res;
         };
+        if (typeof fetch === 'function' && typeof setTimeout === 'function' && !cachedLocalPluginsEntries) {
+          const prefetchTimer = setTimeout(() => { listInventory().catch(() => {}); }, 600);
+          prefetchTimer.unref?.();
+          if (typeof scope.effect === 'function') scope.effect(() => () => clearTimeout(prefetchTimer));
+        }
         const resolveText = (text) => {
           const loc = scope.get?.('locale') || ctx.get?.('locale');
           if (loc && typeof loc.resolveText === 'function') return loc.resolveText(text);
@@ -3805,6 +4774,22 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
               name: 'main',
               key: 'plugins',
               priority: -10,
+              inject: () => ({ listInventory, resolveText, startPluginSession }),
+            }, LocalPluginsPage);
+          } catch {
+            return () => {};
+          }
+        });
+
+        // 4. Replace Settings -> Plugins inventory tab so it also opens in 0ms without slow RPC
+        scope.slots.inject('settings.plugins.tab', () => {
+          try {
+            return scope.slots.register({
+              name: 'settings.plugins.tab',
+              id: 'all',
+              order: 10,
+              priority: -10,
+              label: () => (readBrandLang() === 'ru' ? 'Плагины' : 'Plugins'),
               inject: () => ({ listInventory, resolveText, startPluginSession }),
             }, LocalPluginsPage);
           } catch {
@@ -4135,6 +5120,13 @@ html body:not([data-ds-dark-theme]) [data-testid="task-manager-page"] [class*="_
         installSelectionAutoScroll(ctx);
         installLocalPlugins(ctx);
         installGhostMetalSettingsSections(ctx);
+        ctx.slots.inject('conversation.header.leading', () => {
+          try {
+            return ctx.slots.register({ name: 'conversation.header.leading', priority: -10 }, UpperTraySidebarToggle);
+          } catch {
+            return () => {};
+          }
+        });
         ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.inject('sidebar.brand.name', function* () {
           yield ctx.slots.register({ name: 'sidebar.brand.mark', priority: -10 }, PlateMark);
           yield ctx.slots.register({ name: 'sidebar.brand.name', priority: -10 }, Wordmark);

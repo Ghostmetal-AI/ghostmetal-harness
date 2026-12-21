@@ -33,7 +33,7 @@ export async function prepareGmProfile({ installRoot, home, workspace, port = 30
   const receipt = { schema: 1, status: 'GM_FULL_PROFILE_COMPOSED_WITH_GAPS', scope: 'full-gm-candidate-not-diagnostic-baseline',
     candidateReceiptSha256: candidate.receiptSha256, composedSha256: composed.sha256, plugins: Object.keys(GM_PLUGINS),
     disabled: [{ id: 'ghostmetal-semantic-process', reason: 'Workbench already uses its process engine; duplicate eager loader is redundant and its model dependency is not packaged.' }],
-    compaction: { policy: PUBLIC_COMPACTION, pruner: {enabled:false,legacySettings:PRUNER}, mode: 'public-defaults-with-existing-glm-long-pressure-and-retention-preserved', imageOffload: false, historicalImageReplay: true, invoked: false },
+    compaction: { policy: PUBLIC_COMPACTION, pruner: {enabled:true,settings:PRUNER}, mode: 'public-defaults-with-existing-glm-long-pressure-and-retention-preserved', imageOffload: false, historicalImageReplay: true, invoked: false },
     missing: gaps, profilePath: path.relative(installRoot, home), nativeBootTested: false, fullHarnessQualified: false, releaseQualified: false };
   await fs.writeFile(path.join(home, 'gm-profile-receipt.json'), JSON.stringify(receipt, null, 2));
   return { ...receipt, home, sha256: sha256(Buffer.from(JSON.stringify(receipt, null, 2))) };

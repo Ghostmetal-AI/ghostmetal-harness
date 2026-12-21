@@ -30,6 +30,16 @@ export async function qualify({ receipt, directory, target, upstreamCommit, plat
   if (receipt?.schema !== 1 || receipt.target !== target.id || receipt.upstreamCommit !== upstreamCommit
     || typeof receipt.buildId !== 'string' || !receipt.buildId.trim() || receipt.status !== 'completed') throw new Error('INVALID_BUILD_RECEIPT');
   if (!['unsigned-preview', 'public-release'].includes(receipt.distribution)) throw new Error('INVALID_DISTRIBUTION_MODE');
+  if (receipt.carrier !== undefined && !['electron', 'tauri-v2'].includes(receipt.carrier)) throw new Error('INVALID_CARRIER');
+  if (receipt.retiredElectronGates !== undefined) {
+    if (receipt.carrier !== 'tauri-v2' || !receipt.retiredElectronGates || typeof receipt.retiredElectronGates !== 'object' || Array.isArray(receipt.retiredElectronGates)) {
+      throw new Error('INVALID_RETIRED_ELECTRON_GATES');
+    }
+    const entries = Object.entries(receipt.retiredElectronGates);
+    if (entries.length === 0 || entries.some(([name, state]) => typeof name !== 'string' || !name.trim() || state !== 'retired_in_tauri_v2')) {
+      throw new Error('INVALID_RETIRED_ELECTRON_GATES');
+    }
+  }
   const root = path.resolve(directory);
   const artifact = await verifiedFile(root, receipt.artifact);
   if (!artifact.endsWith(target.format)) throw new Error('WRONG_ARTIFACT_FORMAT');
@@ -53,7 +63,8 @@ export async function qualify({ receipt, directory, target, upstreamCommit, plat
       || evidence.newCompactions !== 0 || evidence.earlyCompactionEnabled !== false)) throw new Error(`PRESERVATION_NOT_PROVEN: ${name}`);
   }
   return { schema: 1, status: receipt.distribution === 'public-release' ? 'RELEASE_EVIDENCE_VERIFIED' : 'UNSIGNED_PREVIEW_EVIDENCE_VERIFIED',
-    target: target.id, buildId: receipt.buildId, checks: checks.length, artifactSha256: receipt.artifact.sha256,
+    target: target.id, buildId: receipt.buildId, ...(receipt.carrier !== undefined ? { carrier: receipt.carrier } : {}),
+    checks: checks.length, artifactSha256: receipt.artifact.sha256,
     published: false, note: 'Checks artifact/evidence identity from a trusted native runner; does not independently perform the recorded tests or establish receipt authorship.' };
 }
 

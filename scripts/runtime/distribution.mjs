@@ -81,19 +81,28 @@ async function prepareOwnedProfile({runtimeRoot,home,profileDir,workspace,platfo
     'package.json':JSON.stringify({name:NAME,version:'0.2.0',private:true,dsh:{bundle:{patch:'cordis.yml'}}},null,2)+'\n',
     'cordis.yml':JSON.stringify(gmEntries({installRoot:runtimeRoot,home,workspace,presets:presets??await publicPresets(runtimeRoot),platform,port}),null,2)+'\n'
   };
+  const priors=new Map();
   for(const name of Object.keys(files)){
     const filename=path.join(owned,name),prior=await readOptional(filename);
     if(prior!==undefined&&hash(prior)!==previous?.files[name])throw Error('DISTRIBUTION_BASE_MODIFIED');
+    priors.set(name,prior);
   }
   // Do not reinterpret a concurrent user's settings edit as our own update.
   if(await fs.readFile(profileFile,'utf8')!==original)throw Error('PROFILE_CHANGED_DURING_PREPARATION');
   const receipt={schema:1,owner:NAME,files:Object.fromEntries(Object.entries(files).map(([name,text])=>[name,hash(text)]))};
+  const requiredBundles=bundles.filter(bundle=>bundle!==TEAM_BUNDLE);
+  if(!requiredBundles.includes(NAME))requiredBundles.push(NAME);
+  const unchangedBase=previousText!==undefined&&JSON.stringify(requiredBundles)===JSON.stringify(bundles)&&Object.keys(files).every((name)=>{
+    const prior=priors.get(name);
+    return prior!==undefined&&hash(prior)===receipt.files[name]&&previous.files[name]===receipt.files[name];
+  });
+  if(unchangedBase){
+    return {status:'PUBLIC_GM_DEFAULTS_PREPARED',bundle:NAME,sha256:receipt.files['cordis.yml'],userPatchModified:false,personalDataImported:false,unchanged:true};
+  }
   const writes={...files,'owned.json':JSON.stringify(receipt,null,2)+'\n'},pending={schema:1,owner:NAME,files:{}};
   for(const [name,text]of Object.entries(writes)){const before=await readOptional(path.join(owned,name));pending.files[name]={beforeSha256:before===undefined?null:hash(before),afterSha256:hash(text),after:text};}
   await atomic(path.join(owned,'pending.json'),JSON.stringify(pending)+'\n');
   await recoverOwned(owned);
-  const requiredBundles=bundles.filter(bundle=>bundle!==TEAM_BUNDLE);
-  if(!requiredBundles.includes(NAME))requiredBundles.push(NAME);
   if(JSON.stringify(requiredBundles)!==JSON.stringify(bundles)){
     if(await fs.readFile(profileFile,'utf8')!==original)throw Error('PROFILE_CHANGED_DURING_PREPARATION');
     profile.dsh.profile.bundles=requiredBundles;

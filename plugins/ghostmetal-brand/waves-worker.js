@@ -16,6 +16,8 @@ let gridCtx = null;
 
 let w = 640;
 let ht = 420;
+let vw = 640;
+let vh = 420;
 let dpr = 1;
 let pal = {
   well: '#0B0B0A',
@@ -35,7 +37,7 @@ let resizing = false;
 let overlayOpen = false;
 let quiet = false;
 let quietAmt = 0;
-let t = 2.4;
+let t = 2.4 + Math.random() * 48;
 let raf = 0;
 let last = 0;
 let lastDraw = 0;
@@ -45,6 +47,22 @@ function hash2(x, y) {
   let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263);
   n = Math.imul(n ^ (n >>> 13), 1274126177);
   return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+function noise2(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y);
+  const fx = x - ix, fy = y - iy;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(ix, iy);
+  const b = hash2(ix + 1, iy);
+  const c = hash2(ix, iy + 1);
+  const d = hash2(ix + 1, iy + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+function fbm2(x, y) {
+  return noise2(x, y) * 0.65 + noise2(x * 2.07 + 13.7, y * 2.03 - 7.9) * 0.35;
 }
 
 function smoothstep(e0, e1, x) {
@@ -129,22 +147,32 @@ function render() {
   const cy = ht * 0.52;
   const halfW = w * 0.5;
   const halfH = ht * 0.5;
-  const invW = 1 / (w * 0.47);
-  const invH = 1 / (ht * 0.45);
-  const span = Math.ceil(Math.max(w / STEP_K, ht / STEP) * 0.64) + 6;
-  const minX = -STEP * 2;
-  const maxX = w + STEP * 2;
-  const minY = -STEP * 2;
-  const maxY = ht + STEP * 2;
-  const t46 = t * 0.46;
-  const t41 = t * 0.41;
-  const t90 = t * 0.9;
-  const t66 = t * 0.66 - 1.9;
-  const t50 = t * 0.5 + 3.4;
+  const visW = Math.max(120, Math.min(w, vw || w));
+  const visH = Math.max(120, Math.min(ht, vh || ht));
+  const invW = 1 / (visW * 0.62);
+  const invH = 1 / (visH * 0.56);
+  const span = Math.ceil(Math.max(visW / STEP_K, visH / STEP) * 0.64) + 6;
+  const padX = Math.max(0, (w - visW) * 0.5);
+  const padY = Math.max(0, (ht - visH) * 0.5);
+  const minX = padX - STEP * 2;
+  const maxX = w - padX + STEP * 2;
+  const minY = padY - STEP * 2;
+  const maxY = ht - padY + STEP * 2;
+  const t49 = t * 0.49;
+  const t37 = t * 0.37;
+  const t112 = t * 1.12;
+  const t73 = t * 0.73 - 2.1;
+  const t57 = t * 0.57 - 1.3;
+  const t14 = t * 0.14;
+  const t11 = t * 0.11;
+  const t10 = t * 0.10;
+  const t12 = t * 0.12;
+  const t08 = t * 0.08;
+  const t09 = t * 0.09;
   const usePointer = pointer.inside && quietAmt < 0.85;
   const oneMinusQuiet = 1 - quietAmt;
-  const sigThreshold = 0.90 + quietAmt * 0.08;
-  const sigEdgeThreshold = 0.84 + quietAmt * 0.1;
+  const sigThreshold = 0.88 + quietAmt * 0.08;
+  const sigEdgeThreshold = 0.80 + quietAmt * 0.1;
 
   const pWell = pal.well;
   const pStrip = pal.strip;
@@ -170,19 +198,33 @@ function render() {
 
       const ex = (bx - cx) * invW;
       const ey = (by - cy) * invH;
-      const r2 = ex * ex + ey * ey;
-      if (r2 >= 0.96) continue;
-      const edge = 1 - r2 * Math.sqrt(r2);
+      const ellip = Math.sqrt(ex * ex * 0.75 + ey * ey * 0.85);
+      const box = Math.max(Math.abs(ex), Math.abs(ey));
+      const rEdge = ellip * 0.55 + box * 0.45;
+      if (rEdge >= 1.0) continue;
+      const edge = 1 - smoothstep(0.55, 1.0, rEdge);
       if (edge <= 0.04) continue;
 
-      let ux = (bx - halfW) * 0.0054;
-      let uy = (by - halfH) * 0.006;
-      ux += 0.38 * Math.sin(uy * 1.12 - t46);
-      uy += 0.34 * Math.cos(ux * 1.05 + t41);
-      const w1 = Math.sin(-ux * 0.94 - uy * 0.62 - t90) * 0.5 + 0.5;
-      const w2 = Math.sin(ux * 0.76 - uy * 0.96 - t66) * 0.5 + 0.5;
-      const w3 = Math.cos(ux * 0.5 + uy * 0.83 + t50) * 0.5 + 0.5;
-      let raw = smoothstep(0.4, 0.88, w1 * 0.44 + w2 * 0.34 + w3 * 0.22);
+      const dx = bx - halfW;
+      const dy = by - halfH;
+      const nWarp = fbm2(dx * 0.0029 + t14, dy * 0.0029 - t11) - 0.5;
+      const nWarp2 = fbm2(dx * 0.0022 - t10 + 23.1, dy * 0.0024 + t12 - 14.7) - 0.5;
+      const nAmp = fbm2(dx * 0.0023 - t08 + 7.4, dy * 0.0021 + t09 + 19.2);
+
+      const q1 = dx * 0.0081 - dy * 0.0063;
+      const p1 = dx * 0.0092 + dy * 0.0131;
+      const bend1 = nWarp * 4.4 + 1.15 * Math.sin(q1 * 0.78 - t49);
+      const wave1 = Math.pow(0.5 + 0.5 * Math.sin(p1 + bend1 - t112), 1.8);
+
+      const p2 = -dx * 0.0071 + dy * 0.0109;
+      const bend2 = nWarp2 * 3.8 + 0.95 * Math.cos(q1 * 0.61 + t37);
+      const wave2 = Math.pow(0.5 + 0.5 * Math.sin(p2 + bend2 - t73), 1.7);
+
+      const p3 = dx * 0.0124 - dy * 0.0053;
+      const wave3 = Math.pow(0.5 + 0.5 * Math.sin(p3 + nWarp * 2.6 + t57), 2.0);
+
+      const swell = (wave1 * 0.52 + wave2 * 0.31 + wave3 * 0.17) * (0.64 + 0.54 * nAmp);
+      let raw = smoothstep(0.24, 0.86, swell);
       if (usePointer) {
         const pdx = bx - pointer.sx;
         const pdy = by - pointer.sy;
@@ -192,7 +234,7 @@ function render() {
           raw = Math.max(raw, Math.min(0.88, raw + wake * 0.34)) + wake * 0.06;
         }
       }
-      const grit = (hash2(i, j) - 0.5) * 0.1056;
+      const grit = (hash2(i, j) - 0.5) * 0.095;
       const v = Math.max(0, Math.min(1, raw + grit)) * edge;
       if (v <= 0.22) continue;
       const lift = ((v - 0.22) / 0.78) * maxLift;
@@ -249,13 +291,13 @@ function stop() {
 }
 
 function canRun() {
-  return Boolean(visible && !reduced && !resizing && !overlayOpen && !quiet && g);
+  return Boolean(visible && !reduced && !resizing && !overlayOpen && g && (!quiet || quietAmt < 0.995));
 }
 
 function loop(now) {
   raf = 0;
   if (!canRun()) return;
-  // Calm 30fps ambient on Hero; active chats pause after one static quiet frame for 0% GPU/compositor overhead
+  // Calm 30fps ambient on Hero; eases smoothly down to a static quiet frame on active chats (0% idle overhead)
   const minFrameMs = 33;
   if (now - lastDraw < minFrameMs) {
     raf = requestAnimationFrame(loop);
@@ -264,8 +306,16 @@ function loop(now) {
   const dt = Math.min(0.05, Math.max(0, (now - (last || now)) * 0.001));
   last = now;
   lastDraw = now;
-  quietAmt += (0 - quietAmt) * Math.min(1, dt * 4);
-  t += dt * 0.58;
+  const targetQuiet = quiet ? 1 : 0;
+  quietAmt += (targetQuiet - quietAmt) * Math.min(1, dt * 4.2);
+  if (quiet && quietAmt >= 0.995) {
+    quietAmt = 1;
+    render();
+    stop();
+    return;
+  }
+  if (!quiet && quietAmt <= 0.005) quietAmt = 0;
+  t += dt * 0.58 * (1 - quietAmt * 0.85);
   pointer.sx += (pointer.x - pointer.sx) * Math.min(1, dt * 10);
   pointer.sy += (pointer.y - pointer.sy) * Math.min(1, dt * 10);
   render();
@@ -289,6 +339,8 @@ self.onmessage = (e) => {
       g = canvas.getContext('2d', { alpha: false });
       w = Math.max(120, msg.w || 640);
       ht = Math.max(120, msg.h || 420);
+      vw = Math.max(120, msg.vw || w);
+      vh = Math.max(120, msg.vh || ht);
       dpr = Math.min(msg.dpr || 1, 1.25);
       if (msg.pal) pal = msg.pal;
       quiet = Boolean(msg.quiet);
@@ -299,13 +351,38 @@ self.onmessage = (e) => {
       render();
       schedule();
       break;
-    case 'resize':
-      w = Math.max(120, msg.w || 640);
-      ht = Math.max(120, msg.h || 420);
-      dpr = Math.min(msg.dpr || 1, 1.25);
-      if (msg.pal) pal = msg.pal;
+    case 'resize': {
+      const nextW = Math.max(120, msg.w || 640);
+      const nextH = Math.max(120, msg.h || 420);
+      vw = Math.max(120, msg.vw || nextW);
+      vh = Math.max(120, msg.vh || nextH);
+      const nextDpr = Math.min(msg.dpr || 1, 1.25);
+      const palChanged = Boolean(msg.pal && (
+        msg.pal.carbon !== pal.carbon
+        || msg.pal.graphite !== pal.graphite
+        || msg.pal.line !== pal.line
+        || msg.pal.sig !== pal.sig
+      ));
+      const sameSize = Math.abs(nextW - w) < 2 && Math.abs(nextH - ht) < 2 && nextDpr === dpr;
       resizing = false;
+      if (sameSize && !palChanged) {
+        render();
+        schedule();
+        break;
+      }
+      w = nextW;
+      ht = nextH;
+      dpr = nextDpr;
+      if (msg.pal) pal = msg.pal;
       rebuildCaches();
+      render();
+      schedule();
+      break;
+    }
+    case 'viewport':
+      vw = Math.max(120, msg.vw || w);
+      vh = Math.max(120, msg.vh || ht);
+      resizing = false;
       render();
       schedule();
       break;
@@ -328,9 +405,9 @@ self.onmessage = (e) => {
       const next = Boolean(msg.value);
       if (next === quiet) break;
       quiet = next;
-      if (quiet) {
-        quietAmt = 1;
-        pointer.inside = false;
+      if (quiet) pointer.inside = false;
+      if (reduced) {
+        quietAmt = quiet ? 1 : 0;
         stop();
         render();
       } else {

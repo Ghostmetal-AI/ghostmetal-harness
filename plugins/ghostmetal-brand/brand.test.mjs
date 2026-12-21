@@ -30,6 +30,7 @@ test('ghostmetal-brand client registers canonical Obsidian Matte plate mark, out
   assert.ok(registrations.has('sidebar.brand.name'));
   assert.ok(registrations.has('conversation.hero.brand.mark'));
   assert.ok(registrations.has('conversation.hero.frame'));
+  assert.ok(registrations.has('conversation.header.leading'));
 
   const markTree = registrations.get('sidebar.brand.mark')({ size: 24 });
   assert.equal(markTree.type, 'svg');
@@ -54,6 +55,11 @@ test('ghostmetal-brand client registers canonical Obsidian Matte plate mark, out
 
   const quietFrame = registrations.get('conversation.hero.frame')({ hero: false, children: 'body' });
   assert.equal(quietFrame.children[0].props.className, 'gm-hero-waves-wrap is-quiet');
+
+  const trayToggleTree = registrations.get('conversation.header.leading')();
+  assert.equal(trayToggleTree.type, 'button');
+  assert.ok(trayToggleTree.props.className.includes('gm-upper-tray-toggle'));
+  assert.equal(trayToggleTree.props['data-gm-upper-tray-toggle'], 'true');
 });
 
 test('ghostmetal-brand client enforces EN (default) and RU only, scrubs DeepSeek/DSH strings, and replaces legacy >_ icons', async () => {
@@ -228,6 +234,38 @@ test('ghostmetal-brand host plugin serves bundled woff2 fonts, favicons, and rej
   assert.equal(wRes.status, 200);
   assert.ok(wRes.headers.get('content-type').includes('javascript'));
   assert.ok((await wRes.text()).includes('OffscreenCanvas'));
+
+  const invRoute = routes.get('/gm-brand/plugins-inventory');
+  assert.ok(invRoute, 'Missing fast /gm-brand/plugins-inventory route');
+  const brandPkgUrl = new URL('./package.json', import.meta.url).href;
+  const loaderCtx = {
+    on: () => {},
+    get: name => name === 'loader' ? {
+      entries: () => [
+        { id: 'group-1', options: { group: true, name: 'cordis:group' } },
+        { id: 'core-chat', options: { name: '@deepseek-ai/dsh-client-ui-chat' }, fiber: { state: 2 } },
+        { id: 'cordis-loader', options: { name: 'cordis:loader' }, fiber: { state: 2 } },
+        { id: 'include:ghostmetal-brand', options: { name: './index.js' }, parent: { tree: { ctx: { baseUrl: brandPkgUrl } } }, fiber: { state: 2 } },
+        { id: 'custom-failed', options: { name: 'C:\\missing\\custom-plugin\\index.js' }, fiber: { state: 3, error: new Error('boom') } },
+      ],
+    } : undefined,
+    inject: (_deps, fn) => fn({
+      get: name => loaderCtx.get(name),
+      webServer: { register: r => { routes.set(r.path, r); return () => {}; } },
+      effect: () => {},
+    }),
+  };
+  routes.clear();
+  apply(loaderCtx);
+  const invRes = await routes.get('/gm-brand/plugins-inventory').resource(new Request('http://127.0.0.1/gm-brand/plugins-inventory'));
+  assert.equal(invRes.status, 200);
+  const invJson = await invRes.json();
+  assert.equal(invJson.entries.length, 2);
+  assert.equal(invJson.entries[0].entryId, 'include:ghostmetal-brand');
+  assert.equal(invJson.entries[0].fiberPhase, 'active');
+  assert.equal(invJson.entries[1].entryId, 'custom-failed');
+  assert.equal(invJson.entries[1].fiberPhase, 'failed');
+  assert.equal(invJson.entries[1].diagnostic, 'boom');
 });
 
 test('ghostmetal-brand selection auto-scrolls smoothly near upper border and sticky composer lower border', async () => {
@@ -359,4 +397,67 @@ test('ghostmetal-brand selection auto-scrolls smoothly near upper border and sti
   assert.equal(scroller.scrollTop, pinned);
 
   for (const d of disposers) d();
+});
+
+test('ghostmetal-brand fixes sidebar logo radius, collapsed footer rail, persistent waves, workspace expand, and bidirectional composer glide', async () => {
+  const clientSource = await fs.readFile(new URL('./client.js', import.meta.url), 'utf8');
+  const workerSource = await fs.readFile(new URL('./waves-worker.js', import.meta.url), 'utf8');
+
+  // Logo must never inherit rounded pill radius from [class*="_wide"]
+  assert.ok(clientSource.includes('button[class*="_wide"]:not([class*="_brand"])'));
+  assert.ok(clientSource.includes('[class*="_sidebarCol"] [class*="_brandMark"] svg'));
+  assert.ok(clientSource.includes('border-radius: 0 !important;'));
+
+  // Collapsed sidebar footer rail styles for workbench + account buttons
+  assert.ok(clientSource.includes('[data-gm-workbench-trigger="true"]'));
+  assert.ok(clientSource.includes('[data-gm-account-footer="true"]'));
+  assert.ok(clientSource.includes('.gm-sidebar-btn-label'));
+
+  // Persistent singleton waves across chats + smooth worker quiet easing
+  assert.ok(clientSource.includes('data-gm-plate-waves-singleton'));
+  assert.ok(clientSource.includes('.gm-persistent-waves-wrap'));
+  assert.ok(workerSource.includes('(!quiet || quietAmt < 0.995)'));
+  assert.ok(workerSource.includes('1 - quietAmt * 0.85'));
+
+  // Workspace expand overlap guard + composite clip-path reveal
+  assert.ok(clientSource.includes("attributeFilter: ['lang', 'data-content-phase', 'data-phase', 'data-conversation-session', 'aria-expanded']"));
+  assert.ok(clientSource.includes('animateWorkspaceExpand'));
+
+  // Bidirectional composer FLIP + transition freeze while gliding
+  assert.ok(clientSource.includes('[data-gm-gliding="true"] [data-composer-card]'));
+  assert.ok(clientSource.includes('canCrossMountFlip'));
+
+  // Full-height sidebar scroll region, upper-tray sidebar toggle, overscroll lock, optimized resize & proportion-locked waves
+  assert.ok(clientSource.includes('[class*="_root"]:not([class*="_collapsed"]) [class*="_regionArea"]'));
+  assert.ok(clientSource.includes('grid-template-rows: 8px max-content 2px minmax(0, 1fr) !important;'));
+  assert.ok(clientSource.includes('conversation.header.leading'));
+  assert.ok(clientSource.includes('gm-upper-tray-toggle'));
+  assert.ok(clientSource.includes('data-gm-upper-tray-toggle'));
+  assert.ok(!clientSource.includes('.gm-persistent-waves-wrap canvas {\n  display: block;\n  width: 100%;'));
+  assert.ok(clientSource.includes('contain: style paint;'));
+  assert.ok(clientSource.includes('overscroll-behavior: none !important;'));
+  assert.ok(clientSource.includes('position: fixed !important;'));
+  assert.ok(!clientSource.includes('contain: layout'));
+  assert.ok(!clientSource.includes("require('react-dom')"));
+  assert.ok(!clientSource.includes('transition: all'));
+  assert.ok(!clientSource.includes('html[data-gm-resizing="true"] *'));
+  assert.ok(clientSource.includes('pickCanvasBox'));
+  assert.ok(clientSource.includes('data-gm-resizing'));
+  assert.ok(clientSource.includes('animateWorkspaceCollapse'));
+  assert.ok(clientSource.includes('gm-tab-swap'));
+  assert.ok(clientSource.includes('settings.plugins.tab'));
+  assert.ok(clientSource.includes('.gm-workbench-tab-pane'));
+  assert.ok(clientSource.includes('/gm-brand/plugins-inventory'));
+  assert.ok(clientSource.includes('cachedLocalPluginsEntries'));
+  assert.ok(clientSource.includes('syncCollapsedLogoToggle'));
+  assert.ok(clientSource.includes('pointer-events: none !important;'));
+  assert.ok(clientSource.includes('syncUngroupedNewSessionBtn'));
+  assert.ok(clientSource.includes('data-gm-ungrouped-new-session'));
+  assert.ok(clientSource.includes('const open = Boolean(gliding);'));
+  assert.ok(workerSource.includes("case 'viewport':"));
+  assert.ok(workerSource.includes('wave1') && workerSource.includes('wave2') && workerSource.includes('rEdge'));
+  assert.ok(workerSource.includes('fbm2') && workerSource.includes('noise2'));
+
+  const tauriConf = JSON.parse(await fs.readFile(new URL('../../src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
+  assert.ok(String(tauriConf.app?.windows?.[0]?.additionalBrowserArgs || '').includes('ElasticOverscroll'));
 });

@@ -22,11 +22,11 @@ export const GM_PROVIDER = Object.freeze({ displayName: 'GhostMetal', apiKeyEnv:
   // All GhostMetal chat models and reasoning levels are populated from /v1/models.
   models: [] });
 export const BASELINE_COMPACTION = Object.freeze({ auto: true,
-  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3-long', thresholdRatio: 0.8, retainTokens: 32768, maxTokens: 8192 }] });
+  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3-long', thresholdRatio: 0.7, retainTokens: 32768, maxTokens: 8192 }] });
 // Native DSH otherwise reserves 65,536 tokens even on newly discovered small
-// models, triggering compaction far below 80%. New public routes reserve at
+// models, triggering compaction far below 70%. New public routes reserve at
 // most 10% for output. Preserve the effective established GLM-long policy.
-export const PUBLIC_COMPACTION = Object.freeze({auto:true,thresholdRatio:0.8,headroomTokens:0,maxTokens:1024,maxOverflowRetries:0,
+export const PUBLIC_COMPACTION = Object.freeze({auto:true,thresholdRatio:0.7,headroomTokens:0,maxTokens:1024,maxOverflowRetries:0,
   modelPolicies:BASELINE_COMPACTION.modelPolicies.map(policy=>({...policy,headroomTokens:65536}))});
 export const PRUNER = { thresholdChars: 8192, headChars: 4096, tailChars: 1024 };
 const PREFIX = 'You are GhostMetal, a practical assistant powered by {{model}}. Help with coding, files, web research, images, analysis and everyday tasks. Use specialized workflows only when relevant. Follow the user\'s constraints; distinguish tool readiness, verified results and unverified work.';
@@ -44,10 +44,11 @@ export function adaptPreset(entry, { installRoot, platform = process.platform })
     }
     const next = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visit(item)]));
     if (next.id === 'compaction-basic') next.config = structuredClone(PUBLIC_COMPACTION);
-    if (next.id === 'tool-result-pruner') { next.config = { ...PRUNER }; next.disabled = true; }
+    if (next.id === 'tool-result-pruner') { next.config = { ...PRUNER }; next.disabled = false; }
     if (next.id === 'image-offload') next.disabled = true;
     if (next.id === 'persona') next.config = { ...next.config, prefix: PREFIX };
     if (next.id === 'skill-filesystem') next.config = { providerName: 'ghostmetal-local', includeDefaultRoots: false, customSkillDirs: [path.join(installRoot, 'skills')] };
+    if (next.id === 'time-context') next.config = { ...(next.config || {}), refreshIntervalMs: 300000 };
     if (['tool-plugin-manager', 'tool-plugin-market'].includes(next.id)) next.disabled = true;
     return next;
   }

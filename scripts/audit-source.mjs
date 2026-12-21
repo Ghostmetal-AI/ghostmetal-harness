@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {inspectSource} from './source-policy.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const skip=new Set(['.git','node_modules','.build','.cache','.artifacts','.private','__pycache__','.venv']);
+const skip=new Set(['.git','node_modules','.build','.cache','.artifacts','.private','__pycache__','.venv','target']);
 const issues=[];
 let files=0;
 function visit(directory){

@@ -1,4 +1,4 @@
-name: Desktop Alpha Release (Native Installers)
+name: Desktop Alpha Release (Tauri v2 Native Installers)
 on:
   push:
     tags:
@@ -8,9 +8,9 @@ on:
     inputs:
       tag:
         type: string
-        description: Release tag to create or update (e.g. v0.2.2-alpha.1)
+        description: Release tag to create or update (e.g. v0.2.2-alpha.8)
         required: true
-        default: v0.2.2-alpha.1
+        default: v0.2.2-alpha.8
       target:
         type: choice
         description: Native installer targets to build
@@ -39,16 +39,16 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.target }} installer
+    name: Build ${{ matrix.target }} installer (Tauri v2)
     permissions:
       contents: read
       actions: read
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-26","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","arch":"x64"},{"target":"mac-arm64","runner":"macos-26","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","arch":"x64"}]') }}
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-26","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
     runs-on: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner || matrix.runner }}
-    timeout-minutes: 100
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
@@ -56,58 +56,79 @@ jobs:
         with:
           node-version: '24.21.0'
           architecture: ${{ matrix.arch }}
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with: { python-version: '3.12' }
-      - name: Install Linux native build and display libraries
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Linux Tauri v2 build dependencies
         if: runner.os == 'Linux'
-        run: bash scripts/desktop/prepare-linux.sh desktop
-      - name: Install exact GM build tools
-        run: npm --prefix packaging/toolchain ci --ignore-scripts --no-audit --no-fund
-      - name: Install exact native compatibility tools
-        run: npm --prefix packaging/narb-toolchain ci --ignore-scripts --no-audit --no-fund
-      - name: Install exact Electron security release for native qualification
-        run: npm --prefix packaging/electron-candidate ci --no-audit --no-fund
-      - name: Verify build and release safety regressions
-        run: node --test packaging/desktop.test.mjs packaging/narb-path-map.test.mjs packaging/office-asar-compat.test.mjs packaging/update-source.test.mjs packaging/assemble-release.test.mjs
-      - name: Verify isolated Linux Secret Service lifecycle
-        if: runner.os == 'Linux'
-        run: node scripts/desktop/linux-session-smoke.mjs
-      - name: Verify isolated macOS Keychain lifecycle
-        if: runner.os == 'macOS'
-        run: node scripts/desktop/macos-session-smoke.mjs
-      - name: Build native Windows installer
-        if: runner.os == 'Windows'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libdbus-1-dev \
+            pkg-config \
+            patchelf
+      - name: Verify native platform and architecture
         env:
-          BUILD_TARGET: ${{ matrix.target }}
-          BUILD_PHASE: package
-          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
-          TEMP: ${{ runner.temp }}
-          TMP: ${{ runner.temp }}
-        run: node scripts/desktop/ci.mjs
+          EXPECTED_PLATFORM: ${{ matrix.platform }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1);console.log(process.platform,process.arch,process.version)"
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts
+      - name: Run Rust Tauri tests
+        working-directory: src-tauri
+        run: cargo test
+      - name: Stage isolated runtime candidate
+        run: node scripts/runtime/stage.mjs "rel-${{ github.run_id }}-${{ github.run_attempt }}"
+      - name: Build Tauri v2 Windows NSIS installer
+        if: runner.os == 'Windows'
+        run: node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-nsis --install-cli
+      - name: Build Tauri v2 Linux .deb installer
+        if: runner.os == 'Linux'
+        run: node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-deb --install-cli
+      - name: Verify Linux .deb metadata, binaries, and permissions
+        if: runner.os == 'Linux'
+        run: |
+          DEB_FILE="$(find ".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}" -maxdepth 1 -name '*.deb' | head -n 1)"
+          test -n "$DEB_FILE"
+          dpkg-deb -I "$DEB_FILE"
+          META="$(dpkg-deb -I "$DEB_FILE")"
+          echo "$META" | grep -q 'Homepage: https://ghostmetal.io'
+          echo "$META" | grep -q 'Maintainer: GhostMetal'
+          CONTENTS="$(dpkg-deb -c "$DEB_FILE")"
+          echo "$CONTENTS" | grep -q './usr/bin/ghostmetal-desktop'
+          echo "$CONTENTS" | grep -q './usr/bin/gm'
+          echo "$CONTENTS" | grep -E '^-rw-r--r--.*ghostmetal.*\.desktop'
+          if echo "$CONTENTS" | grep -qE '^(drwx------|drwxr-x---|-rw-------)'; then
+            echo "Found overly restrictive permissions inside .deb:"
+            echo "$CONTENTS" | grep -E '^(drwx------|drwxr-x---|-rw-------)'
+            exit 1
+          fi
       - name: Disable Spotlight indexing on macOS runner to prevent DMG detach races
         if: runner.os == 'macOS'
         run: sudo mdutil -a -i off || true
-      - name: Build native macOS installer in isolated Keychain session
+      - name: Build Tauri v2 macOS .dmg installer
         if: runner.os == 'macOS'
-        env:
-          BUILD_TARGET: ${{ matrix.target }}
-          BUILD_PHASE: package
-          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash scripts/desktop/macos-session.sh -- node scripts/desktop/ci.mjs
-      - name: Build native Linux installer in isolated display and Secret Service session
-        if: runner.os == 'Linux'
-        env:
-          BUILD_TARGET: ${{ matrix.target }}
-          BUILD_PHASE: package
-          BUILD_ID: rel-${{ github.run_id }}-${{ github.run_attempt }}
-        run: bash scripts/desktop/linux-session.sh -- node scripts/desktop/ci.mjs
+        run: node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-dmg --install-cli
+      - name: Verify macOS .dmg artifact exists
+        if: runner.os == 'macOS'
+        run: |
+          DMG_FILE="$(find ".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          test -n "$DMG_FILE"
+          ls -lh "$DMG_FILE"
+      - name: Run Tauri sidecar bridge and packaging tests
+        run: node --test tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
+      - name: Audit source distribution
+        run: npm run audit:source
       - name: Upload unsigned Windows installer for SignPath origin verification
         id: upload-unsigned-win
         if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gm-unsigned-win-x64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.exe
+          path: .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/*-setup.exe
           if-no-files-found: error
           retention-days: 1
       - name: Sign Windows installer via SignPath Foundation
@@ -126,17 +147,17 @@ jobs:
           output-artifact-directory: .build/signed-win
       - name: Verify Authenticode signature and update Windows build receipt
         if: runner.os == 'Windows' && vars.SIGNPATH_ORGANIZATION_ID != '' && vars.SIGNPATH_PROJECT_SLUG != '' && vars.SIGNPATH_SIGNING_POLICY_SLUG != ''
-        run: node scripts/desktop/apply-signed-win.mjs --receipt-dir ".build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}" --signed-dir ".build/signed-win" --provider "SignPath Foundation" --request-id "${{ steps.signpath-win.outputs.signing-request-id }}" --request-url "${{ steps.signpath-win.outputs.signing-request-web-url }}"
+        run: node scripts/desktop/apply-signed-win.mjs --receipt-dir ".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}" --signed-dir ".build/signed-win" --provider "SignPath Foundation" --request-id "${{ steps.signpath-win.outputs.signing-request-id }}" --request-url "${{ steps.signpath-win.outputs.signing-request-web-url }}"
       - name: Upload verified native installer artifact for release job
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gm-release-${{ matrix.target }}
           path: |
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/build.json
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.exe
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.dmg
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.AppImage
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.deb
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/build.json
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/tauri-build-receipt.json
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/*-setup.exe
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.dmg
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.deb
           if-no-files-found: error
           retention-days: 7
       - name: Upload build logs and receipts
@@ -145,8 +166,8 @@ jobs:
         with:
           name: gm-evidence-${{ matrix.target }}-${{ github.run_id }}
           path: |
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.json
-            .build/desktop/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.log
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/*.json
+            .build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}/SHA256SUMS.txt
           if-no-files-found: ignore
           retention-days: 7
 

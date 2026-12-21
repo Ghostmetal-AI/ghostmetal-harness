@@ -12,7 +12,7 @@ export function guardAssembly(original,{available,required,maxWaitMs=15000,onSta
 }
 export function apply(ctx,config={}){
  const cfg=config&&typeof config==='object'?config:{};
- if(cfg.desktopOnly!==false&&!process.versions.electron)return;
+ if(cfg.desktopOnly!==false&&!process.versions.electron&&process.env.GM_DESKTOP_RUNTIME!=='tauri')return;
  // DSH 0.2.2 freezes the tool set before assembling the system prompt.
  // Wait at resolution so the first resumed request sees the ready MCP tools.
  const original=ctx.tools.resolve;

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const PLUGIN_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,137 @@ const FONT_FACES_CSS = [
 
 const BOOT_BRAND_SCRIPT = '(()=>{try{document.title="GhostMetal";const m=document.querySelector(\'meta[name="apple-mobile-web-app-title"]\');if(m)m.setAttribute("content","GhostMetal");}catch{}})();';
 
+const FIBER_PHASES = Object.freeze({
+  0: 'pending',
+  1: 'loading',
+  2: 'active',
+  3: 'failed',
+  4: null,
+  5: 'unloading',
+});
+
+function isUpstreamPluginName(moduleName) {
+  const name = String(moduleName || '');
+  return name.startsWith('@deepseek-ai/') || name.startsWith('cordis:');
+}
+
+function resolveBaseDir(baseUrl) {
+  if (typeof baseUrl !== 'string' || !baseUrl) return null;
+  if (baseUrl.startsWith('file://')) {
+    try { return path.dirname(fileURLToPath(baseUrl)); } catch { return null; }
+  }
+  return path.isAbsolute(baseUrl) ? path.dirname(baseUrl) : null;
+}
+
+async function findNearestPackageMeta(startDir, moduleName) {
+  let dir = startDir;
+  for (let depth = 0; depth < 4 && dir; depth++) {
+    const pkgFile = path.join(dir, 'package.json');
+    try {
+      const raw = await fs.readFile(pkgFile, 'utf8');
+      const pkg = JSON.parse(raw);
+      if (pkg && typeof pkg === 'object') {
+        const title = pkg.dsh?.title || pkg.title || pkg.name || undefined;
+        const description = pkg.dsh?.description || pkg.description || undefined;
+        if (title !== undefined || description !== undefined) {
+          return {
+            ...(title !== undefined ? { title } : {}),
+            ...(description !== undefined ? { description } : {}),
+          };
+        }
+      }
+      return undefined;
+    } catch {
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  void moduleName;
+  return undefined;
+}
+
+async function readLocalPluginMeta(moduleName, baseUrl, metaCache) {
+  const mod = String(moduleName || '');
+  const base = typeof baseUrl === 'string' ? baseUrl : '';
+  const cacheKey = `${base}::${mod}`;
+  if (metaCache.has(cacheKey)) return metaCache.get(cacheKey);
+  const promise = (async () => {
+    try {
+      let resolvedFile = null;
+      if (mod.startsWith('file://')) {
+        resolvedFile = fileURLToPath(mod);
+      } else if (path.isAbsolute(mod)) {
+        resolvedFile = mod;
+      } else if ((mod.startsWith('./') || mod.startsWith('../')) && base) {
+        const baseDir = resolveBaseDir(base);
+        if (baseDir) resolvedFile = path.resolve(baseDir, mod);
+      } else if (base) {
+        try {
+          const req = createRequire(base.startsWith('file://') ? fileURLToPath(base) : base);
+          const pkgJson = req.resolve(`${mod}/package.json`);
+          resolvedFile = pkgJson;
+        } catch {
+          try {
+            const req = createRequire(base.startsWith('file://') ? fileURLToPath(base) : base);
+            resolvedFile = req.resolve(mod);
+          } catch {}
+        }
+      }
+      if (resolvedFile) {
+        const startDir = resolvedFile.endsWith('.json') ? path.dirname(resolvedFile) : path.dirname(resolvedFile);
+        const meta = await findNearestPackageMeta(startDir, mod);
+        if (meta !== undefined) return meta;
+      }
+    } catch {}
+    return undefined;
+  })();
+  metaCache.set(cacheKey, promise);
+  return promise;
+}
+
+async function buildLocalPluginsInventory(loader, metaCache) {
+  const rows = loader?.entries?.() || [];
+  const filtered = [];
+  for (const entry of rows) {
+    if (entry?.options?.group) continue;
+    const moduleName = entry?.options?.name;
+    if (isUpstreamPluginName(moduleName)) continue;
+    filtered.push(entry);
+  }
+  const entries = await Promise.all(filtered.map(async (entry) => {
+    const moduleName = entry?.options?.name;
+    const base = entry?.parent?.tree?.ctx?.baseUrl;
+    const meta = await readLocalPluginMeta(moduleName, base, metaCache);
+    const fiber = entry?.fiber;
+    const fiberPhase = fiber === undefined ? null : (FIBER_PHASES[fiber.state] ?? null);
+    let diagnostic;
+    if (fiber !== undefined && fiberPhase === 'failed') {
+      try {
+        if (typeof fiber.error !== 'undefined' && fiber.error !== null) {
+          diagnostic = fiber.error instanceof Error ? fiber.error.message : String(fiber.error);
+        } else if (typeof fiber.await === 'function') {
+          await Promise.race([
+            fiber.await(),
+            new Promise((resolve) => setTimeout(resolve, 25)),
+          ]);
+        }
+      } catch (err) {
+        diagnostic = err instanceof Error ? err.message : String(err);
+      }
+    }
+    return {
+      entryId: entry.id,
+      moduleName,
+      enabled: !entry.disabled,
+      fiberPhase,
+      ...(diagnostic === undefined ? {} : { diagnostic }),
+      ...(meta === undefined ? {} : { meta }),
+    };
+  }));
+  return JSON.stringify({ entries });
+}
+
 export function apply(ctx) {
   if (!ctx) return;
   if (typeof ctx.on === 'function') {
@@ -44,6 +176,7 @@ export function apply(ctx) {
   }
   if (typeof ctx.inject === 'function') {
     const cache = new Map();
+    const metaCache = new Map();
     ctx.inject(['webServer'], (child) => {
       const server = child.webServer;
       if (typeof server?.register !== 'function') return;
@@ -51,6 +184,43 @@ export function apply(ctx) {
       const registerSafe = (route) => {
         try { disposers.push(server.register(route)); } catch {}
       };
+      let inventorySnapJson = null;
+      let inventorySnapAt = 0;
+      const getLoader = () => child.get?.('loader') || ctx.get?.('loader') || child.root?.loader || ctx.root?.loader;
+      const readInventoryJson = async (fresh = false) => {
+        const now = Date.now();
+        if (!fresh && inventorySnapJson !== null && now - inventorySnapAt < 2000) {
+          return inventorySnapJson;
+        }
+        const json = await buildLocalPluginsInventory(getLoader(), metaCache);
+        inventorySnapJson = json;
+        inventorySnapAt = Date.now();
+        return json;
+      };
+      const warmTimer = typeof setTimeout === 'function'
+        ? setTimeout(() => { readInventoryJson(false).catch(() => {}); }, 1000)
+        : null;
+      warmTimer?.unref?.();
+
+      registerSafe({
+        kind: 'exact',
+        path: '/gm-brand/plugins-inventory',
+        resource: async (request) => {
+          let fresh = false;
+          try {
+            const u = new URL(request?.url || '/gm-brand/plugins-inventory', 'http://localhost');
+            fresh = u.searchParams.get('fresh') === '1';
+          } catch {}
+          const body = await readInventoryJson(fresh);
+          return new Response(body, {
+            status: 200,
+            headers: {
+              'content-type': 'application/json; charset=utf-8',
+              'cache-control': 'no-store',
+            },
+          });
+        },
+      });
       registerSafe({
         kind: 'prefix',
         path: '/gm-brand/fonts',
@@ -104,7 +274,10 @@ export function apply(ctx) {
           });
         },
       });
-      const disposeAll = () => { for (const d of disposers.reverse()) d(); };
+      const disposeAll = () => {
+        if (warmTimer) clearTimeout(warmTimer);
+        for (const d of disposers.reverse()) d();
+      };
       if (typeof child.effect === 'function') child.effect(() => disposeAll);
       else if (typeof child.on === 'function') child.on('dispose', disposeAll);
     });
