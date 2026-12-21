@@ -492,6 +492,7 @@ pub fn resolve_effective_resources_dir_with_exe(
     {
         candidates.push(PathBuf::from("/usr/lib/ghostmetal-desktop/resources"));
         candidates.push(PathBuf::from("/usr/lib/GhostMetal/resources"));
+        candidates.push(PathBuf::from("/usr/lib/ghost-metal/resources"));
         candidates.push(PathBuf::from("/opt/GhostMetal/resources"));
     }
 

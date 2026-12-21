@@ -10,7 +10,7 @@ if [ -f /usr/bin/gm ]; then
   chmod 0755 /usr/bin/gm
 fi
 
-for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal; do
+for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal /usr/lib/ghost-metal; do
   if [ -d "$LIB_DIR" ]; then
     if [ -f "$LIB_DIR/resources.tar.gz" ]; then
       tar -xzf "$LIB_DIR/resources.tar.gz" -C "$LIB_DIR"
@@ -23,7 +23,7 @@ for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal; do
   fi
 done
 
-for DESKTOP_FILE in /usr/share/applications/ghostmetal*.desktop /usr/share/applications/GhostMetal*.desktop; do
+for DESKTOP_FILE in /usr/share/applications/ghostmetal*.desktop /usr/share/applications/GhostMetal*.desktop /usr/share/applications/ghost-metal*.desktop; do
   if [ -f "$DESKTOP_FILE" ]; then
     chmod 0644 "$DESKTOP_FILE"
   fi

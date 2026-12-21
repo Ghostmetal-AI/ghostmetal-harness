@@ -117,6 +117,7 @@ pub fn resolve_resources_dir(explicit: Option<&Path>) -> Result<PathBuf, String>
         for dir in [
             "/usr/lib/ghostmetal-desktop/resources",
             "/usr/lib/GhostMetal/resources",
+            "/usr/lib/ghost-metal/resources",
             "/opt/GhostMetal/resources",
         ] {
             let p = Path::new(dir);

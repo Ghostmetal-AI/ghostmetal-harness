@@ -77,9 +77,10 @@ jobs:
           echo "$META" | grep -q 'Homepage: https://ghostmetal.io'
           echo "$META" | grep -q 'Maintainer: GhostMetal'
           CONTENTS="$(dpkg-deb -c "$DEB_FILE")"
-          echo "$CONTENTS" | grep -q './usr/bin/ghostmetal-desktop'
-          echo "$CONTENTS" | grep -q './usr/bin/gm'
-          echo "$CONTENTS" | grep -E '^-rw-r--r--.*ghostmetal.*\.desktop'
+          echo "$CONTENTS"
+          echo "$CONTENTS" | grep -qE '(^|\./|/)usr/bin/ghostmetal-desktop$'
+          echo "$CONTENTS" | grep -qE '(^|\./|/)usr/bin/gm$'
+          echo "$CONTENTS" | grep -iE '^-rw-r--r--.*ghost-?metal.*\.desktop$'
           if echo "$CONTENTS" | grep -qE '^(drwx------|drwxr-x---|-rw-------)'; then
             echo "Found overly restrictive permissions inside .deb:"
             echo "$CONTENTS" | grep -E '^(drwx------|drwxr-x---|-rw-------)'

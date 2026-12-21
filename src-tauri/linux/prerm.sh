@@ -4,7 +4,7 @@ set -eu
 ACTION="${1:-}"
 case "$ACTION" in
   remove|purge)
-    for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal; do
+    for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal /usr/lib/ghost-metal; do
       if [ -d "$LIB_DIR/resources" ]; then
         rm -rf "$LIB_DIR/resources"
       fi
