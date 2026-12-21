@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {spawnSync} from 'node:child_process';
 import {nativeTarget,desktopEnvironment,desktopBuilderArgs,desktopTempRoot,runDesktopStep,shouldRetryWindowsTypert,TARGETS} from '../scripts/desktop/build.mjs';
+import {patchDesktopLocale} from '../scripts/desktop/patch-source.mjs';
 import {packIco} from '../scripts/desktop/brand.mjs';
 import {pythonCandidates} from '../plugins/ghostmetal-workbench/runtime-paths.mjs';
 
@@ -165,4 +166,14 @@ test('Windows Host Typert retry guard matches only transient unknown-symbol anal
  assert.equal(shouldRetryWindowsTypert(transient,'linux'),false);
  assert.equal(shouldRetryWindowsTypert(transient,'darwin'),false);
  assert.equal(shouldRetryWindowsTypert('TS2322: Type string is not assignable to number','win32'),false);
+});
+
+test('patchDesktopLocale replaces misleading tray background-notice copy across all 8 locales',()=>{
+ const locales=['en','zh','ja','es','fr','de','ru','pt'];
+ const sample=locales.map(code=>`export const ${code} = {\n  aboutProduct: 'DeepSeek Harness',\n  welcomeDescription: 'Old description',\n  backgroundNoticeBody: 'Running tasks will continue. You can reopen the window from the system tray.',\n}`).join('\n');
+ const patched=patchDesktopLocale(sample);
+ assert(!patched.includes('Running tasks will continue'));
+ assert(!patched.includes('DeepSeek Harness'));
+ assert.match(patched,/GhostMetal will stay in the system tray/);
+ assert.match(patched,/GhostMetal останется в системном трее/);
 });

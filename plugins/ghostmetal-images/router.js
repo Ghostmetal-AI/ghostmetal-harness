@@ -79,7 +79,7 @@ export function routeImage(args, catalog, {editing = false, preference = 'auto',
   } else {
     // Balanced conservative policy. Capability gates are verified; quality hints
     // are provisional until measured. No invented latency numbers or NSFW bypass.
-    const rank = m => intent === 'poster' && /^moss(?:[-_/]|$)/i.test(m.id) ? 0 : /^qwen-image-2\.1$/i.test(m.id) ? 1 : 2;
+    const rank = m => intent === 'poster' && /^moss(?:[-_/]|$)/i.test(m.id) ? 0 : m.is_default_image === true ? 1 : /^qwen-image-2\.1$/i.test(m.id) ? 2 : 3;
     const ranked = [...compatible].sort((a,b) => rank(a) - rank(b) || a.id.localeCompare(b.id));
     const best = ranked.filter(model => rank(model) === rank(ranked[0] ?? {id:''}));
     const prices = best.map(price);

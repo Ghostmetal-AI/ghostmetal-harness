@@ -48,12 +48,17 @@ test('credential wait and a stalled response are bounded, never logged or automa
   let calls=0;const catalog=new Catalog({filename:null,timeoutMs:25,getKey:()=>new Promise(()=>{}),fetchImpl:async()=>{calls++;return Response.json(fixture);}});
   const began=Date.now();await catalog.refresh();assert(Date.now()-began<1000);assert.equal(catalog.status().error,'CATALOG_TIMEOUT');assert.equal(calls,0);await catalog.close();
 });
-test('native merge updates known metadata and retains missing/manual IDs; unknown is not invented',()=>{
+test('native merge prunes retired models, updates known metadata, and marks unavailable catalog models',()=>{
+  const withUnavailable={data:[...fixture.data,{...fixture.data[0],id:'down-chat',availability:{state:'unavailable'}}]};
   const current=[{id:'synthetic-chat',contextWindow:32000,maxTokens:4000,input:['text'],reasoningEfforts:{low:'low'}},{id:'historical-choice',maxTokens:4096}];
-  const models=mergeNativeModels(current,normalizeCatalog(fixture));assert.equal(models.length,2);
-  assert.equal(models[0].contextWindow,64000);assert.deepEqual(models[0].input,['text','image']);
-  assert.equal(models[1].id,'historical-choice');assert.match(models[1].name,/недоступна/);
-  assert.equal(models[0].reasoningEfforts,false);
+  const models=mergeNativeModels(current,normalizeCatalog(withUnavailable));
+  assert.equal(models.length,2);
+  assert(!models.some(m=>m.id==='historical-choice'),'retired models absent from /v1/models must be removed');
+  const synth=models.find(m=>m.id==='synthetic-chat');
+  const down=models.find(m=>m.id==='down-chat');
+  assert.equal(synth.contextWindow,64000);assert.deepEqual(synth.input,['text','image']);
+  assert.equal(synth.reasoningEfforts,false);
+  assert.match(down.name,/недоступна/);
   assert.deepEqual(current[0].input,['text']);
 });
 test('raising advertised output capability does not raise the configured request default',()=>{
@@ -107,9 +112,10 @@ test('new routes use api_default_max_tokens when advertised and preserve explici
 test('catalog sync updates reasoning levels from API on new and existing routes without inventing missing ones',()=>{
   const source={...fixture.data[0],id:'deepseek-4.1',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','medium','high','none','unrecognised','low'],default_effort:'medium'}};
   const catalog=normalizeCatalog({data:[source]});
-  assert.deepEqual(catalog[0].reasoning.supported_efforts,['high','low','medium']);
+  assert.deepEqual(catalog[0].reasoning.supported_efforts,['high','low','medium','none']);
+  assert.equal(catalog[0].reasoning.default_effort,'medium');
   assert.deepEqual(normalizeCatalog({data:catalog}),catalog);
-  const expected={high:'high',low:'low',medium:'medium'};
+  const expected={high:'high',low:'low',medium:'medium',off:'none'};
   assert.deepEqual(mergeNativeModels([],catalog)[0].reasoningEfforts,expected);
   assert.deepEqual(mergeNativeModels([{id:source.id,reasoningEfforts:false}],catalog)[0].reasoningEfforts,expected);
   const stale={low:'low',medium:'medium',high:'high',max:'max',xhigh:'xhigh'};
@@ -120,12 +126,27 @@ test('catalog sync updates reasoning levels from API on new and existing routes 
   assert.equal(mergeNativeModels([{id:source.id,reasoningEfforts:stale}],denied)[0].reasoningEfforts,false);
 });
 
-test('speech-only models are classified as speech and excluded from chat and image routes',()=>{
+test('speech and transcription models are classified as speech and excluded from chat and image routes',()=>{
   const speech={id:'piper',kind:'speech',architecture:{input_modalities:['text'],output_modalities:['audio']},capabilities:{text_to_speech:true}};
-  const normalized=normalizeCatalog({data:[...fixture.data,speech]});
+  const stt={id:'gigaam-v4',kind:'transcription',architecture:{input_modalities:['audio'],output_modalities:['text']},capabilities:{speech_to_text:true}};
+  const normalized=normalizeCatalog({data:[...fixture.data,speech,stt]});
   assert.equal(normalized.find(m=>m.id==='piper')?.kind,'speech');
-  assert(!mergeNativeModels([],normalized).some(m=>m.id==='piper'));
-  assert(!imageModels(normalized).some(m=>m.id==='piper'));
+  assert.equal(normalized.find(m=>m.id==='gigaam-v4')?.kind,'speech');
+  assert(!mergeNativeModels([],normalized).some(m=>m.id==='piper'||m.id==='gigaam-v4'));
+  assert(!imageModels(normalized).some(m=>m.id==='piper'||m.id==='gigaam-v4'));
+});
+
+test('aliases, site_sort ordering, and default_effort survive normalization and native merge',()=>{
+  const list=normalizeCatalog({data:[
+    {...fixture.data[0],id:'qwen-4.0',site_sort:20,site_badge:'fast',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['none','low','medium','high'],default_effort:'medium'}},
+    {...fixture.data[0],id:'gmh-agent',alias_of:'glm-5.3',site_sort:5,site_badge:'flagship',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['low','medium','high'],default_effort:'high'}},
+    {...fixture.data[0],id:'glm-5.3',site_sort:15,site_badge:'flagship',supported_parameters:['reasoning_effort'],reasoning:{supported_efforts:['none','low','medium','high'],default_effort:'medium'}},
+  ]});
+  assert.equal(list.find(m=>m.id==='gmh-agent').alias_target,'glm-5.3');
+  const routes=mergeNativeModels([],list);
+  assert.deepEqual(routes.map(m=>m.id),['gmh-agent','glm-5.3','qwen-4.0']);
+  assert.equal(routes[0].name,'gmh-agent → glm-5.3');
+  assert.equal(routes[1].name,'glm-5.3');
 });
 
 test('explicit reasoning metadata survives catalog cache reload',async t=>{

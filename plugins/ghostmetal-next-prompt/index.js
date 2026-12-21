@@ -16,7 +16,9 @@ export class NextPromptService extends TypertRemoteService {
     try { const parsed=JSON.parse(fs.readFileSync(filename,'utf8')); if(parsed.version!==1||!Array.isArray(parsed.records))throw Error('Invalid attempts'); records=parsed.records; }
     catch(e){if(e.code!=='ENOENT')this.storageError=true;}
     const save=records=>{ fs.mkdirSync(path.dirname(filename),{recursive:true});fs.writeFileSync(filename+'.next',JSON.stringify({version:1,records}));fs.renameSync(filename+'.next',filename); };
-    this.core=new SuggestionCore({records,save,timeoutMs:Math.max(500,Math.min(5000,config.timeoutMs??3000)),model:config.model??'qwen-3.8-next',
+    const fallbackModel=config.model??'qwen-4.0';
+    this.core=new SuggestionCore({records,save,timeoutMs:Math.max(500,Math.min(5000,config.timeoutMs??3000)),model:fallbackModel,
+      resolveRoute:()=>{const cat=ctx.root?.get?.('gmCatalog')??ctx.get?.('gmCatalog');return cat?.resolveRole?.('nextPrompt',{fallbackModel})??{model:fallbackModel,reasoningEffort:undefined};},
       credential:async()=>(await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value,
       getContext:async(args,signal)=>{
         const snapshot=await ctx.sessionController.projections({sessionId:args.sessionId},signal);

@@ -5,6 +5,7 @@ import { TypertRemoteService, Remote, principalOf } from '@deepseek-ai/dsh-typer
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { assertPathWithinRoots, isSensitiveFilePath } from '../ghostmetal-assurance/security.mjs';
 import { WorkspaceContextStore } from './store.mjs';
+import { defaultTargetHome, importPreviewSessions, scanPreviewProfile } from './preview-import.mjs';
 
 export const name = 'ghostmetal-workspace-context';
 export const inject = ['tools'];
@@ -16,11 +17,12 @@ const MAX_READ_LINES = 500;
 const initializers = [];
 
 export class WorkspaceContextRpc extends TypertRemoteService {
-  constructor(ctx, store, defaultWorkspace) {
+  constructor(ctx, store, defaultWorkspace, targetHome = null) {
     super(ctx, 'gmWorkspaceContext');
     for (const fn of initializers) fn.call(this);
     this.store = store;
     this.defaultWorkspace = defaultWorkspace || '';
+    this.targetHome = targetHome || null;
   }
   requireOwner() {
     if (principalOf(this.ctx.invocation)) throw Error('OWNER_REQUIRED');
@@ -70,9 +72,36 @@ export class WorkspaceContextRpc extends TypertRemoteService {
     this.requireOwner();
     return this.store.setDefaultPrompt(args?.id ?? null);
   }
+  async previewImportStatus(args) {
+    this.requireOwner();
+    const sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
+    const targetHome = this.targetHome || defaultTargetHome();
+    const scan = await scanPreviewProfile({ sourceHome, targetHome });
+    return {
+      detected: scan.detected,
+      sourceHome: scan.sourceHome,
+      targetHome: scan.targetHome,
+      totalSessions: scan.totalSessions,
+      topLevelSessions: scan.topLevelSessions,
+      subagentSessions: scan.subagentSessions,
+      alreadyImported: scan.alreadyImported,
+      pendingSessions: scan.pendingSessions,
+      pendingTopLevelSessions: scan.pendingTopLevelSessions,
+      totalAttachments: scan.totalAttachments,
+      pendingAttachments: scan.pendingAttachments,
+      workspaces: scan.workspaces,
+    };
+  }
+  async importPreviewSessions(args) {
+    this.requireOwner();
+    const sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
+    const targetHome = this.targetHome || defaultTargetHome();
+    const workspaceRegistry = this.ctx.root?.get?.('workspaceRegistry') ?? this.ctx.get?.('workspaceRegistry') ?? null;
+    return importPreviewSessions({ sourceHome, targetHome, workspaceRegistry });
+  }
 }
 
-for (const method of ['status', 'configure', 'listPrompts', 'savePrompt', 'deletePrompt', 'setDefaultPrompt']) {
+for (const method of ['status', 'configure', 'listPrompts', 'savePrompt', 'deletePrompt', 'setDefaultPrompt', 'previewImportStatus', 'importPreviewSessions']) {
   Remote(WorkspaceContextRpc.prototype[method], {
     kind: 'method',
     name: method,
@@ -229,7 +258,7 @@ export function apply(ctx, config = {}) {
   const activeWriteContext = new AsyncLocalStorage();
 
   if (typeof ctx.inject === 'function') {
-    ctx.inject(['typert'], ui => { new WorkspaceContextRpc(ui, store, defaultWorkspace); });
+    ctx.inject(['typert'], ui => { new WorkspaceContextRpc(ui, store, defaultWorkspace, config.targetHome || null); });
     ctx.inject(['sandboxPolicy'], policyCtx => {
       const originalResolve = policyCtx.sandboxPolicy.resolve;
       const wrappedResolve = function(request = {}) {
