@@ -39,7 +39,14 @@ function resolveCargoEnv() {
   return env;
 }
 
-function resolveNode24Binary() {
+function resolveNode24Binary(explicitPath = null) {
+  if (explicitPath) {
+    const resolved = path.resolve(explicitPath);
+    if (!existsSync(resolved)) {
+      throw new Error(`NODE_RUNTIME_BINARY_NOT_FOUND: ${resolved}`);
+    }
+    return resolved;
+  }
   const candidates = process.platform === 'win32'
     ? [
         path.join(ROOT, '.build/tools/node-v24.21.0-win-x64/node.exe'),
@@ -1548,6 +1555,13 @@ FunctionEnd
 `.replace(/\n/g, '\r\n');
 }
 
+export function resolveRustTarget(platform = process.platform, targetArch = process.arch, hostArch = process.arch) {
+  if (targetArch === hostArch) return null;
+  if (platform === 'darwin' && targetArch === 'arm64') return 'aarch64-apple-darwin';
+  if (platform === 'darwin' && targetArch === 'x64') return 'x86_64-apple-darwin';
+  throw new Error(`UNSUPPORTED_CROSS_TARGET:${platform}:${hostArch}->${targetArch}`);
+}
+
 export function resolveReleaseTarget(platform = process.platform, arch = process.arch) {
   const key = `${platform}:${arch}`;
   if (key === 'win32:x64') return 'win-x64';
@@ -1588,9 +1602,18 @@ export async function buildTauriRelease({
   bundleDmg = false,
   installCli = false,
   noInstallCli = false,
+  targetArch = process.arch,
+  nodeBinary = null,
 } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(candidate)) {
     throw new Error('INVALID_CANDIDATE_ID');
+  }
+  if (!['x64', 'arm64'].includes(targetArch)) {
+    throw new Error('INVALID_TARGET_ARCH');
+  }
+  const rustTarget = resolveRustTarget(process.platform, targetArch, process.arch);
+  if (rustTarget && !nodeBinary) {
+    throw new Error('CROSS_ARCH_REQUIRES_NODE_BINARY');
   }
 
   const stagedDir = path.join(ROOT, '.build/tauri-resources', candidate);
@@ -1601,7 +1624,7 @@ export async function buildTauriRelease({
   }
 
   // Embed Node 24 binary into <staged>/runtime/node/ so the bundle is self-contained.
-  const srcNode = resolveNode24Binary();
+  const srcNode = resolveNode24Binary(nodeBinary);
   const nodeRel = process.platform === 'win32' ? 'runtime/node/node.exe' : 'runtime/node/bin/node';
   const stagedNode = path.join(stagedDir, nodeRel);
   await fs.mkdir(path.dirname(stagedNode), { recursive: true });
@@ -1613,22 +1636,26 @@ export async function buildTauriRelease({
 
   const cargoEnv = resolveCargoEnv();
   if (!skipCargo) {
-    runCommand('cargo', ['build', '--release', '--bins'], {
+    const cargoArgs = ['build', '--release', '--bins', ...(rustTarget ? ['--target', rustTarget] : [])];
+    runCommand('cargo', cargoArgs, {
       cwd: TAURI_DIR,
       env: cargoEnv,
-      label: 'cargo build --release --bins',
+      label: cargoArgs.join(' '),
     });
   }
 
+  const cargoReleaseDir = rustTarget
+    ? path.join(TAURI_DIR, 'target', rustTarget, 'release')
+    : path.join(TAURI_DIR, 'target/release');
   const binaryName = process.platform === 'win32' ? 'ghostmetal-desktop.exe' : 'ghostmetal-desktop';
-  const targetBinary = path.join(TAURI_DIR, 'target/release', binaryName);
+  const targetBinary = path.join(cargoReleaseDir, binaryName);
   const binaryPresent = existsSync(targetBinary);
   if (!skipCargo && !binaryPresent) {
     throw new Error(`TAURI_RELEASE_BINARY_MISSING: ${targetBinary}`);
   }
 
   const cliBinaryName = process.platform === 'win32' ? 'gm.exe' : 'gm';
-  const targetCliBinary = path.join(TAURI_DIR, 'target/release', cliBinaryName);
+  const targetCliBinary = path.join(cargoReleaseDir, cliBinaryName);
   const cliBinaryPresent = existsSync(targetCliBinary);
   if (!skipCargo && !cliBinaryPresent) {
     throw new Error(`TAURI_CLI_BINARY_MISSING: ${targetCliBinary}`);
@@ -2013,15 +2040,24 @@ export async function buildTauriRelease({
 
       runCommand(
         cli.command,
-        [...cli.prefixArgs, 'build', '--bundles', 'dmg', '--ci', '--config', bundleConfigPath],
+        [
+          ...cli.prefixArgs,
+          'build',
+          '--bundles',
+          'dmg',
+          ...(rustTarget ? ['--target', rustTarget] : []),
+          '--ci',
+          '--config',
+          bundleConfigPath,
+        ],
         {
           cwd: TAURI_DIR,
           env: cargoEnv,
-          label: 'tauri build --bundles dmg',
+          label: rustTarget ? `tauri build --bundles dmg --target ${rustTarget}` : 'tauri build --bundles dmg',
         },
       );
 
-      const dmgDir = path.join(TAURI_DIR, 'target/release/bundle/dmg');
+      const dmgDir = path.join(cargoReleaseDir, 'bundle/dmg');
       if (existsSync(dmgDir)) {
         for (const entry of await fs.readdir(dmgDir, { withFileTypes: true })) {
           if (!entry.isFile() || !/\.dmg$/i.test(entry.name)) continue;
@@ -2053,7 +2089,8 @@ export async function buildTauriRelease({
     carrier: 'tauri-v2',
     candidate,
     platform: process.platform,
-    arch: process.arch,
+    arch: targetArch,
+    ...(rustTarget ? { hostArch: process.arch, rustTarget } : {}),
     binary: binaryPresent ? binaryName : null,
     binarySha256,
     binaryBytes,
@@ -2085,7 +2122,7 @@ export async function buildTauriRelease({
     const releaseReceipt = buildReleaseReceipt({
       candidate,
       platform: process.platform,
-      arch: process.arch,
+      arch: targetArch,
       artifacts: installerArtifacts,
       builtAt: receipt.builtAt,
     });
@@ -2108,6 +2145,8 @@ async function runCli() {
       'bundle-dmg': { type: 'boolean', default: false },
       'install-cli': { type: 'boolean', default: false },
       'no-install-cli': { type: 'boolean', default: false },
+      'target-arch': { type: 'string' },
+      'node-binary': { type: 'string' },
     },
     strict: true,
   });
@@ -2120,6 +2159,8 @@ async function runCli() {
     bundleDmg: values['bundle-dmg'],
     installCli: values['install-cli'],
     noInstallCli: values['no-install-cli'],
+    targetArch: values['target-arch'] || process.arch,
+    nodeBinary: values['node-binary'] || null,
   });
   console.log(JSON.stringify(result.receipt, null, 2));
 }

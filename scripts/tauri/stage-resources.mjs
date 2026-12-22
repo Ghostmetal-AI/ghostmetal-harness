@@ -458,9 +458,10 @@ export async function stageTauriResources(id, options = {}) {
   }
 
   // Prune redundant WASM LibreOffice engine when the native platform kit is bundled.
+  const targetArch = candidateReceipt.arch || process.arch;
   const nativeLoKitDir = path.join(
     stagedNodeModulesDir,
-    `@deepseek-ai/libreoffice-kit-${process.platform}-${process.arch}`,
+    `@deepseek-ai/libreoffice-kit-${process.platform}-${targetArch}`,
   );
   const wasmLoKitDir = path.join(stagedNodeModulesDir, '@deepseek-ai/libreoffice-kit-wasm');
   if ((await exists(nativeLoKitDir)) && (await exists(wasmLoKitDir))) {
@@ -586,7 +587,8 @@ export async function stageTauriResources(id, options = {}) {
     candidate: id,
     candidateReceiptSha256,
     platform: process.platform,
-    arch: process.arch,
+    arch: targetArch,
+    ...(targetArch !== process.arch ? { hostArch: process.arch } : {}),
     asarPresent: asarCount > 0,
     bytecodeSanitized: true,
     bytecodeRemovedCount: sanitized.count,

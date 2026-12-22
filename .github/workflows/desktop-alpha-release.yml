@@ -32,7 +32,7 @@ on:
         description: GitHub-hosted runner image for mac-arm64
         required: false
         default: macos-15
-        options: [macos-15, macos-26, macos-latest]
+        options: [macos-15, macos-26, macos-latest, macos-15-intel]
 
 permissions:
   contents: read
@@ -55,8 +55,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24.21.0'
-          architecture: ${{ matrix.arch }}
+          architecture: ${{ (matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel') && 'x64' || matrix.arch }}
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ (matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel') && 'aarch64-apple-darwin' || '' }}
       - name: Install Linux Tauri v2 build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -75,14 +77,31 @@ jobs:
         env:
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: node -e "if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==process.env.EXPECTED_ARCH)process.exit(1);console.log(process.platform,process.arch,process.version)"
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+        run: node -e "const expectedArch=process.env.IS_CROSS_MAC_ARM64==='true'?'x64':process.env.EXPECTED_ARCH;if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==expectedArch)process.exit(1);console.log(process.platform,process.arch,process.version,'cross='+process.env.IS_CROSS_MAC_ARM64)"
+      - name: Download and verify Node 24.21.0 darwin-arm64 runtime binary
+        if: matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel'
+        run: |
+          mkdir -p .build/tools
+          curl -fsSL https://nodejs.org/dist/v24.21.0/SHASUMS256.txt -o .build/tools/SHASUMS256.txt
+          curl -fsSL https://nodejs.org/dist/v24.21.0/node-v24.21.0-darwin-arm64.tar.gz -o .build/tools/node-v24.21.0-darwin-arm64.tar.gz
+          (cd .build/tools && grep ' node-v24.21.0-darwin-arm64.tar.gz$' SHASUMS256.txt | shasum -a 256 -c -)
+          tar -xzf .build/tools/node-v24.21.0-darwin-arm64.tar.gz -C .build/tools
+          lipo -archs .build/tools/node-v24.21.0-darwin-arm64/bin/node | grep -qw arm64
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts
       - name: Run Rust Tauri tests
         working-directory: src-tauri
         run: cargo test
       - name: Stage isolated runtime candidate
-        run: node scripts/runtime/stage.mjs "rel-${{ github.run_id }}-${{ github.run_attempt }}"
+        env:
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+        run: |
+          if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
+            node scripts/runtime/stage.mjs "rel-${{ github.run_id }}-${{ github.run_attempt }}" --target-arch arm64
+          else
+            node scripts/runtime/stage.mjs "rel-${{ github.run_id }}-${{ github.run_attempt }}"
+          fi
       - name: Build Tauri v2 Windows NSIS installer
         if: runner.os == 'Windows'
         run: node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-nsis --install-cli
@@ -113,15 +132,68 @@ jobs:
         run: sudo mdutil -a -i off || true
       - name: Build Tauri v2 macOS .dmg installer
         if: runner.os == 'macOS'
-        run: node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-dmg --install-cli
+        env:
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+        run: |
+          if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
+            node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-dmg --install-cli --target-arch arm64 --node-binary .build/tools/node-v24.21.0-darwin-arm64/bin/node
+          else
+            node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-dmg --install-cli
+          fi
       - name: Verify macOS .dmg artifact exists
         if: runner.os == 'macOS'
+        env:
+          TARGET_KEY: ${{ matrix.target }}
         run: |
-          DMG_FILE="$(find ".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}" -maxdepth 1 -name '*.dmg' | head -n 1)"
+          REL_DIR=".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}"
+          DMG_FILE="$(find "$REL_DIR" -maxdepth 1 -name '*.dmg' | head -n 1)"
           test -n "$DMG_FILE"
           ls -lh "$DMG_FILE"
+          node -e "const fs=require('node:fs');const r=JSON.parse(fs.readFileSync('$REL_DIR/build.json','utf8'));if(r.target!=='$TARGET_KEY'){console.error('build.json target mismatch:',r.target);process.exit(1);}"
+          if [ "$TARGET_KEY" = "mac-arm64" ]; then EXPECTED_MACHO_ARCH="arm64"; else EXPECTED_MACHO_ARCH="x86_64"; fi
+          MNT="/tmp/gm-dmg-verify"
+          mkdir -p "$MNT"
+          trap 'hdiutil detach "$MNT" -force >/dev/null 2>&1 || true; rmdir "$MNT" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG_FILE"
+          APP="$MNT/GhostMetal.app"
+          test -d "$APP"
+          for BIN in "$APP/Contents/MacOS/ghostmetal-desktop" "$APP/Contents/Resources/gm" "$APP/Contents/Resources/resources/runtime/node/bin/node"; do
+            ARCHS="$(lipo -archs "$BIN")"
+            echo "$BIN -> $ARCHS"
+            echo "$ARCHS" | grep -qw "$EXPECTED_MACHO_ARCH"
+          done
+          NM="$APP/Contents/Resources/resources/runtime/node_modules"
+          if [ "$TARGET_KEY" = "mac-arm64" ]; then
+            for PKG in "@img/sharp-darwin-arm64" "@koromix/koffi-darwin-arm64" "@vscode/ripgrep-darwin-arm64"; do
+              test -d "$NM/$PKG" || { echo "Missing $PKG"; exit 1; }
+            done
+            BAD_DIRS="$(find "$NM" -maxdepth 3 -type d -name '*-darwin-x64' ! -path '*/prebuilds/*' || true)"
+            if [ -n "$BAD_DIRS" ]; then
+              echo "Unexpected darwin-x64 package dirs in mac-arm64 bundle:"
+              echo "$BAD_DIRS"
+              exit 1
+            fi
+          fi
+          while IFS= read -r -d '' NATIVE_BIN; do
+            ARCHS="$(lipo -archs "$NATIVE_BIN")"
+            echo "$NATIVE_BIN -> $ARCHS"
+            echo "$ARCHS" | grep -qw "$EXPECTED_MACHO_ARCH" || { echo "Arch mismatch for $NATIVE_BIN: expected $EXPECTED_MACHO_ARCH, got $ARCHS"; exit 1; }
+          done < <(find "$NM" -type f \( -name '*.node' -o -name '*.dylib' \) ! -path '*/prebuilds/darwin-*/*' ! -path '*/prebuilds/win32-*/*' -print0)
+          TARGET_PREBUILD="darwin-${TARGET_KEY#mac-}"
+          while IFS= read -r -d '' NATIVE_BIN; do
+            ARCHS="$(lipo -archs "$NATIVE_BIN")"
+            echo "$NATIVE_BIN -> $ARCHS"
+            echo "$ARCHS" | grep -qw "$EXPECTED_MACHO_ARCH" || { echo "Arch mismatch for $NATIVE_BIN: expected $EXPECTED_MACHO_ARCH, got $ARCHS"; exit 1; }
+          done < <(find "$NM" -type f \( -name '*.node' -o -name '*.dylib' \) -path "*/prebuilds/${TARGET_PREBUILD}/*" -print0)
       - name: Run Tauri sidecar bridge and packaging tests
-        run: node --test tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
+        env:
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+        run: |
+          if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
+            node --test tests/runtime/tauri-packaging-metadata.test.mjs
+          else
+            node --test tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
+          fi
       - name: Audit source distribution
         run: npm run audit:source
       - name: Upload unsigned Windows installer for SignPath origin verification

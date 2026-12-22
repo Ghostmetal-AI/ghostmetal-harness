@@ -14,6 +14,7 @@ import {
   packResourcesTar,
   packResourcesTarGz,
   resolveReleaseTarget,
+  resolveRustTarget,
 } from '../../scripts/tauri/build.mjs';
 import { assembleRelease } from '../../scripts/desktop/assemble-release.mjs';
 
@@ -151,6 +152,12 @@ test('buildReleaseReceipt produces canonical build.json accepted by assembleRele
   assert.equal(resolveReleaseTarget('darwin', 'arm64'), 'mac-arm64');
   assert.equal(resolveReleaseTarget('darwin', 'x64'), 'mac-x64');
   assert.equal(resolveReleaseTarget('freebsd', 'x64'), null);
+  assert.equal(resolveRustTarget('darwin', 'x64', 'x64'), null);
+  assert.equal(resolveRustTarget('darwin', 'arm64', 'arm64'), null);
+  assert.equal(resolveRustTarget('darwin', 'arm64', 'x64'), 'aarch64-apple-darwin');
+  assert.equal(resolveRustTarget('darwin', 'x64', 'arm64'), 'x86_64-apple-darwin');
+  assert.throws(() => resolveRustTarget('linux', 'arm64', 'x64'), /UNSUPPORTED_CROSS_TARGET/);
+  assert.throws(() => resolveRustTarget('win32', 'arm64', 'x64'), /UNSUPPORTED_CROSS_TARGET/);
 
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-tauri-assemble-'));
   t.after(() => fs.rm(tmp, { recursive: true, force: true }));

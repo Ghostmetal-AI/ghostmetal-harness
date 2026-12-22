@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
 import { sha256, applyOverlay } from './overlay.mjs';
 import { npmCli, execute, buildEnvironment, validateRuntimeLock } from './npm.mjs';
 import { inspectSource } from '../source-policy.mjs';
@@ -48,8 +49,10 @@ export async function copyPlugins(source, destination, { prefix = 'plugins' } = 
   return inventory.map(({ bytes, ...item }) => item);
 }
 
-export async function stage(id, { runtimeOnly = false } = {}) {
+export async function stage(id, { runtimeOnly = false, targetArch = process.arch } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id ?? '')) throw new Error('INVALID_CANDIDATE_ID');
+  if (!['x64', 'arm64'].includes(targetArch)) throw new Error('INVALID_TARGET_ARCH');
+  const isCrossArch = targetArch !== process.arch;
   const patchesDirectory = path.join(ROOT, 'patches');
   const identity = JSON.parse(await fs.readFile(path.join(patchesDirectory, 'runtime-build.lock.json'), 'utf8'));
   const [projectBytes, lockBytes, overlayBytes] = await Promise.all(['runtime-package.json', 'runtime-package-lock.json', 'runtime-overlay.json'].map(name => fs.readFile(path.join(patchesDirectory, name))));
@@ -73,7 +76,9 @@ export async function stage(id, { runtimeOnly = false } = {}) {
       assetRoots.push(name); sourceAssets.push(...inventory.map(item => ({ ...item, path: name + '/' + item.path })));
     }
     const curatedPack = runtimeOnly ? { present: false } : await verifyCuratedPack(directory);
-    const result = await execute(process.execPath, [await npmCli(), 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], { cwd: directory, timeoutMs: 600000 });
+    const npmArgs = [await npmCli(), 'ci', '--ignore-scripts', '--no-audit', '--no-fund'];
+    if (isCrossArch) npmArgs.push(`--os=${process.platform}`, `--cpu=${targetArch}`);
+    const result = await execute(process.execPath, npmArgs, { cwd: directory, timeoutMs: 600000 });
     if (result.exitCode !== 0 || result.timedOut) {
       await fs.writeFile(path.join(directory, 'npm-error.txt'), result.output);
       throw new Error('RUNTIME_NPM_INSTALL_FAILED: inspect candidate npm-error.txt');
@@ -82,12 +87,20 @@ export async function stage(id, { runtimeOnly = false } = {}) {
     const patchResult = await applyOverlay({ directory, manifest: overlay, patchesDirectory });
     await fs.mkdir(path.join(directory, 'profile'), { recursive: true });
     const cli = path.join(directory, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
-    const smoke = await execute(process.execPath, [cli, '--help'], { cwd: directory, env: buildEnvironment(directory), timeoutMs: 30000 });
-    await fs.writeFile(path.join(directory, 'cli-smoke.txt'), smoke.output);
-    if (smoke.exitCode !== 0 || smoke.timedOut) throw new Error('RUNTIME_CLI_SMOKE_FAILED');
-    const receipt = { schema: 1, status: 'RUNTIME_CANDIDATE_STAGED', candidate: id, platform: process.platform, arch: process.arch,
+    let cliSmoke;
+    if (isCrossArch) {
+      await fs.writeFile(path.join(directory, 'cli-smoke.txt'), `Skipped dsh --help smoke test for cross-arch target ${process.platform}-${targetArch} on host ${process.platform}-${process.arch}.\n`);
+      cliSmoke = { command: 'dsh --help', exitCode: 0, skipped: true, reason: 'cross_arch' };
+    } else {
+      const smoke = await execute(process.execPath, [cli, '--help'], { cwd: directory, env: buildEnvironment(directory), timeoutMs: 30000 });
+      await fs.writeFile(path.join(directory, 'cli-smoke.txt'), smoke.output);
+      if (smoke.exitCode !== 0 || smoke.timedOut) throw new Error('RUNTIME_CLI_SMOKE_FAILED');
+      cliSmoke = { command: 'dsh --help', exitCode: smoke.exitCode };
+    }
+    const receipt = { schema: 1, status: 'RUNTIME_CANDIDATE_STAGED', candidate: id, platform: process.platform, arch: targetArch,
+      ...(isCrossArch ? { hostArch: process.arch } : {}),
       runtimePackageLockSha256: identity.packageLockSha256, overlaySha256: identity.overlaySha256, ...patchResult,
-      plugins, sourceAssets, assetRoots, curatedPack, cliSmoke: { command: 'dsh --help', exitCode: smoke.exitCode },
+      plugins, sourceAssets, assetRoots, curatedPack, cliSmoke,
       pluginsIncluded: !runtimeOnly, profileConfigured: false, llmTested: false, desktopPackaged: false, releaseQualified: false };
     receipt.status = runtimeOnly ? 'RUNTIME_BASELINE_STAGED' : 'RUNTIME_CANDIDATE_STAGED';
     await fs.writeFile(path.join(directory, 'staging-receipt.json'), JSON.stringify(receipt, null, 2) + '\n');
@@ -100,8 +113,18 @@ export async function stage(id, { runtimeOnly = false } = {}) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
-    if (process.argv.length < 3 || process.argv.length > 4 || (process.argv[3] && process.argv[3] !== '--runtime-only')) throw new Error('Usage: node scripts/runtime/stage.mjs <new-candidate-id> [--runtime-only]');
-    console.log(JSON.stringify(await stage(process.argv[2], { runtimeOnly: process.argv[3] === '--runtime-only' }), null, 2));
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: {
+        'runtime-only': { type: 'boolean', default: false },
+        'target-arch': { type: 'string' },
+      },
+      strict: true,
+    });
+    if (positionals.length !== 1) throw new Error('Usage: node scripts/runtime/stage.mjs <new-candidate-id> [--runtime-only] [--target-arch <x64|arm64>]');
+    const opts = { runtimeOnly: values['runtime-only'] };
+    if (values['target-arch']) opts.targetArch = values['target-arch'];
+    console.log(JSON.stringify(await stage(positionals[0], opts), null, 2));
   }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
