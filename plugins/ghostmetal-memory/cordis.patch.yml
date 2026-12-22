@@ -3,7 +3,7 @@
       name: '@ghostmetal/harness-memory'
       config:
         memoryProvider: ghostmetal
-        memoryModel: qwen-3.8-next
+        memoryModel: qwen-4.0
         maxRetrieved: 6
         maxContextChars: 5000
         timeoutMs: 45000

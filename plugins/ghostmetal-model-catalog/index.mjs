@@ -1,97 +1,345 @@
 import path from 'node:path';
 import {TypertRemoteService, Remote, principalOf} from '@deepseek-ai/dsh-typert-protocol';
-import {Catalog, catalogPath, imageModels, mergeNativeModels, nativeModel} from './catalog.mjs';
-export const name='ghostmetal-model-catalog';
-export const inject=['credentials'];
-const initializers=[];
+import {
+  Catalog,
+  catalogPath,
+  defaultReasoningEffort,
+  imageModels,
+  mergeNativeModels,
+  nativeModel,
+  pickDefaultChatModel,
+  sortCatalogModels,
+} from './catalog.mjs';
+import {ROLE_IDS, RolePreferencesStore, resolveAliasId, resolveRoleModel, rolePreferencesPath} from './roles.mjs';
+import {RemoteDefaults, defaultsPath} from './remote-defaults.mjs';
+
+export const name = 'ghostmetal-model-catalog';
+export const inject = ['credentials'];
+export const CATALOG_REMOTE_METHODS = ['status', 'refresh', 'setRoles'];
+const initializers = [];
+
 export class CatalogRpc extends TypertRemoteService {
-  constructor(ctx,controller){super(ctx,'gmModelCatalog');for(const fn of initializers)fn.call(this);this.controller=controller;}
-  requireOwner(){if(principalOf(this.ctx.invocation))throw Error('OWNER_REQUIRED');}
-  async status(){this.requireOwner();await this.controller.catalog.ready;return this.controller.status();}
-  async refresh(){this.requireOwner();await this.controller.catalog.refresh();return this.controller.status();}
+  constructor(ctx, controller) {
+    super(ctx, 'gmModelCatalog');
+    for (const fn of initializers) fn.call(this);
+    this.controller = controller;
+  }
+  requireOwner() {
+    if (principalOf(this.ctx.invocation)) throw Error('OWNER_REQUIRED');
+  }
+  async status() {
+    this.requireOwner();
+    await this.controller.ready();
+    return this.controller.status();
+  }
+  async refresh() {
+    this.requireOwner();
+    await this.controller.refreshAll();
+    return this.controller.status();
+  }
+  async setRoles(args) {
+    this.requireOwner();
+    return this.controller.setRoles(args);
+  }
 }
-for(const method of ['status','refresh'])Remote(CatalogRpc.prototype[method],{kind:'method',name:method,static:false,private:false,addInitializer:fn=>initializers.push(fn)});
+for (const method of CATALOG_REMOTE_METHODS) {
+  Remote(CatalogRpc.prototype[method], {
+    kind: 'method',
+    name: method,
+    static: false,
+    private: false,
+    addInitializer: fn => initializers.push(fn),
+  });
+}
 
 export class CatalogController {
-  constructor(ctx,config={}){
-    this.ctx=ctx;this.namespace=config.settingsNamespace??'llm-pi-ai';this.active=0;this.closed=false;this.integration='waiting';this.applied=null;this.syncing=null;
-    this.catalog=new Catalog({filename:config.stateDir?path.join(path.resolve(config.stateDir),'catalog.json'):catalogPath(),
-      getKey:async()=> (await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value,
-      onUpdate:()=>this.sync()});
+  constructor(ctx, config = {}) {
+    this.ctx = ctx;
+    this.namespace = config.settingsNamespace ?? 'llm-pi-ai';
+    this.active = 0;
+    this.closed = false;
+    this.integration = 'waiting';
+    this.applied = null;
+    this.syncing = null;
+    this.syncQueued = false;
+    const getKey = async () => (await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value;
+    this.catalog = new Catalog({
+      filename: config.stateDir ? path.join(path.resolve(config.stateDir), 'catalog.json') : catalogPath(),
+      getKey,
+      onUpdate: () => this.sync(),
+    });
+    this.remoteDefaults = new RemoteDefaults({
+      filename: config.stateDir ? path.join(path.resolve(config.stateDir), 'gmh-defaults.json') : defaultsPath(),
+      getKey,
+      onUpdate: () => this.sync(),
+    });
+    this.roles = new RolePreferencesStore(
+      config.stateDir ? path.join(path.resolve(config.stateDir), 'role-models.json') : rolePreferencesPath(),
+    );
   }
-  busy(){return this.active>0||this.ctx.get('agents')?.list().some(agent=>agent.status==='running')===true;}
-  configuredModels(){
-    try{
-      const settings=this.ctx.get('settings');
-      const descriptor=settings?.describe({redactSecrets:true}).find(item=>item.ns===this.namespace);
-      const list=descriptor?.value?.providers?.ghostmetal?.models;
-      return Array.isArray(list)?list.map(m=>({id:m.id,contextWindow:m.contextWindow??null,maxTokens:m.maxTokens??null})):[];
-    }catch{return [];}
+  ready() {
+    return Promise.all([this.catalog.ready, this.remoteDefaults.ready, this.roles.ready]);
   }
-  defaultSelection(){
-    try{
-      const sel=this.ctx.get('agentDefaultModel')?.currentSelection?.();
-      return sel?.provider&&sel?.model?{provider:sel.provider,model:sel.model}:null;
-    }catch{return null;}
+  async refreshAll() {
+    await Promise.allSettled([this.catalog.refresh(), this.remoteDefaults.refresh()]);
+    await this.sync();
   }
-  status(){return {...this.catalog.status(),integration:this.integration,appliedDigest:this.applied?.digest??null,configuredModels:this.configuredModels(),defaultModel:this.defaultSelection()};}
-  async images(){await this.catalog.ready;if(!this.catalog.snapshot)await this.catalog.refresh();return imageModels(this.catalog.snapshot?.models??[]);}
-  sync(){
-    if(this.closed)return Promise.resolve();
-    if(this.syncing)return this.syncing;
-    const job=this.syncOnce().finally(()=>{if(this.syncing===job)this.syncing=null;});this.syncing=job;return job;
+  busy() {
+    return this.active > 0 || this.ctx.get('agents')?.list().some(agent => agent.status === 'running') === true;
   }
-  async syncOnce(){
-    await this.catalog.ready;
-    const next=this.catalog.snapshot,settings=this.ctx.get('settings'),llm=this.ctx.get('llm');
-    if(this.closed||!next)return;
-    if(!settings||!llm){this.integration='waiting_for_native_services';return;}
-    if(this.busy()){this.integration='deferred_until_idle';return;}
-    try{
-      const descriptor=settings.describe({redactSecrets:true}).find(item=>item.ns===this.namespace);
-      const provider=descriptor?.value?.providers?.ghostmetal;
-      if(!provider||provider.baseURL!=='https://api.ghostmetal.io/v1'||provider.api!=='openai-completions'||!Array.isArray(provider.models)){
-        this.integration='route_not_configured';return;
+  configuredModels() {
+    try {
+      const settings = this.ctx.get('settings');
+      const descriptor = settings?.describe({redactSecrets: true}).find(item => item.ns === this.namespace);
+      const list = descriptor?.value?.providers?.ghostmetal?.models;
+      return Array.isArray(list)
+        ? list.map(m => ({id: m.id, contextWindow: m.contextWindow ?? null, maxTokens: m.maxTokens ?? null}))
+        : [];
+    } catch {
+      return [];
+    }
+  }
+  defaultSelection() {
+    try {
+      const sel = this.ctx.get('agentDefaultModel')?.currentSelection?.();
+      return sel?.provider && sel?.model
+        ? {provider: sel.provider, model: sel.model, ...(sel.reasoningEffort ? {reasoningEffort: sel.reasoningEffort} : {})}
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  resolveRole(role, options = {}) {
+    const models = this.catalog.snapshot?.models ?? [];
+    const parentSelection = options.parentSelection ?? this.defaultSelection();
+    return resolveRoleModel(role, this.roles.snapshot(), models, {
+      ...options,
+      parentSelection,
+      remoteDefaults: this.remoteDefaults.snapshot,
+    });
+  }
+  rolesStatus() {
+    const prefs = this.roles.snapshot();
+    const resolved = Object.fromEntries(ROLE_IDS.map(role => [role, this.resolveRole(role)]));
+    return {preferences: prefs.roles, resolved};
+  }
+  status() {
+    const base = this.catalog.status();
+    const remote = this.remoteDefaults.status();
+    const aliasesByTarget = new Map();
+    for (const [alias, target] of Object.entries(remote.aliases ?? {})) {
+      if (!aliasesByTarget.has(target)) aliasesByTarget.set(target, []);
+      aliasesByTarget.get(target).push(alias);
+    }
+    const enrichedModels = sortCatalogModels(base.models).map(m => {
+      const mergedAliases = [...new Set([...(m.aliases ?? []), ...(aliasesByTarget.get(m.id) ?? [])])].sort();
+      return mergedAliases.length ? {...m, aliases: mergedAliases} : m;
+    });
+    return {
+      ...base,
+      models: enrichedModels,
+      integration: this.integration,
+      appliedDigest: this.applied?.digest ?? null,
+      configuredModels: this.configuredModels(),
+      defaultModel: this.defaultSelection(),
+      remoteDefaults: remote,
+      roles: this.rolesStatus(),
+    };
+  }
+  async images() {
+    await Promise.all([this.catalog.ready, this.remoteDefaults.ready]);
+    if (!this.catalog.snapshot) await this.catalog.refresh();
+    const raw = imageModels(this.catalog.snapshot?.models ?? []);
+    const remoteImg = this.remoteDefaults.snapshot?.roles?.image?.model;
+    const defaultImgId = remoteImg ? resolveAliasId(remoteImg, this.remoteDefaults.snapshot?.aliases) : null;
+    if (!defaultImgId) return raw;
+    return raw.map(m => (m.id === defaultImgId ? {...m, is_default_image: true} : m));
+  }
+  async setRoles(patch) {
+    await this.ready();
+    await this.roles.update(patch);
+    await this.applyChatDefaultSelection({forceExplicit: true});
+    await this.sync();
+    return this.status();
+  }
+  async applyChatDefaultSelection({forceExplicit = false} = {}) {
+    const agentDefault = this.ctx.get('agentDefaultModel');
+    if (!agentDefault?.currentSelection || !agentDefault?.saveSelection) return false;
+    const models = this.catalog.snapshot?.models ?? [];
+    const current = agentDefault.currentSelection();
+    const chatPref = this.roles.snapshot().roles.chat;
+    const chatResolved = this.resolveRole('chat');
+
+    if (forceExplicit) {
+      if (!chatResolved.model) return false;
+      const next = {
+        provider: 'ghostmetal',
+        model: chatResolved.model,
+        ...(chatResolved.reasoningEffort ? {reasoningEffort: chatResolved.reasoningEffort} : {}),
+      };
+      if (current?.provider === next.provider && current?.model === next.model && current?.reasoningEffort === next.reasoningEffort) {
+        return false;
       }
-      const models=mergeNativeModels(provider.models,next.models);
-      if(this.closed||this.busy()){this.integration='deferred_until_idle';return;}
-      const changed=JSON.stringify(models)!==JSON.stringify(provider.models),previousDigest=this.applied?.digest;
-      if(changed){
-        if(!settings.writable){this.integration='profile_read_only';return;}
-        await settings.mutate(this.namespace,[{op:'set',path:['providers','ghostmetal','models'],value:models}],descriptor.revision);
+      await agentDefault.saveSelection(next);
+      return true;
+    }
+
+    if (!models.length || current?.provider !== 'ghostmetal') return false;
+    const existing = models.find(m => m.id === current.model && nativeModel(m));
+    if (!existing) {
+      // Current default model no longer exists in /v1/models (e.g. retired glm-5.3-long):
+      // migrate automatically to the server/online default chat model + its reasoning effort.
+      if (!chatResolved.model) return false;
+      await agentDefault.saveSelection({
+        provider: 'ghostmetal',
+        model: chatResolved.model,
+        ...(chatResolved.reasoningEffort ? {reasoningEffort: chatResolved.reasoningEffort} : {}),
+      });
+      return true;
+    }
+
+    if (chatPref.model !== 'auto' && chatResolved.model && chatResolved.model !== current.model) {
+      await agentDefault.saveSelection({
+        provider: 'ghostmetal',
+        model: chatResolved.model,
+        ...(chatResolved.reasoningEffort ? {reasoningEffort: chatResolved.reasoningEffort} : {}),
+      });
+      return true;
+    }
+
+    if (current.reasoningEffort === undefined && chatPref.reasoning === 'default') {
+      const onlineEffort = chatResolved.reasoningEffort ?? defaultReasoningEffort(existing);
+      if (onlineEffort) {
+        await agentDefault.saveSelection({
+          provider: 'ghostmetal',
+          model: existing.id,
+          reasoningEffort: onlineEffort,
+        });
+        return true;
       }
-      if(this.closed)return;
-      this.applied=next;this.integration='applied';
+    }
+    return false;
+  }
+  sync() {
+    if (this.closed) return Promise.resolve();
+    if (this.syncing) {
+      this.syncQueued = true;
+      return this.syncing;
+    }
+    const run = async () => {
+      do {
+        this.syncQueued = false;
+        await this.syncOnce();
+      } while (this.syncQueued && !this.closed);
+    };
+    const job = run().finally(() => { if (this.syncing === job) this.syncing = null; });
+    this.syncing = job;
+    return job;
+  }
+  async syncOnce() {
+    await this.ready();
+    const next = this.catalog.snapshot, settings = this.ctx.get('settings'), llm = this.ctx.get('llm');
+    if (this.closed || !next) return;
+    if (!settings || !llm) { this.integration = 'waiting_for_native_services'; return; }
+    if (this.busy()) { this.integration = 'deferred_until_idle'; return; }
+    try {
+      const descriptor = settings.describe({redactSecrets: true}).find(item => item.ns === this.namespace);
+      const provider = descriptor?.value?.providers?.ghostmetal;
+      if (!provider || provider.baseURL !== 'https://api.ghostmetal.io/v1' || provider.api !== 'openai-completions' || !Array.isArray(provider.models)) {
+        this.integration = 'route_not_configured';
+        return;
+      }
+      const models = mergeNativeModels(provider.models, next.models);
+      const chatResolved = this.resolveRole('chat');
+      const preferred = pickDefaultChatModel(next.models);
+      const nextProviderReasoning = chatResolved.reasoningEffort ?? (preferred ? defaultReasoningEffort(preferred) : undefined);
+      if (this.closed || this.busy()) { this.integration = 'deferred_until_idle'; return; }
+      const modelsChanged = JSON.stringify(models) !== JSON.stringify(provider.models);
+      const reasoningChanged = typeof provider.reasoning === 'string' && Boolean(nextProviderReasoning) && provider.reasoning !== nextProviderReasoning;
+      const changed = modelsChanged || reasoningChanged;
+      const previousDigest = this.applied?.digest;
+      if (changed) {
+        if (!settings.writable) { this.integration = 'profile_read_only'; return; }
+        const ops = [];
+        if (modelsChanged) ops.push({op: 'set', path: ['providers', 'ghostmetal', 'models'], value: models});
+        if (reasoningChanged) ops.push({op: 'set', path: ['providers', 'ghostmetal', 'reasoning'], value: nextProviderReasoning});
+        await settings.mutate(this.namespace, ops, descriptor.revision);
+      }
+      if (this.closed) return;
+      await this.applyChatDefaultSelection({forceExplicit: false}).catch(() => {});
+      this.applied = next;
+      this.integration = 'applied';
       // Official native notification: selectors re-read llm.listModels().
-      if(changed||previousDigest!==next.digest)this.ctx.emit('llm/models-updated','ghostmetal');
-    }catch(error){this.integration=error.code==='SETTINGS_CONFLICT'?'revision_conflict':'native_update_failed';}
+      if (changed || previousDigest !== next.digest) this.ctx.emit('llm/models-updated', 'ghostmetal');
+    } catch (error) {
+      this.integration = error.code === 'SETTINGS_CONFLICT' ? 'revision_conflict' : 'native_update_failed';
+    }
   }
-  available(model){
-    if(!this.applied)return true;
-    const found=this.applied.models.find(m=>m.id===model);
-    return !!found&&found.availability.state==='available'&&!!nativeModel(found);
+  available(model) {
+    if (!this.applied) return true;
+    const direct = this.applied.models.find(m => m.id === model);
+    if (direct) return direct.availability.state === 'available' && !!nativeModel(direct);
+    const aliased = resolveAliasId(model, this.remoteDefaults.snapshot?.aliases);
+    if (aliased && aliased !== model) {
+      const found = this.applied.models.find(m => m.id === aliased);
+      return !!found && found.availability.state === 'available' && !!nativeModel(found);
+    }
+    return false;
   }
-  async close(){this.closed=true;await this.catalog.close();await this.syncing;}
+  async close() {
+    this.closed = true;
+    await Promise.allSettled([this.catalog.close(), this.remoteDefaults.close()]);
+    await this.syncing;
+  }
 }
-export function apply(ctx,config={}){
-  const controller=new CatalogController(ctx,config);
-  ctx.provide('gmCatalog',controller);
-  ctx.inject(['settings','llm'],()=>controller.sync());
-  ctx.inject(['typert'],child=>{new CatalogRpc(child,controller);});
-  ctx.on('agent/status',()=>{controller.sync().catch(()=>{});});
-  ctx.on('credentials/reference-updated',ref=>{if(ref==='GHOSTMETAL_API_KEY'&&!controller.closed)controller.catalog.refresh().catch(()=>{});});
-  ctx.on('llm/stream',(options,next)=>(async function*(){
-    const gm=options.provider==='ghostmetal';
-    if(gm&&!controller.available(options.model))throw Object.assign(Error('Выбранная модель отсутствует или её возможности недоступны. Выберите другую модель; текущий выбор сохранён.'),{code:'MODEL_UNAVAILABLE'});
-    if(gm)controller.active++;
-    try{yield*next();}finally{if(gm){controller.active--;controller.sync().catch(()=>{});}}
+
+export function apply(ctx, config = {}) {
+  const controller = new CatalogController(ctx, config);
+  ctx.provide('gmCatalog', controller);
+  ctx.inject(['settings', 'llm'], () => controller.sync());
+  ctx.inject(['typert'], child => { new CatalogRpc(child, controller); });
+  ctx.on('agent/status', () => { controller.sync().catch(() => {}); });
+  ctx.on('agent/created', async ({agent, source}) => {
+    if (source !== 'startup' || agent?.session?.header?.origin !== 'subagent' || typeof agent?.model?.select !== 'function') return;
+    await controller.ready();
+    const cfg = controller.roles.snapshot().roles.subagent;
+    if (cfg.model === 'inherit' && cfg.reasoning === 'inherit') return;
+    const current = agent.model.current?.();
+    const resolved = controller.resolveRole('subagent', {parentSelection: current});
+    if (!resolved.model || resolved.source === 'inherit-fallback') return;
+    const provider = cfg.model === 'inherit' && current?.provider ? current.provider : 'ghostmetal';
+    agent.model.select({
+      provider,
+      model: resolved.model,
+      ...(resolved.reasoningEffort ? {reasoningEffort: resolved.reasoningEffort} : {}),
+    });
+  });
+  ctx.on('credentials/reference-updated', ref => {
+    if (ref === 'GHOSTMETAL_API_KEY' && !controller.closed) controller.refreshAll().catch(() => {});
+  });
+  ctx.on('llm/stream', (options, next) => (async function*() {
+    const gm = options.provider === 'ghostmetal';
+    if (gm && !controller.available(options.model)) {
+      throw Object.assign(Error('Выбранная модель отсутствует или её возможности недоступны. Выберите другую модель; текущий выбор сохранён.'), {code: 'MODEL_UNAVAILABLE'});
+    }
+    if (gm) controller.active++;
+    try { yield* next(); } finally { if (gm) { controller.active--; controller.sync().catch(() => {}); } }
   })());
-  const hasCredential=async()=>Boolean((await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value);
-  const refreshIfSignedIn=async()=>{if(controller.closed)return;if(config.allowUnauthenticatedRefresh===true||await hasCredential())await controller.catalog.refresh();};
-  const interval=Math.max(60_000,Math.min(24*60*60_000,Number(config.refreshIntervalMs)||15*60_000));
-  const timer=setInterval(()=>refreshIfSignedIn().catch(()=>{}),interval);timer.unref?.();
+  const hasCredential = async () => Boolean((await ctx.credentials.resolve('GHOSTMETAL_API_KEY'))?.value);
+  const refreshIfSignedIn = async () => {
+    if (controller.closed) return;
+    if (config.allowUnauthenticatedRefresh === true || await hasCredential()) {
+      await controller.refreshAll();
+    }
+  };
+  const interval = Math.max(60_000, Math.min(24 * 60 * 60_000, Number(config.refreshIntervalMs) || 15 * 60_000));
+  const timer = setInterval(() => refreshIfSignedIn().catch(() => {}), interval);
+  timer.unref?.();
   // Does not block plugin boot, model requests, or foreground UI on network I/O.
   // Avoid pre-login network beacons until the user has signed in.
-  controller.catalog.ready.then(()=>{controller.sync().catch(()=>{});if(config.startup!==false&&!controller.closed)refreshIfSignedIn().catch(()=>{});});
-  ctx.effect(()=>async()=>{clearInterval(timer);await controller.close();},'gm-catalog:dispose');
+  controller.ready().then(() => {
+    controller.sync().catch(() => {});
+    if (config.startup !== false && !controller.closed) refreshIfSignedIn().catch(() => {});
+  });
+  ctx.effect(() => async () => { clearInterval(timer); await controller.close(); }, 'gm-catalog:dispose');
 }

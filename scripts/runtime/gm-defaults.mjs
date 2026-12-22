@@ -14,7 +14,7 @@ export const GM_PLUGINS = Object.freeze({
 // Explicit public route contract, transcribed from the inspected configured
 // baseline. No key, prompt, session or private provider header is imported.
 export const GM_PROVIDER = Object.freeze({ displayName: 'GhostMetal', apiKeyEnv: 'GHOSTMETAL_API_KEY',
-  api: 'openai-completions', baseURL: 'https://api.ghostmetal.io/v1', reasoning: 'low',
+  api: 'openai-completions', baseURL: 'https://api.ghostmetal.io/v1', reasoning: 'medium',
   compat: { supportsStore: false, supportsDeveloperRole: false, maxTokensField: 'max_tokens', supportsStrictMode: false,
     supportsReasoningEffort: true, supportsUsageInStreaming: true }, timeoutMs: 600000, streamIdleTimeoutMs: 600000,
   retryPolicy: { mode: 'normal', maxRetries: 1, retryableCodes: ['EMPTY_RESPONSE', 'RATE_LIMIT', 'SERVER', 'TRANSPORT'],
@@ -22,7 +22,7 @@ export const GM_PROVIDER = Object.freeze({ displayName: 'GhostMetal', apiKeyEnv:
   // All GhostMetal chat models and reasoning levels are populated from /v1/models.
   models: [] });
 export const BASELINE_COMPACTION = Object.freeze({ auto: true,
-  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3-long', thresholdRatio: 0.7, retainTokens: 32768, maxTokens: 8192 }] });
+  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3', thresholdRatio: 0.7, retainTokens: 32768, maxTokens: 8192 }] });
 // Native DSH otherwise reserves 65,536 tokens even on newly discovered small
 // models, triggering compaction far below 70%. New public routes reserve at
 // most 10% for output. Preserve the effective established GLM-long policy.
@@ -66,9 +66,9 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
       evidenceRoot: file('assurance/evidence'), validationRoot: file('assurance/validation'), terraphim: { enabled: true, allowedRoots: workspace ? [workspace] : [] } },
     'ghostmetal-cache-affinity': { statusPath: file('performance/cache-affinity.json'), imageCacheRoot: file('performance/lossless-images'), requireReader: true },
     'ghostmetal-images': { stateDir: home }, 'ghostmetal-latency-telemetry': { outputPath: file('performance/latency.json') },
-    'ghostmetal-memory': { databasePath: file('memory/memory.sqlite'), memoryProvider: 'ghostmetal', memoryModel: 'qwen-3.8-next', maxRetrieved: 6, maxContextChars: 5000, timeoutMs: 45000 },
+    'ghostmetal-memory': { databasePath: file('memory/memory.sqlite'), memoryProvider: 'ghostmetal', memoryModel: 'qwen-4.0', maxRetrieved: 6, maxContextChars: 5000, timeoutMs: 45000 },
     'ghostmetal-network-route': { hosts: ['*'], statusPath: file('performance/network-route.json'), settingsPath: file('performance/network-proxy.json'), pollIntervalMs: 30000, preferDirect: false },
-    'ghostmetal-next-prompt': { model: 'qwen-3.8-next', timeoutMs: 3000 },
+    'ghostmetal-next-prompt': { model: 'qwen-4.0', timeoutMs: 3000 },
     'ghostmetal-quality': { stateDir: file('quality'), configureShell: false, preflightOnBoot: false, forbidRuntimeInstalls: false, presentationScanPolicy:'task', maxRepairAttempts: 2 },
     'ghostmetal-startup-ready': { desktopOnly: false, required: ['quality_runtime', 'workspace_search', 'assurance_status', 'generate_image', 'specialist_roles', 'spawn_specialist'], maxWaitMs: 15000, statusPath: file('performance/startup-ready.json') },
     'ghostmetal-workbench': { dataDir: file('workbench'), configPath: file('workbench.json'), memoryPath: file('memory/memory.sqlite'), projectPath: workspace },
@@ -83,7 +83,7 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     { id: 'session-telemetry-otel', disabled: true, config: { mode: 'DISABLED', exporter: { url: 'http://127.0.0.1:9/disabled' } } },
     { id: 'agent-team', config: { maxTasks: 256, defaultEnabled: true } },
     { id: 'llm-pi-ai', config: { providers: { ghostmetal: structuredClone(GM_PROVIDER) } } },
-    { id: 'agent-default-model', config: { provider: 'ghostmetal', model: 'glm-5.3-long' } },
+    { id: 'agent-default-model', config: { provider: 'ghostmetal', model: 'glm-5.3' } },
     { id: 'system-prompt', config: { personaPrefix: PREFIX } },
     { id: 'session-persistence-jsonl', config: { root: file('sessions') } },
     { id: 'storage-json', config: { root: file('storages') } },

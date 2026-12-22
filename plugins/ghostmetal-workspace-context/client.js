@@ -71,6 +71,20 @@ window.__ModuleLoader__.load({
         errPathRequired: 'Enter an absolute folder path.',
         errPickerUnavailable: 'Folder picker is unavailable in this environment. Enter the path manually.',
         foldersHint: 'The primary folder is writable. Additional folders are attached as read-only reference folders for comparison.',
+        navPreviewImport: 'Import from Preview',
+        importTitle: 'Import chats from GhostMetal Preview',
+        importIntro: 'Copy chats and attachments from an older GhostMetal Preview profile into GhostMetal. The source folder is never modified or deleted, and existing chats are never overwritten.',
+        importSourceLabel: 'Preview harness folder',
+        importSourcePlaceholder: 'Auto-detected GhostMetal Preview/harness path…',
+        importBtnPick: 'Choose folder',
+        importBtnScan: 'Scan',
+        importBtnRun: 'Import chats',
+        importBtnRunning: 'Importing…',
+        importNotFound: 'No GhostMetal Preview profile was detected automatically. You can pick or enter its harness folder path above.',
+        importSummary: s => `Chats found: ${s.topLevelSessions} (+ ${s.subagentSessions} subagent logs) · New to import: ${s.pendingSessions} · Already imported: ${s.alreadyImported} · Attachments to copy: ${s.pendingAttachments}`,
+        importNothingNew: 'All chats and attachments from this Preview profile are already imported.',
+        importDone: r => `Imported ${r.importedSessions} session file(s), ${r.importedAttachments} attachment(s), attached ${r.attachedSessions} chat(s) to workspaces.`,
+        importWorkspacesLabel: 'Projects in Preview profile',
       },
       ru: {
         navPrompts: 'Системные промты',
@@ -126,6 +140,20 @@ window.__ModuleLoader__.load({
         errPathRequired: 'Укажите абсолютный путь к папке.',
         errPickerUnavailable: 'Системный выбор папок недоступен. Укажите путь вручную.',
         foldersHint: 'Основная папка доступна для записи. Остальные папки подключаются в режиме только для чтения для сравнения.',
+        navPreviewImport: 'Импорт из Preview',
+        importTitle: 'Импорт диалогов из GhostMetal Preview',
+        importIntro: 'Копирует старые диалоги и вложения из профиля GhostMetal Preview в текущий GhostMetal. Исходная папка не изменяется и не удаляется, существующие диалоги не перезаписываются.',
+        importSourceLabel: 'Папка harness из GhostMetal Preview',
+        importSourcePlaceholder: 'Определяется автоматически (GhostMetal Preview/harness)…',
+        importBtnPick: 'Выбрать папку',
+        importBtnScan: 'Проверить',
+        importBtnRun: 'Импортировать диалоги',
+        importBtnRunning: 'Импорт…',
+        importNotFound: 'Профиль GhostMetal Preview автоматически не найден. Вы можете выбрать или указать путь к его папке harness выше.',
+        importSummary: s => `Найдено диалогов: ${s.topLevelSessions} (+ ${s.subagentSessions} логов субагентов) · К импорту: ${s.pendingSessions} · Уже есть: ${s.alreadyImported} · Вложений к копированию: ${s.pendingAttachments}`,
+        importNothingNew: 'Все диалоги и вложения из этого профиля Preview уже импортированы.',
+        importDone: r => `Импортировано файлов сессий: ${r.importedSessions}, вложений: ${r.importedAttachments}, добавлено в проекты: ${r.attachedSessions}.`,
+        importWorkspacesLabel: 'Проекты в профиле Preview',
       },
     };
 
@@ -1187,6 +1215,124 @@ window.__ModuleLoader__.load({
           );
         }
 
+        function PreviewImportSection() {
+          const t = COPY[useLang()];
+          const [sourcePath, setSourcePath] = React.useState('');
+          const [scan, setScan] = React.useState(null);
+          const [busy, setBusy] = React.useState(false);
+          const [result, setResult] = React.useState(null);
+          const [error, setError] = React.useState('');
+
+          const runScan = React.useCallback(async customPath => {
+            setBusy(true);
+            setError('');
+            try {
+              const payload = customPath && customPath.trim() ? { sourceHome: customPath.trim() } : {};
+              const data = await call('previewImportStatus', payload);
+              setScan(data);
+              if (!customPath && data?.sourceHome) setSourcePath(data.sourceHome);
+            } catch (err) {
+              setError(err?.message || t.errRpc);
+            } finally {
+              setBusy(false);
+            }
+          }, [t.errRpc]);
+
+          React.useEffect(() => { runScan(''); }, []);
+
+          const handlePick = async () => {
+            try {
+              const picked = await pickDirectory();
+              if (picked) {
+                setSourcePath(picked);
+                setResult(null);
+                await runScan(picked);
+              }
+            } catch (err) {
+              setError(err?.message || t.errPickerUnavailable);
+            }
+          };
+
+          const handleImport = async () => {
+            setBusy(true);
+            setError('');
+            setResult(null);
+            try {
+              const payload = sourcePath.trim() ? { sourceHome: sourcePath.trim() } : {};
+              const res = await call('importPreviewSessions', payload);
+              setResult(res);
+              await runScan(sourcePath);
+            } catch (err) {
+              setError(err?.message || t.errRpc);
+            } finally {
+              setBusy(false);
+            }
+          };
+
+          const hasPending = Boolean(scan?.detected && (scan.pendingSessions > 0 || scan.pendingAttachments > 0));
+
+          return h('section', {
+            'data-gm-preview-import': true,
+            style: { font: '14px/1.5 var(--dsw-font-family)', padding: '8px 0 24px', maxWidth: 640, color: 'var(--dsw-alias-label-primary)' },
+          },
+            h('h2', { style: { margin: '0 0 6px', fontSize: 18, fontWeight: 600 } }, t.importTitle),
+            h('p', { style: { margin: '0 0 16px', fontSize: 13, color: 'var(--dsw-alias-label-secondary)' } }, t.importIntro),
+            h('div', { style: { marginBottom: 12 } },
+              h('label', { style: { display: 'block', fontSize: 13, color: 'var(--dsw-alias-label-secondary)', marginBottom: 6 } }, t.importSourceLabel),
+              h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+                h('input', {
+                  type: 'text',
+                  'data-gm-preview-source-input': true,
+                  value: sourcePath,
+                  placeholder: t.importSourcePlaceholder,
+                  disabled: busy,
+                  onChange: e => setSourcePath(e.target.value),
+                  style: { ...inputStyle, flex: '1 1 260px', fontFamily: 'var(--ds-font-family-code)', fontSize: 12 },
+                }),
+                h('button', { type: 'button', style: btnBase, disabled: busy, onClick: handlePick }, t.importBtnPick),
+                h('button', { type: 'button', style: btnBase, disabled: busy, onClick: () => runScan(sourcePath) }, t.importBtnScan),
+              ),
+            ),
+            scan && !scan.detected && h('p', { style: { fontSize: 13, color: 'var(--dsw-alias-label-secondary)', margin: '12px 0' } }, t.importNotFound),
+            scan && scan.detected && h('div', {
+              style: {
+                padding: '12px 14px',
+                borderRadius: 'var(--dsw-radius-md, 10px)',
+                border: '1px solid var(--dsw-alias-border-l3)',
+                background: 'var(--dsw-alias-bg-layer-1)',
+                margin: '12px 0',
+              },
+            },
+              h('p', { 'data-gm-preview-summary': true, style: { margin: '0 0 8px', fontSize: 13 } }, t.importSummary(scan)),
+              scan.workspaces?.length > 0 && h('div', { style: { marginTop: 8 } },
+                h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t.importWorkspacesLabel),
+                h('ul', { style: { margin: 0, paddingLeft: 18, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                  ...scan.workspaces.map(ws => h('li', { key: ws.path }, `${ws.title} (${ws.path}) — ${ws.total} / +${ws.pending}`)),
+                ),
+              ),
+              !hasPending && h('p', { style: { margin: '10px 0 0', fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } }, t.importNothingNew),
+              h('div', { style: { marginTop: 12 } },
+                h('button', {
+                  type: 'button',
+                  'data-gm-preview-import-run': true,
+                  disabled: busy || !hasPending,
+                  onClick: handleImport,
+                  style: {
+                    ...btnBase,
+                    background: 'var(--dsw-alias-button-primary-fill)',
+                    color: 'var(--dsw-alias-button-primary-label, #fff)',
+                    borderColor: 'transparent',
+                    opacity: busy || !hasPending ? 0.55 : 1,
+                    cursor: busy || !hasPending ? 'default' : 'pointer',
+                  },
+                }, busy ? t.importBtnRunning : t.importBtnRun),
+              ),
+            ),
+            result && h('p', { role: 'status', style: { fontSize: 13, color: 'var(--dsw-alias-label-primary)', margin: '10px 0 0' } }, t.importDone(result)),
+            error && h('p', { role: 'alert', style: alertStyle }, error),
+          );
+        }
+
         // Register System Prompts section in Settings sidebar
         ctx.slots.inject('settings.section', () => ctx.slots.register({
           name: 'settings.section',
@@ -1194,6 +1340,14 @@ window.__ModuleLoader__.load({
           order: 25,
           label: () => COPY[readLang()].navPrompts,
         }, SystemPromptsSection));
+
+        // Register Import from Preview section in Settings sidebar
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: 'gm-preview-import',
+          order: 45,
+          label: () => COPY[readLang()].navPreviewImport,
+        }, PreviewImportSection));
 
         // Mount Edit Project modal in shell.overlay
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({

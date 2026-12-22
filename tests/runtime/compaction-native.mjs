@@ -22,7 +22,7 @@ export async function checkCompaction(runtimeRoot){
       tokens=Math.floor(capacity*PUBLIC_COMPACTION.thresholdRatio)-1;assert.equal(await ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),null);
       tokens=Math.floor(capacity*PUBLIC_COMPACTION.thresholdRatio);await assert.rejects(ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),/THRESHOLD_REACHED/);
     }
-    contextWindow=1048576;output=32768;const header={config:{provider:'ghostmetal',model:'glm-5.3-long',maxTokens:output}};
+    contextWindow=1048576;output=32768;const header={config:{provider:'ghostmetal',model:BASELINE_COMPACTION.modelPolicies[0].model,maxTokens:output}};
     tokens=Math.floor(contextWindow*BASELINE_COMPACTION.modelPolicies[0].thresholdRatio)-1;assert.equal(await ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),null);
     tokens++;await assert.rejects(ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),/THRESHOLD_REACHED/);
     assert.equal(ctx.compaction.config.maxOverflowRetries,0);

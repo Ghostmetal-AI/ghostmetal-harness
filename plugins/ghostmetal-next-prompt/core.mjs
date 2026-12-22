@@ -44,10 +44,13 @@ async function readJson(response) {
   try { while (true) { const r = await reader.read(); if (r.done) break; bytes += r.value.byteLength; if (bytes > 32768) throw new Error('OVERSIZE'); text += decoder.decode(r.value,{stream:true}); } return JSON.parse(text + decoder.decode()); }
   finally { await reader.cancel().catch(()=>{}); reader.releaseLock(); }
 }
-export async function complete({ context, key, signal, model, fetchImpl = fetch }) {
+export async function complete({ context, key, signal, model, reasoningEffort, fetchImpl = fetch }) {
+  const reasoningBody = reasoningEffort && reasoningEffort !== 'off'
+    ? { reasoning_effort: reasoningEffort }
+    : { thinking: {type:'disabled'}, enable_thinking: false };
   const response = await fetchImpl('https://api.ghostmetal.io/v1/chat/completions', { method: 'POST', redirect: 'error', signal,
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, stream: false, max_tokens: 320, temperature: 0, thinking: {type:'disabled'}, enable_thinking: false,
+    body: JSON.stringify({ model, stream: false, max_tokens: 320, temperature: 0, ...reasoningBody,
       messages: [{ role:'system', content:SYSTEM }, { role:'user', content:JSON.stringify(context) }] }) });
   const body = await readJson(response);
   const text=parseSuggestion(body, context);let declaredEmpty=false;
@@ -66,16 +69,20 @@ function bounded(promise, signal) {
 
 // No waiting queue and no retry. New foreground work cancels the sole background request.
 export class SuggestionCore {
-  constructor({ getContext, credential, save = ()=>{}, records = [], generate = complete, timeoutMs = 3000, model = 'qwen-3.8-next' }) {
-    Object.assign(this,{getContext,credential,save,generate,timeoutMs,model});
+  constructor({ getContext, credential, save = ()=>{}, records = [], generate = complete, timeoutMs = 3000, model = 'qwen-4.0', resolveRoute = null }) {
+    Object.assign(this,{getContext,credential,save,generate,timeoutMs,model,resolveRoute});
     this.records = new Map(records.slice(-128).map(r=>[r.key,r])); this.flight=null; this.busy=0; this.closed=false; this.cancelled=new Set();
+  }
+  currentRoute() {
+    const resolved = typeof this.resolveRoute === 'function' ? this.resolveRoute() : null;
+    return { model: resolved?.model || this.model, reasoningEffort: resolved?.reasoningEffort };
   }
   persist() { this.save([...this.records.values()].slice(-128)); }
   cancel(token) { this.cancelled.add(token); if(this.cancelled.size>128)this.cancelled.delete(this.cancelled.values().next().value); if(this.flight?.token===token)this.flight.controller.abort(); }
   foregroundStart() { this.busy++; this.flight?.controller.abort(); }
   foregroundEnd() { this.busy=Math.max(0,this.busy-1); }
   dispose() { this.closed=true; this.flight?.controller.abort(); }
-  status() { return { busy:this.busy, pending:!!this.flight, model:this.model, timeoutMs:this.timeoutMs, records:[...this.records.values()].map(({text,...rest})=>rest).slice(-20) }; }
+  status() { const route = this.currentRoute(); return { busy:this.busy, pending:!!this.flight, model:route.model, reasoningEffort:route.reasoningEffort??null, timeoutMs:this.timeoutMs, records:[...this.records.values()].map(({text,...rest})=>rest).slice(-20) }; }
   async suggest(args) {
     if (!args || typeof args.sessionId!=='string' || !/^session-[a-zA-Z0-9-]{1,100}$/.test(args.sessionId) || !Number.isSafeInteger(args.turn) || args.turn<0 || !Number.isSafeInteger(args.seq) || args.seq<0 || typeof args.token!=='string' || !/^[a-zA-Z0-9-]{8,100}$/.test(args.token)) return {status:'invalid',text:''};
     const key = 'v4:'+args.sessionId+':'+args.turn+':'+args.seq;
@@ -92,10 +99,11 @@ export class SuggestionCore {
       if(!context||this.busy||this.cancelled.has(args.token))return {status:'stale',text:''};
       const credential=await bounded(this.credential(),controller.signal); controller.signal.throwIfAborted();
       if(!credential)return {status:'signed-out',text:''};
-      record={key,status:'pending',text:'',model:this.model,at:new Date().toISOString(),ms:0};
+      const route=this.currentRoute();
+      record={key,status:'pending',text:'',model:route.model,at:new Date().toISOString(),ms:0};
       this.records.set(key,record);while(this.records.size>128)this.records.delete(this.records.keys().next().value);
       this.persist(); // Burn the attempt before issuing a paid request, including across restart.
-      const result=await bounded(this.generate({context,key:credential,signal:controller.signal,model:this.model}),controller.signal);
+      const result=await bounded(this.generate({context,key:credential,signal:controller.signal,model:route.model,reasoningEffort:route.reasoningEffort}),controller.signal);
       controller.signal.throwIfAborted();
       const stillCurrent=await bounded(this.getContext(args,controller.signal),controller.signal);
       controller.signal.throwIfAborted();

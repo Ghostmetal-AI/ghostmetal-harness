@@ -23,6 +23,32 @@ export function desktopTempRoot({platform=process.platform,env=process.env,tmpdi
  return tmpdir;
 }
 const hash=b=>createHash('sha256').update(b).digest('hex');
+const BACKGROUND_NOTICE_COPY = Object.freeze({
+  en: 'GhostMetal will stay in the system tray so you can reopen it anytime. Use the tray menu to quit.',
+  zh: 'GhostMetal 将保留在系统托盘中，可随时重新打开窗口。如需完全退出，请使用托盘菜单。',
+  ja: 'GhostMetal はシステムトレイに常駐し、いつでもウィンドウを再度開けます。完全に終了するにはトレイメニューを使用してください。',
+  es: 'GhostMetal permanecerá en la bandeja del sistema para que puedas volver a abrirlo cuando quieras. Usa el menú de la bandeja para salir.',
+  fr: "GhostMetal restera dans la barre d'état système pour que vous puissiez rouvrir la fenêtre à tout moment. Utilisez le menu de la barre d'état pour quitter.",
+  de: 'GhostMetal bleibt in der Taskleiste, sodass Sie das Fenster jederzeit wieder öffnen können. Zum Beenden nutzen Sie das Taskleisten-Menü.',
+  ru: 'GhostMetal останется в системном трее — окно можно открыть снова в любой момент. Для полного выхода используйте меню в трее.',
+  pt: 'O GhostMetal permanecerá na bandeja do sistema para você reabrir a janela quando quiser. Use o menu da bandeja para sair.',
+});
+export function patchDesktopLocale(s){
+  if([...s.matchAll(/^  welcomeDescription: .+,$/gm)].length!==8)throw Error('GM_NATIVE_LOCALE_COUNT_MISMATCH');
+  if([...s.matchAll(/^  backgroundNoticeBody: .+,$/gm)].length!==8)throw Error('GM_NATIVE_BACKGROUND_NOTICE_COUNT_MISMATCH');
+  s=s.replaceAll('DeepSeek Harness','GhostMetal').replace(/^  welcomeDescription: .+,$/gm,"  welcomeDescription: 'Private AI. On hardware we own.',");
+  let currentLocale=null;
+  let replaced=0;
+  s=s.replace(/^(export const ([a-z]{2}) = \{|  backgroundNoticeBody: .+,)$/gm,line=>{
+    const start=line.match(/^export const ([a-z]{2}) = \{$/);
+    if(start){currentLocale=start[1];return line;}
+    if(!currentLocale||!Object.hasOwn(BACKGROUND_NOTICE_COPY,currentLocale))throw Error('GM_NATIVE_BACKGROUND_NOTICE_LOCALE_UNKNOWN: '+currentLocale);
+    replaced++;
+    return `  backgroundNoticeBody: ${JSON.stringify(BACKGROUND_NOTICE_COPY[currentLocale])},`;
+  });
+  if(replaced!==8)throw Error('GM_NATIVE_BACKGROUND_NOTICE_REPLACE_MISMATCH');
+  return s;
+}
 function once(text,before,after){
   if(text.split(before).length!==2)throw Error('UPSTREAM_PATCH_CONTEXT_MISMATCH: '+before.slice(0,80));
   return text.replace(before,after);
@@ -172,10 +198,7 @@ let focusPrimaryWindow = (): void => {}`);
       if (typeof enabled !== 'boolean') throw new Error('desktop analytics: invalid collection policy')
       return enabled`,`      return false // Public GhostMetal builds do not enable upstream telemetry.`);
  },
- 'apps/desktop/src/locale.ts':s=>{
-   if([...s.matchAll(/^  welcomeDescription: .+,$/gm)].length!==8)throw Error('GM_NATIVE_LOCALE_COUNT_MISMATCH');
-   return s.replaceAll('DeepSeek Harness','GhostMetal').replace(/^  welcomeDescription: .+,$/gm,"  welcomeDescription: 'Private AI. On hardware we own.',");
- },
+ 'apps/desktop/src/locale.ts':s=>patchDesktopLocale(s),
  'apps/desktop/installer/extract-report.h':s=>once(s,'DeepSeek Harness installer: extraction failed','GhostMetal installer: extraction failed'),
  'apps/desktop/installer/pages.nsh':s=>patchInstallerPages(s),
  'apps/desktop/installer/uninstall.nsh':patchInstallerRetention,
