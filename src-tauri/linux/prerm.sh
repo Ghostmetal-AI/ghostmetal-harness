@@ -8,7 +8,7 @@ case "$ACTION" in
       if [ -d "$LIB_DIR/resources" ]; then
         rm -rf "$LIB_DIR/resources"
       fi
-      rm -f "$LIB_DIR/resources.tar.gz"
+      rm -f "$LIB_DIR/resources.tar.xz" "$LIB_DIR/resources.tar.gz"
     done
     if [ -L /usr/bin/ghostmetal ]; then
       TARGET="$(readlink /usr/bin/ghostmetal || true)"

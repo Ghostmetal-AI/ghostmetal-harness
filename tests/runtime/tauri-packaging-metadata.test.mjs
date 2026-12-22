@@ -59,6 +59,7 @@ test('Linux .deb desktop template and maintainer scripts are LF-only, permission
   assert.match(postinst, /chmod -R a\+rX "\$LIB_DIR"/);
   assert.match(postinst, /chmod 0644 "\$DESKTOP_FILE"/);
   assert.match(postinst, /chmod 0755 \/usr\/bin\/gm/);
+  assert.match(postinst, /tar -xJf "\$LIB_DIR\/resources\.tar\.xz" -C "\$LIB_DIR"/);
   assert.match(postinst, /tar -xzf "\$LIB_DIR\/resources\.tar\.gz" -C "\$LIB_DIR"/);
 
   assert.equal(/DSH_HOME|\/home\/|\.ghostmetal|\.local\/share/.test(postinst), false);

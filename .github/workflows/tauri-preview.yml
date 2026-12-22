@@ -45,7 +45,8 @@ jobs:
             libssl-dev \
             libdbus-1-dev \
             pkg-config \
-            patchelf
+            patchelf \
+            xz-utils
       - name: Verify native platform and architecture
         env:
           EXPECTED_PLATFORM: ${{ matrix.platform }}

@@ -323,6 +323,28 @@ export async function packResourcesTarGz(resourcesDir, outTarGzPath) {
   await writeResourcesTarToStream(resourcesDir, gzip, finished);
 }
 
+export async function packResourcesTarXz(resourcesDir, outTarXzPath) {
+  const xzCheck = spawnSync('xz', ['--version'], { stdio: 'ignore', windowsHide: true });
+  if (xzCheck.error || xzCheck.status !== 0) {
+    throw new Error('XZ_UNAVAILABLE');
+  }
+  const rawTarPath = outTarXzPath.replace(/\.xz$/i, '');
+  if (rawTarPath === outTarXzPath) {
+    throw new Error(`INVALID_TAR_XZ_PATH: ${outTarXzPath}`);
+  }
+  try {
+    await packResourcesTar(resourcesDir, rawTarPath);
+    runCommand('xz', ['-T0', '-6', '-z', '-f', rawTarPath], {
+      cwd: path.dirname(rawTarPath),
+      env: process.env,
+      label: 'xz -T0 -6 resources.tar',
+    });
+  } catch (err) {
+    await fs.rm(rawTarPath, { force: true }).catch(() => {});
+    throw err;
+  }
+}
+
 export function buildRetentionSafeNsisTemplate({ useArchiveExtract, nsisAssetsDir = null }) {
   const hasDarkAssets = Boolean(nsisAssetsDir);
   const brandDarkBmp = hasDarkAssets ? path.join(nsisAssetsDir, 'brand-dark.bmp').replaceAll('/', '\\') : '';
@@ -1884,20 +1906,33 @@ export async function buildTauriRelease({
     } else if (process.platform === 'linux') {
       const resourceFileCount = await countFilesRecursive(releaseResourcesDir);
       const useArchiveExtract = resourceFileCount > DIRECT_NSIS_RESOURCE_FILE_LIMIT;
-      debResourceMode = useArchiveExtract ? 'tar-gz-extract' : 'direct-bundle-resources';
+      debResourceMode = useArchiveExtract ? 'tar-xz-extract' : 'direct-bundle-resources';
 
       const bundleConfigPath = path.join(releaseDir, 'tauri-deb-bundle-config.json');
-      const resourcesArchivePath = path.join(releaseDir, 'resources.tar.gz');
+      const resourcesRawTarPath = path.join(releaseDir, 'resources.tar');
+      const resourcesTarXzPath = path.join(releaseDir, 'resources.tar.xz');
+      const resourcesTarGzPath = path.join(releaseDir, 'resources.tar.gz');
 
       let resourcesConfig;
       if (useArchiveExtract) {
-        console.log(
-          `DEB fallback (${resourceFileCount} resource files > ${DIRECT_NSIS_RESOURCE_FILE_LIMIT}): packing resources.tar.gz for fast .deb bundling.`,
-        );
-        await packResourcesTarGz(releaseResourcesDir, resourcesArchivePath);
-        resourcesConfig = {
-          [resourcesArchivePath.replaceAll('\\', '/')]: 'resources.tar.gz',
-        };
+        try {
+          console.log(
+            `DEB fallback (${resourceFileCount} resource files > ${DIRECT_NSIS_RESOURCE_FILE_LIMIT}): packing resources.tar.xz (LZMA2) for compact .deb bundling.`,
+          );
+          await packResourcesTarXz(releaseResourcesDir, resourcesTarXzPath);
+          resourcesConfig = {
+            [resourcesTarXzPath.replaceAll('\\', '/')]: 'resources.tar.xz',
+          };
+          debResourceMode = 'tar-xz-extract';
+        } catch (err) {
+          if (err?.message !== 'XZ_UNAVAILABLE') throw err;
+          console.warn('xz not available; falling back to resources.tar.gz for .deb bundling.');
+          await packResourcesTarGz(releaseResourcesDir, resourcesTarGzPath);
+          resourcesConfig = {
+            [resourcesTarGzPath.replaceAll('\\', '/')]: 'resources.tar.gz',
+          };
+          debResourceMode = 'tar-gz-extract';
+        }
       } else {
         resourcesConfig = {
           [releaseResourcesDir.replaceAll('\\', '/') + '/']: 'resources/',
@@ -1929,7 +1964,9 @@ export async function buildTauriRelease({
           },
         );
       } finally {
-        await fs.rm(resourcesArchivePath, { force: true }).catch(() => {});
+        await fs.rm(resourcesRawTarPath, { force: true }).catch(() => {});
+        await fs.rm(resourcesTarXzPath, { force: true }).catch(() => {});
+        await fs.rm(resourcesTarGzPath, { force: true }).catch(() => {});
       }
 
       const debDir = path.join(TAURI_DIR, 'target/release/bundle/deb');

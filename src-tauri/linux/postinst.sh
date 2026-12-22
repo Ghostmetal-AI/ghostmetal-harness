@@ -12,7 +12,10 @@ fi
 
 for LIB_DIR in /usr/lib/ghostmetal-desktop /usr/lib/GhostMetal /usr/lib/ghost-metal; do
   if [ -d "$LIB_DIR" ]; then
-    if [ -f "$LIB_DIR/resources.tar.gz" ]; then
+    if [ -f "$LIB_DIR/resources.tar.xz" ]; then
+      tar -xJf "$LIB_DIR/resources.tar.xz" -C "$LIB_DIR"
+      rm -f "$LIB_DIR/resources.tar.xz"
+    elif [ -f "$LIB_DIR/resources.tar.gz" ]; then
       tar -xzf "$LIB_DIR/resources.tar.gz" -C "$LIB_DIR"
       rm -f "$LIB_DIR/resources.tar.gz"
     fi
