@@ -94,6 +94,7 @@ jobs:
         working-directory: src-tauri
         run: cargo test
       - name: Stage isolated runtime candidate
+        shell: bash
         env:
           IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
         run: |
@@ -197,6 +198,7 @@ jobs:
             echo "$ARCHS" | grep -qw "$EXPECTED_MACHO_ARCH" || { echo "Arch mismatch for $NATIVE_BIN: expected $EXPECTED_MACHO_ARCH, got $ARCHS"; exit 1; }
           done < <(find "$NM" -type f \( -name '*.node' -o -name '*.dylib' \) -path "*/prebuilds/${TARGET_PREBUILD}/*" -print0)
       - name: Run Tauri sidecar bridge and packaging tests
+        shell: bash
         env:
           IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
         run: |
