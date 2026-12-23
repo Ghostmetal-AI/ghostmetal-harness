@@ -92,6 +92,70 @@ function normalizePermissionOptions(permSvc) {
   };
 }
 
+export function cleanSessionTitle(raw, maxChars = 64) {
+  if (typeof raw !== 'string') return null;
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim();
+  if (!cleaned) return null;
+  const chars = Array.from(cleaned);
+  if (chars.length <= maxChars) return cleaned;
+  const budget = Math.max(1, maxChars - 3);
+  return `${chars.slice(0, budget).join('').trimEnd()}...`;
+}
+
+export function extractLoggedSessionTitle(records) {
+  if (!Array.isArray(records)) return null;
+  for (let i = records.length - 1; i >= 0; i--) {
+    const rec = records[i];
+    const ev = rec?.event ?? rec;
+    if (ev?.type === 'session/title') {
+      const title = cleanSessionTitle(ev?.data?.title, 80);
+      if (title) return title;
+    }
+  }
+  return null;
+}
+
+export function extractFirstUserMessageText(records) {
+  if (!Array.isArray(records)) return null;
+  for (const rec of records) {
+    const ev = rec?.event ?? rec;
+    if (ev?.type !== 'user/message') continue;
+    const sourceKind = ev?.data?.source?.kind;
+    if (sourceKind && sourceKind !== 'user') continue;
+    const content = ev?.data?.content;
+    if (!Array.isArray(content)) continue;
+    const parts = [];
+    for (const block of content) {
+      if (block?.type === 'text' && typeof block.text === 'string') {
+        parts.push(block.text);
+      }
+    }
+    const title = cleanSessionTitle(parts.join(' '), 64);
+    if (title) return title;
+  }
+  return null;
+}
+
+export function resolveSessionTitle(item) {
+  if (!item || typeof item !== 'object') return null;
+  const direct = cleanSessionTitle(item.title, 80);
+  if (direct) return direct;
+  const projTitle = cleanSessionTitle(item.projections?.values?.title, 80);
+  if (projTitle) return projTitle;
+  const rawSessionTitle = item.projections?.values?.sessionTitle;
+  const projSessionTitle = cleanSessionTitle(
+    typeof rawSessionTitle === 'string' ? rawSessionTitle : rawSessionTitle?.title,
+    80,
+  );
+  if (projSessionTitle) return projSessionTitle;
+  const firstInput = cleanSessionTitle(item.projections?.values?.titleInput?.first?.text, 64);
+  if (firstInput) return firstInput;
+  return null;
+}
+
 function serializeError(error) {
   if (!error) return { code: 'CLI_BRIDGE_ERROR', message: 'Unknown error' };
   const code = typeof error.code === 'string' && error.code ? error.code : 'CLI_BRIDGE_ERROR';
@@ -207,7 +271,38 @@ export function createCliBridge(ctx, { port, token, host = '127.0.0.1' }) {
         const listed = await ctx.sessionController.list({}, signal);
         const items = Array.isArray(listed?.items) ? [...listed.items] : [];
         items.sort((a, b) => Number(b?.updatedAt ?? b?.createdAt ?? 0) - Number(a?.updatedAt ?? a?.createdAt ?? 0));
-        return { items: items.slice(0, limit) };
+        const sliced = items.slice(0, limit);
+        const titleSvc = ctx.get?.('sessionTitle');
+        let coldLookups = 0;
+        const normalizedItems = [];
+        for (const item of sliced) {
+          let title = resolveSessionTitle(item);
+          const isBlank = Boolean(item?.blank);
+          if (!title && !isBlank && item?.sessionId) {
+            const live = ctx.sessions?.get?.(item.sessionId);
+            if (live) {
+              try {
+                title = cleanSessionTitle(titleSvc?.read?.(live)?.title, 80);
+              } catch {}
+              if (!title && Array.isArray(live.events)) {
+                title = extractLoggedSessionTitle(live.events) || extractFirstUserMessageText(live.events);
+              }
+            }
+            if (!title && coldLookups < 12) {
+              coldLookups++;
+              try {
+                const page = await ctx.sessionController.events({
+                  address: { kind: 'session', sessionId: item.sessionId },
+                  maxMessages: 10,
+                }, signal);
+                const records = Array.isArray(page?.records) ? page.records : [];
+                title = extractLoggedSessionTitle(records) || extractFirstUserMessageText(records);
+              } catch {}
+            }
+          }
+          normalizedItems.push({ ...item, title, blank: isBlank });
+        }
+        return { items: normalizedItems };
       }
 
       case 'session/resume': {
@@ -222,9 +317,23 @@ export function createCliBridge(ctx, { port, token, host = '127.0.0.1' }) {
           address: { kind: 'session', sessionId },
           maxMessages,
         }, signal);
+        const records = Array.isArray(page?.records) ? page.records : [];
+        let title = extractLoggedSessionTitle(records);
+        if (!title) {
+          const live = ctx.sessions?.get?.(sessionId);
+          if (live) {
+            try {
+              title = cleanSessionTitle(ctx.get?.('sessionTitle')?.read?.(live)?.title, 80);
+            } catch {}
+          }
+        }
+        if (!title) {
+          title = extractFirstUserMessageText(records);
+        }
         return {
           sessionId,
-          history: Array.isArray(page?.records) ? page.records : [],
+          title,
+          history: records,
         };
       }
 

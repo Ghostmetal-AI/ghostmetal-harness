@@ -1,4 +1,5 @@
 use crate::cli::args::LoginArgs;
+use crate::memory::MemoryStore;
 use crate::proxy::read_system_proxy;
 use crate::vault::{default_key_path_for_home, vault_delete_at, vault_get_at, vault_set_at};
 use regex::Regex;
@@ -327,40 +328,210 @@ pub async fn run_logout(home: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub async fn run_status(home: &Path) -> Result<(), String> {
+fn read_memory_stats(home: &Path) -> Option<(usize, usize, usize)> {
+    let db_path = home.join("memory").join("memory.sqlite");
+    if !db_path.exists() {
+        return None;
+    }
+    let store = MemoryStore::open(&db_path).ok()?;
+    let st = store.status().ok()?;
+    Some((st.total as usize, st.global as usize, st.project as usize))
+}
+
+fn format_compact_count(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}K", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
+    }
+}
+
+pub async fn run_status(home: &Path, json_out: bool) -> Result<(), String> {
     let key_path = default_key_path_for_home(home);
     let stored = vault_get_at(&key_path)?;
-    println!("Profile home: {}", home.display());
+    let memory = read_memory_stats(home);
+    let memory_json = memory.map(|(total, global, project)| {
+        serde_json::json!({
+            "total": total,
+            "global": global,
+            "project": project,
+        })
+    });
+    let version = env!("CARGO_PKG_VERSION");
+
     let Some(key) = stored else {
-        println!("Account:      signed out");
-        println!("Run `gm login` to authenticate.");
+        if json_out {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "version": version,
+                    "home": home.to_string_lossy(),
+                    "signedIn": false,
+                    "account": Value::Null,
+                    "memory": memory_json,
+                    "error": Value::Null,
+                }))
+                .unwrap_or_default()
+            );
+            return Ok(());
+        }
+        println!("GhostMetal CLI v{version}");
+        println!();
+        println!("Account");
+        println!("  State:      signed out");
+        println!("  Action:     run `gm login` to authenticate");
+        println!();
+        println!("Runtime");
+        println!("  Home:       {}", home.display());
+        match memory {
+            Some((total, global, project)) => {
+                println!("  Memory:     {total} entries ({global} global, {project} project)");
+            }
+            None => println!("  Memory:     none"),
+        }
         return Ok(());
     };
+
     let key = Zeroizing::new(key);
     let client = build_http_client()?;
     match fetch_account(&client, &key).await {
         Ok(acct) => {
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "version": version,
+                        "home": home.to_string_lossy(),
+                        "signedIn": true,
+                        "account": acct,
+                        "memory": memory_json,
+                        "error": Value::Null,
+                    }))
+                    .unwrap_or_default()
+                );
+                return Ok(());
+            }
             let id = acct.get("account_id").and_then(Value::as_str).unwrap_or("-");
             let plan = acct
                 .pointer("/subscription/plan")
                 .and_then(Value::as_str)
                 .unwrap_or("standard");
+            let sub_state = acct
+                .pointer("/subscription/state")
+                .and_then(Value::as_str);
             let available = acct
                 .pointer("/balance/available")
+                .and_then(Value::as_f64);
+            let reserved = acct
+                .pointer("/balance/reserved")
+                .and_then(Value::as_f64);
+            let compute_allowance = acct
+                .pointer("/balance/compute_allowance")
+                .and_then(Value::as_f64);
+            let usd_per_credit = acct
+                .pointer("/balance/usd_per_credit")
                 .and_then(Value::as_f64);
             let unit = acct
                 .pointer("/balance/unit")
                 .and_then(Value::as_str)
                 .unwrap_or("credits");
-            println!("Account:      authenticated ({id})");
-            println!("Plan:         {plan}");
+            let api_access = acct
+                .pointer("/access/api_access")
+                .and_then(Value::as_bool);
+            let access_reason = acct
+                .pointer("/access/reason")
+                .and_then(Value::as_str);
+            let requests = acct.pointer("/usage/requests").and_then(Value::as_u64);
+            let tokens_in = acct.pointer("/usage/tokens_in").and_then(Value::as_u64);
+            let tokens_out = acct.pointer("/usage/tokens_out").and_then(Value::as_u64);
+            let tokens_cached = acct.pointer("/usage/tokens_cached").and_then(Value::as_u64);
+
+            println!("GhostMetal CLI v{version}");
+            println!();
+            println!("Account");
+            println!("  State:      authenticated");
+            println!("  Account ID: {id}");
+            match sub_state {
+                Some(st) if !st.is_empty() => println!("  Plan:       {plan} ({st})"),
+                _ => println!("  Plan:       {plan}"),
+            }
             if let Some(avail) = available {
-                println!("Available:    {avail:.4} {unit}");
+                let mut bal = format!("{avail:.4} {unit}");
+                if let Some(rate) = usd_per_credit {
+                    bal.push_str(&format!(" (~${:.2})", avail * rate));
+                }
+                if let Some(res) = reserved {
+                    if res > 0.0 {
+                        bal.push_str(&format!(" | reserved {res:.4}"));
+                    }
+                }
+                println!("  Balance:    {bal}");
+            }
+            if let Some(comp) = compute_allowance {
+                if comp > 0.0 {
+                    println!("  Compute:    {comp:.4} {unit}");
+                }
+            }
+            match (api_access, access_reason) {
+                (Some(true), _) => println!("  Access:     API enabled"),
+                (Some(false), Some(reason)) if !reason.is_empty() => {
+                    println!("  Access:     blocked ({reason})");
+                }
+                (Some(false), _) => println!("  Access:     blocked"),
+                _ => {}
+            }
+            if requests.is_some() || tokens_in.is_some() || tokens_out.is_some() {
+                let req_str = requests.map(format_compact_count).unwrap_or_else(|| "-".into());
+                let in_str = tokens_in.map(format_compact_count).unwrap_or_else(|| "0".into());
+                let out_str = tokens_out.map(format_compact_count).unwrap_or_else(|| "0".into());
+                let cached_str = tokens_cached
+                    .map(|c| format!(", {} cached", format_compact_count(c)))
+                    .unwrap_or_default();
+                println!("  Usage:      {req_str} req | {in_str} in / {out_str} out{cached_str}");
+            }
+            println!();
+            println!("Runtime");
+            println!("  Home:       {}", home.display());
+            match memory {
+                Some((total, global, project)) => {
+                    println!("  Memory:     {total} entries ({global} global, {project} project)");
+                }
+                None => println!("  Memory:     none"),
             }
             Ok(())
         }
         Err(err) => {
-            println!("Account:      key present, validation error ({err})");
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&serde_json::json!({
+                        "version": version,
+                        "home": home.to_string_lossy(),
+                        "signedIn": false,
+                        "account": Value::Null,
+                        "memory": memory_json,
+                        "error": err,
+                    }))
+                    .unwrap_or_default()
+                );
+                return Ok(());
+            }
+            println!("GhostMetal CLI v{version}");
+            println!();
+            println!("Account");
+            println!("  State:      validation error");
+            println!("  Error:      {err}");
+            println!();
+            println!("Runtime");
+            println!("  Home:       {}", home.display());
+            match memory {
+                Some((total, global, project)) => {
+                    println!("  Memory:     {total} entries ({global} global, {project} project)");
+                }
+                None => println!("  Memory:     none"),
+            }
             Ok(())
         }
     }

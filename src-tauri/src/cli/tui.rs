@@ -5,6 +5,7 @@ use crate::cli::render::{
     BG_MODAL, BG_PANEL, BORDER_DEFAULT, BORDER_SUBTLE, COLOR_ERR, COLOR_OK, COLOR_WARN, FG_BODY,
     FG_DIM, FG_MUTED, FG_PRIMARY,
 };
+use crate::memory::MemoryStore;
 use crate::workspace::list_workspace_files;
 use crossterm::event::{
     DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture, Event,
@@ -25,8 +26,14 @@ use serde_json::{json, Value};
 use std::io::{self, Stdout};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
+
+const BRAILLE_SPINNER: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const ACTIVITY_WAVE: &[&str] = &[
+    "▁▂▃▄", "▂▃▄▅", "▃▄▅▆", "▄▅▆▇", "▅▆▇▆",
+    "▆▇▆▅", "▇▆▅▄", "▆▅▄▃", "▅▄▃▂", "▄▃▂▁",
+];
 
 const SLASH_COMMANDS: &[(&str, &str)] = &[
     ("/model", "Switch active model & reasoning effort"),
@@ -163,7 +170,44 @@ enum ActiveModal {
         input_mode: Option<GoalInputKind>,
         input_text: String,
     },
+    Status(StatusSnapshot),
     Help,
+}
+
+#[derive(Debug, Clone)]
+struct StatusSnapshot {
+    auth_status: String,
+    has_key: bool,
+    account_id: Option<String>,
+    plan: Option<String>,
+    sub_state: Option<String>,
+    credits_available: Option<f64>,
+    credits_reserved: Option<f64>,
+    credits_unit: String,
+    usd_per_credit: Option<f64>,
+    api_access: Option<bool>,
+    can_start_request: Option<bool>,
+    access_reason: Option<String>,
+    requests_count: Option<u64>,
+    tokens_in: Option<u64>,
+    tokens_out: Option<u64>,
+    tokens_cached: Option<u64>,
+    checked_at: Option<String>,
+    stale: bool,
+    auth_error: Option<String>,
+    session_id: String,
+    session_title: String,
+    cwd: String,
+    agent_status: String,
+    user_turns: usize,
+    assistant_turns: usize,
+    tool_calls: usize,
+    model: String,
+    effort: String,
+    permission: String,
+    home_dir: String,
+    cli_version: String,
+    memory_stats: Option<(usize, usize, usize)>,
 }
 
 #[derive(Debug, Clone)]
@@ -216,6 +260,8 @@ struct SessionItem {
     id: String,
     title: String,
     cwd: String,
+    updated_at: Option<u64>,
+    blank: bool,
 }
 
 enum PopupMode {
@@ -236,6 +282,7 @@ enum BootMessage {
         bridge: Arc<BridgeClient>,
         rx: mpsc::UnboundedReceiver<BridgeIncoming>,
         session_id: String,
+        session_title: Option<String>,
         history: Vec<Value>,
         model: String,
         effort: String,
@@ -248,6 +295,7 @@ struct AppState {
     home: PathBuf,
     bridge: Option<Arc<BridgeClient>>,
     session_id: Option<String>,
+    session_title: Option<String>,
     agent_status: String,
     model: String,
     effort: String,
@@ -262,9 +310,14 @@ struct AppState {
     show_reasoning: bool,
     show_tool_output: bool,
     spinner_tick: usize,
+    boot_started_at: Instant,
+    turn_started_at: Option<Instant>,
+    active_tool_name: Option<String>,
+    stream_chars: usize,
+    stream_phase: &'static str,
     modal: Option<ActiveModal>,
     popup: PopupMode,
-    last_interrupt_at: Option<std::time::Instant>,
+    last_interrupt_at: Option<Instant>,
     should_quit: bool,
 }
 
@@ -275,6 +328,7 @@ impl AppState {
             home,
             bridge: None,
             session_id: None,
+            session_title: None,
             agent_status: "BOOTING".to_string(),
             model: args
                 .model
@@ -298,10 +352,49 @@ impl AppState {
             show_reasoning: false,
             show_tool_output: true,
             spinner_tick: 0,
+            boot_started_at: Instant::now(),
+            turn_started_at: None,
+            active_tool_name: None,
+            stream_chars: 0,
+            stream_phase: "Thinking",
             modal: None,
             popup: PopupMode::None,
             last_interrupt_at: None,
             should_quit: false,
+        }
+    }
+
+    fn is_generating(&self) -> bool {
+        self.agent_status == "THINKING"
+            || self.agent_status == "TOOL"
+            || self
+                .entries
+                .iter()
+                .any(|e| matches!(e, TranscriptEntry::Assistant { streaming: true, .. }))
+    }
+
+    fn begin_turn(&mut self, phase: &'static str) {
+        self.agent_status = "THINKING".to_string();
+        self.turn_started_at.get_or_insert_with(Instant::now);
+        self.stream_phase = phase;
+        self.active_tool_name = None;
+    }
+
+    fn end_turn(&mut self, next_status: &str) {
+        self.agent_status = next_status.to_string();
+        self.turn_started_at = None;
+        self.active_tool_name = None;
+        self.stream_chars = 0;
+        self.finish_streaming_assistants();
+    }
+
+    fn active_elapsed_secs(&self) -> f64 {
+        if self.agent_status == "BOOTING" {
+            self.boot_started_at.elapsed().as_secs_f64()
+        } else {
+            self.turn_started_at
+                .map(|t| t.elapsed().as_secs_f64())
+                .unwrap_or(0.0)
         }
     }
 
@@ -486,11 +579,16 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
             match BridgeClient::start(resources.as_deref(), &home, &workspace).await {
                 Ok((bridge, rx)) => {
                     let mut history = Vec::new();
+                    let mut session_title: Option<String> = None;
                     let sid_res = if let Some(target) = resume {
                         bridge
                             .call("session/resume", json!({ "sessionId": target, "maxMessages": 80 }))
                             .await
                             .map(|val| {
+                                session_title = val
+                                    .get("title")
+                                    .and_then(Value::as_str)
+                                    .and_then(|s| clean_title_preview(s, 80));
                                 if let Some(h) = val.get("history").and_then(Value::as_array) {
                                     history = h.clone();
                                 }
@@ -504,6 +602,10 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
                                     .and_then(Value::as_str)
                                     .map(str::to_string)
                                 {
+                                    let list_title = listed
+                                        .pointer("/items/0/title")
+                                        .and_then(Value::as_str)
+                                        .and_then(|s| clean_title_preview(s, 80));
                                     bridge
                                         .call(
                                             "session/resume",
@@ -511,6 +613,11 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
                                         )
                                         .await
                                         .map(|val| {
+                                            session_title = val
+                                                .get("title")
+                                                .and_then(Value::as_str)
+                                                .and_then(|s| clean_title_preview(s, 80))
+                                                .or(list_title);
                                             if let Some(h) =
                                                 val.get("history").and_then(Value::as_array)
                                             {
@@ -583,6 +690,7 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
                                 bridge,
                                 rx,
                                 session_id,
+                                session_title,
                                 history,
                                 model,
                                 effort,
@@ -614,13 +722,14 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
             }
             Some(boot_msg) = boot_rx.recv() => {
                 match boot_msg {
-                    BootMessage::Ready { bridge, rx, session_id, history, model, effort } => {
+                    BootMessage::Ready { bridge, rx, session_id, session_title, history, model, effort } => {
                         state.bridge = Some(bridge);
                         bridge_rx = Some(rx);
                         state.session_id = Some(session_id.clone());
+                        state.session_title = session_title;
                         state.model = model;
                         state.effort = effort;
-                        state.agent_status = "IDLE".to_string();
+                        state.end_turn("IDLE");
                         state.entries.clear();
                         if history.is_empty() {
                             state.push_system(
@@ -629,7 +738,14 @@ pub async fn run_tui(args: &CliArgs, home: &Path, workspace: &Path) -> i32 {
                             );
                         } else {
                             hydrate_history(&mut state, &history);
-                            state.push_system(format!("Resumed session {session_id}."), false);
+                            if state.session_title.is_none() {
+                                state.session_title = first_user_title(&state.entries);
+                            }
+                            let label = state
+                                .session_title
+                                .as_deref()
+                                .unwrap_or(session_id.as_str());
+                            state.push_system(format!("Resumed session: {label}"), false);
                         }
                     }
                     BootMessage::Failed(err) => {
@@ -792,8 +908,7 @@ fn extract_tool_result_text(ev: &Value) -> String {
 fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
     match msg {
         BridgeIncoming::Disconnected(reason) => {
-            state.agent_status = "DISCONNECTED".to_string();
-            state.finish_streaming_assistants();
+            state.end_turn("DISCONNECTED");
             state.push_system(reason, true);
         }
         BridgeIncoming::ServerRequest { id, method, params } => match method.as_str() {
@@ -878,6 +993,9 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                         match chunk.get("type").and_then(Value::as_str) {
                             Some("reasoning-delta") => {
                                 if let Some(t) = chunk.get("text").and_then(Value::as_str) {
+                                    state.turn_started_at.get_or_insert_with(Instant::now);
+                                    state.stream_phase = "Reasoning";
+                                    state.stream_chars += t.chars().count();
                                     let idx = state.ensure_streaming_assistant();
                                     if let TranscriptEntry::Assistant { reasoning, .. } =
                                         &mut state.entries[idx]
@@ -889,6 +1007,9 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                             }
                             Some("text-delta") => {
                                 if let Some(t) = chunk.get("text").and_then(Value::as_str) {
+                                    state.turn_started_at.get_or_insert_with(Instant::now);
+                                    state.stream_phase = "Generating response";
+                                    state.stream_chars += t.chars().count();
                                     let idx = state.ensure_streaming_assistant();
                                     if let TranscriptEntry::Assistant { text, .. } =
                                         &mut state.entries[idx]
@@ -907,9 +1028,19 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                 "session.event" => {
                     let ev = &payload["data"];
                     match ev.get("type").and_then(Value::as_str) {
+                        Some("session/title") => {
+                            if let Some(t) = ev
+                                .pointer("/data/title")
+                                .and_then(Value::as_str)
+                                .and_then(|s| clean_title_preview(s, 80))
+                            {
+                                state.session_title = Some(t);
+                            }
+                        }
                         Some("tool/call") => {
                             state.finish_streaming_assistants();
                             state.agent_status = "TOOL".to_string();
+                            state.turn_started_at.get_or_insert_with(Instant::now);
                             let call_id = ev
                                 .pointer("/data/callId")
                                 .and_then(Value::as_str)
@@ -925,6 +1056,8 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                                 .and_then(Value::as_str)
                                 .unwrap_or("")
                                 .to_string();
+                            state.active_tool_name = Some(name.clone());
+                            state.stream_phase = "Running tool";
                             state.entries.push(TranscriptEntry::Tool {
                                 call_id,
                                 name,
@@ -957,6 +1090,8 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                                 };
                             }
                             state.agent_status = "THINKING".to_string();
+                            state.active_tool_name = None;
+                            state.stream_phase = "Thinking";
                             state.auto_scroll = true;
                         }
                         _ => {}
@@ -966,14 +1101,13 @@ fn handle_bridge_incoming(state: &mut AppState, msg: BridgeIncoming) {
                     let st = payload.get("status").and_then(Value::as_str).unwrap_or("");
                     if st == "running" {
                         state.agent_status = "THINKING".to_string();
+                        state.turn_started_at.get_or_insert_with(Instant::now);
                     } else if st == "idle" {
-                        state.agent_status = "IDLE".to_string();
-                        state.finish_streaming_assistants();
+                        state.end_turn("IDLE");
                     }
                 }
                 "session.error" => {
-                    state.agent_status = "ERROR".to_string();
-                    state.finish_streaming_assistants();
+                    state.end_turn("ERROR");
                     let msg = payload
                         .get("message")
                         .and_then(Value::as_str)
@@ -1022,6 +1156,29 @@ async fn handle_modal_key(state: &mut AppState, key: KeyEvent) {
         return;
     };
     match modal {
+        ActiveModal::Status(snap) => match key.code {
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') | KeyCode::Char('Q') => {}
+            KeyCode::Char('r') | KeyCode::Char('R') => {
+                if let Some(b) = state.bridge.clone() {
+                    match b.call("account/refresh", json!({})).await {
+                        Ok(val) => {
+                            let refreshed = build_status_snapshot(state, &val);
+                            state.modal = Some(ActiveModal::Status(refreshed));
+                        }
+                        Err(e) => {
+                            let mut updated = snap;
+                            updated.auth_error = Some(e);
+                            state.modal = Some(ActiveModal::Status(updated));
+                        }
+                    }
+                } else {
+                    state.modal = Some(ActiveModal::Status(snap));
+                }
+            }
+            _ => {
+                state.modal = Some(ActiveModal::Status(snap));
+            }
+        },
         ActiveModal::Help => {
             if matches!(
                 key.code,
@@ -1240,11 +1397,30 @@ async fn handle_modal_key(state: &mut AppState, key: KeyEvent) {
                         {
                             Ok(val) => {
                                 state.session_id = Some(item.id.clone());
+                                state.session_title = val
+                                    .get("title")
+                                    .and_then(Value::as_str)
+                                    .and_then(|s| clean_title_preview(s, 80))
+                                    .or_else(|| {
+                                        if item.blank {
+                                            None
+                                        } else {
+                                            Some(item.title.clone())
+                                        }
+                                    });
+                                state.end_turn("IDLE");
                                 state.entries.clear();
                                 if let Some(h) = val.get("history").and_then(Value::as_array) {
                                     hydrate_history(state, h);
                                 }
-                                state.push_system(format!("Resumed session {}", item.id), false);
+                                if state.session_title.is_none() {
+                                    state.session_title = first_user_title(&state.entries);
+                                }
+                                let label = state
+                                    .session_title
+                                    .as_deref()
+                                    .unwrap_or(item.id.as_str());
+                                state.push_system(format!("Resumed session: {label}"), false);
                             }
                             Err(err) => {
                                 state.push_system(format!("Failed resuming session: {err}"), true);
@@ -1818,6 +1994,10 @@ async fn submit_input(state: &mut AppState, text: String) {
                         Ok(val) => {
                             if let Some(sid) = val.get("sessionId").and_then(Value::as_str) {
                                 state.session_id = Some(sid.to_string());
+                                state.session_title = None;
+                                state.turn_started_at = None;
+                                state.active_tool_name = None;
+                                state.stream_chars = 0;
                                 state.entries.clear();
                                 state.push_system(format!("Started new session {sid}"), false);
                             }
@@ -1836,11 +2016,20 @@ async fn submit_input(state: &mut AppState, text: String) {
                         {
                             Ok(val) => {
                                 state.session_id = Some(rest.to_string());
+                                state.session_title = val
+                                    .get("title")
+                                    .and_then(Value::as_str)
+                                    .and_then(|s| clean_title_preview(s, 80));
+                                state.end_turn("IDLE");
                                 state.entries.clear();
                                 if let Some(h) = val.get("history").and_then(Value::as_array) {
                                     hydrate_history(state, h);
                                 }
-                                state.push_system(format!("Resumed {rest}"), false);
+                                if state.session_title.is_none() {
+                                    state.session_title = first_user_title(&state.entries);
+                                }
+                                let label = state.session_title.as_deref().unwrap_or(rest);
+                                state.push_system(format!("Resumed session: {label}"), false);
                             }
                             Err(e) => state.push_system(format!("Resume failed: {e}"), true),
                         }
@@ -1860,17 +2049,27 @@ async fn submit_input(state: &mut AppState, text: String) {
                                                 .get("sessionId")
                                                 .and_then(Value::as_str)?
                                                 .to_string();
-                                            let title = item
-                                                .get("title")
-                                                .and_then(Value::as_str)
-                                                .unwrap_or("(untitled)")
-                                                .to_string();
+                                            let title = extract_session_title_from_value(item);
                                             let cwd = item
                                                 .get("cwd")
                                                 .and_then(Value::as_str)
                                                 .unwrap_or("")
                                                 .to_string();
-                                            Some(SessionItem { id, title, cwd })
+                                            let updated_at = item
+                                                .get("updatedAt")
+                                                .or_else(|| item.get("createdAt"))
+                                                .and_then(Value::as_u64);
+                                            let blank = item
+                                                .get("blank")
+                                                .and_then(Value::as_bool)
+                                                .unwrap_or(false);
+                                            Some(SessionItem {
+                                                id,
+                                                title,
+                                                cwd,
+                                                updated_at,
+                                                blank,
+                                            })
                                         })
                                         .collect::<Vec<_>>()
                                 })
@@ -2042,21 +2241,20 @@ async fn submit_input(state: &mut AppState, text: String) {
                 return;
             }
             "/status" => {
-                if let Some(ref b) = state.bridge {
-                    match b.call("account/status", json!({})).await {
-                        Ok(val) => state.push_system(
-                            format!(
-                                "Home: {} | Session: {} | Model: {} ({}) | Auth: {}",
-                                state.home.display(),
-                                state.session_id.as_deref().unwrap_or("-"),
-                                state.model,
-                                state.effort,
-                                val
-                            ),
-                            false,
-                        ),
+                if state.bridge.is_some() {
+                    match fetch_status_snapshot(state).await {
+                        Ok(snap) => state.modal = Some(ActiveModal::Status(snap)),
                         Err(e) => state.push_system(format!("Status check failed: {e}"), true),
                     }
+                } else {
+                    let local_auth = json!({
+                        "status": "booting",
+                        "hasKey": false,
+                    });
+                    state.modal = Some(ActiveModal::Status(build_status_snapshot(
+                        state,
+                        &local_auth,
+                    )));
                 }
                 return;
             }
@@ -2087,7 +2285,12 @@ async fn submit_input(state: &mut AppState, text: String) {
     };
 
     if !text.starts_with('/') {
+        if state.session_title.is_none() {
+            state.session_title = clean_title_preview(&text, 56);
+        }
         state.entries.push(TranscriptEntry::User { text: text.clone() });
+        state.stream_chars = 0;
+        state.begin_turn("Thinking");
         state.auto_scroll = true;
     }
 
@@ -2125,14 +2328,325 @@ async fn submit_input(state: &mut AppState, text: String) {
             }
         }
         Err(err) => {
+            if !text.starts_with('/') {
+                state.end_turn("IDLE");
+            }
             state.push_system(format!("Prompt error: {err}"), true);
         }
     }
 }
 
+fn clean_title_preview(raw: &str, max_chars: usize) -> Option<String> {
+    let mut cleaned = String::with_capacity(raw.len());
+    let mut prev_space = true;
+    for ch in raw.chars() {
+        let is_ws = ch.is_whitespace() || ch.is_control();
+        if is_ws {
+            if !prev_space {
+                cleaned.push(' ');
+                prev_space = true;
+            }
+        } else {
+            cleaned.push(ch);
+            prev_space = false;
+        }
+    }
+    let trimmed = cleaned.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= max_chars {
+        Some(trimmed.to_string())
+    } else {
+        let budget = max_chars.saturating_sub(3).max(1);
+        let prefix: String = chars.into_iter().take(budget).collect();
+        Some(format!("{}...", prefix.trim_end()))
+    }
+}
+
+fn short_session_id(id: &str) -> String {
+    let trimmed = id.trim();
+    if trimmed.is_empty() {
+        return "-".to_string();
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= 10 {
+        trimmed.to_string()
+    } else {
+        chars.into_iter().take(8).collect()
+    }
+}
+
+fn short_session_label(id: &str) -> String {
+    let short = short_session_id(id);
+    if short == "-" {
+        "Session".to_string()
+    } else {
+        format!("Session {short}")
+    }
+}
+
+fn extract_session_title_from_value(item: &Value) -> String {
+    if let Some(t) = item
+        .get("title")
+        .and_then(Value::as_str)
+        .and_then(|s| clean_title_preview(s, 80))
+    {
+        return t;
+    }
+    if let Some(t) = item
+        .pointer("/projections/values/title")
+        .and_then(Value::as_str)
+        .and_then(|s| clean_title_preview(s, 80))
+    {
+        return t;
+    }
+    if item.get("blank").and_then(Value::as_bool) == Some(true) {
+        return "New session".to_string();
+    }
+    let id = item.get("sessionId").and_then(Value::as_str).unwrap_or("");
+    short_session_label(id)
+}
+
+fn first_user_title(entries: &[TranscriptEntry]) -> Option<String> {
+    for entry in entries {
+        if let TranscriptEntry::User { text } = entry {
+            if let Some(title) = clean_title_preview(text, 56) {
+                return Some(title);
+            }
+        }
+    }
+    None
+}
+
+fn now_epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn format_relative_age(ts_raw: u64, now_ms: u64) -> String {
+    let ts_ms = if ts_raw < 10_000_000_000 {
+        ts_raw.saturating_mul(1000)
+    } else {
+        ts_raw
+    };
+    if ts_ms == 0 || now_ms <= ts_ms {
+        return "just now".to_string();
+    }
+    let secs = (now_ms - ts_ms) / 1000;
+    if secs < 60 {
+        "just now".to_string()
+    } else if secs < 3600 {
+        format!("{}m ago", secs / 60)
+    } else if secs < 86_400 {
+        format!("{}h ago", secs / 3600)
+    } else {
+        format!("{}d ago", secs / 86_400)
+    }
+}
+
+fn format_compact_count(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}K", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
+    }
+}
+
+fn short_path_tail(path: &str, max_chars: usize) -> String {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return "-".to_string();
+    }
+    let chars: Vec<char> = trimmed.chars().collect();
+    if chars.len() <= max_chars {
+        trimmed.to_string()
+    } else {
+        let keep = max_chars.saturating_sub(3).max(1);
+        let tail: String = chars[chars.len() - keep..].iter().collect();
+        format!("...{tail}")
+    }
+}
+
+fn build_status_snapshot(state: &AppState, auth_val: &Value) -> StatusSnapshot {
+    let auth_status = auth_val
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown")
+        .to_string();
+    let has_key = auth_val
+        .get("hasKey")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let stale = auth_val
+        .get("stale")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let auth_error = auth_val
+        .get("error")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let checked_at = auth_val
+        .get("checkedAt")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+
+    let acct = auth_val.get("account");
+    let account_id = acct
+        .and_then(|a| a.get("accountId").or_else(|| a.get("account_id")))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let plan = acct
+        .and_then(|a| a.pointer("/subscription/plan"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let sub_state = acct
+        .and_then(|a| a.pointer("/subscription/state"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let credits_available = acct
+        .and_then(|a| a.pointer("/balance/available"))
+        .and_then(Value::as_f64);
+    let credits_reserved = acct
+        .and_then(|a| a.pointer("/balance/reserved"))
+        .and_then(Value::as_f64);
+    let credits_unit = acct
+        .and_then(|a| a.pointer("/balance/unit"))
+        .and_then(Value::as_str)
+        .unwrap_or("credits")
+        .to_string();
+    let usd_per_credit = acct
+        .and_then(|a| a.pointer("/balance/usdPerCredit").or_else(|| a.pointer("/balance/usd_per_credit")))
+        .and_then(Value::as_f64);
+    let api_access = acct
+        .and_then(|a| a.pointer("/access/apiAccess").or_else(|| a.pointer("/access/api_access")))
+        .and_then(Value::as_bool);
+    let can_start_request = acct
+        .and_then(|a| a.pointer("/access/canStartRequest").or_else(|| a.pointer("/access/can_start_request")))
+        .and_then(Value::as_bool);
+    let access_reason = acct
+        .and_then(|a| a.pointer("/access/reason"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let requests_count = acct
+        .and_then(|a| a.pointer("/usage/requests"))
+        .and_then(Value::as_u64);
+    let tokens_in = acct
+        .and_then(|a| a.pointer("/usage/tokensIn").or_else(|| a.pointer("/usage/tokens_in")))
+        .and_then(Value::as_u64);
+    let tokens_out = acct
+        .and_then(|a| a.pointer("/usage/tokensOut").or_else(|| a.pointer("/usage/tokens_out")))
+        .and_then(Value::as_u64);
+    let tokens_cached = acct
+        .and_then(|a| a.pointer("/usage/tokensCached").or_else(|| a.pointer("/usage/tokens_cached")))
+        .and_then(Value::as_u64);
+
+    let mut user_turns = 0usize;
+    let mut assistant_turns = 0usize;
+    let mut tool_calls = 0usize;
+    for entry in &state.entries {
+        match entry {
+            TranscriptEntry::User { .. } => user_turns += 1,
+            TranscriptEntry::Assistant { .. } => assistant_turns += 1,
+            TranscriptEntry::Tool { .. } => tool_calls += 1,
+            TranscriptEntry::System { .. } => {}
+        }
+    }
+
+    let db_path = state.home.join("memory").join("memory.sqlite");
+    let memory_stats = if db_path.exists() {
+        MemoryStore::open(&db_path)
+            .ok()
+            .and_then(|s| s.status().ok())
+            .map(|st| (st.total as usize, st.global as usize, st.project as usize))
+    } else {
+        None
+    };
+
+    let session_id = state.session_id.clone().unwrap_or_else(|| "-".to_string());
+    let session_title = state
+        .session_title
+        .clone()
+        .unwrap_or_else(|| {
+            if user_turns == 0 {
+                "New session".to_string()
+            } else {
+                short_session_label(&session_id)
+            }
+        });
+
+    StatusSnapshot {
+        auth_status,
+        has_key,
+        account_id,
+        plan,
+        sub_state,
+        credits_available,
+        credits_reserved,
+        credits_unit,
+        usd_per_credit,
+        api_access,
+        can_start_request,
+        access_reason,
+        requests_count,
+        tokens_in,
+        tokens_out,
+        tokens_cached,
+        checked_at,
+        stale,
+        auth_error,
+        session_id,
+        session_title,
+        cwd: state.cwd.to_string_lossy().into_owned(),
+        agent_status: state.agent_status.clone(),
+        user_turns,
+        assistant_turns,
+        tool_calls,
+        model: state.model.clone(),
+        effort: state.effort.clone(),
+        permission: state.permission.clone(),
+        home_dir: state.home.to_string_lossy().into_owned(),
+        cli_version: env!("CARGO_PKG_VERSION").to_string(),
+        memory_stats,
+    }
+}
+
+async fn fetch_status_snapshot(state: &mut AppState) -> Result<StatusSnapshot, String> {
+    let bridge = state
+        .bridge
+        .clone()
+        .ok_or_else(|| "Agent runtime is not ready yet.".to_string())?;
+    let mut auth_val = bridge.call("account/status", json!({})).await?;
+    let needs_refresh = auth_val.get("status").and_then(Value::as_str) == Some("unverified")
+        || (auth_val.get("hasKey").and_then(Value::as_bool) == Some(true)
+            && auth_val.get("account").map(Value::is_null).unwrap_or(true));
+    if needs_refresh {
+        if let Ok(refreshed) = bridge.call("account/refresh", json!({})).await {
+            auth_val = refreshed;
+        }
+    }
+    if let Some(sid) = state.session_id.clone() {
+        if let Ok(perms) = bridge
+            .call("session/permissions", json!({ "sessionId": sid }))
+            .await
+        {
+            if let Some(current) = perms.get("current").and_then(Value::as_str) {
+                state.permission = current.to_string();
+            }
+        }
+    }
+    Ok(build_status_snapshot(state, &auth_val))
+}
+
 fn build_transcript_lines(state: &AppState, width: usize) -> Vec<Line<'static>> {
     let mut lines: Vec<Line<'static>> = Vec::new();
-    let spinner = ["|", "/", "-", "\\"][state.spinner_tick % 4];
+    let spinner = BRAILLE_SPINNER[state.spinner_tick % BRAILLE_SPINNER.len()];
+    let wave = ACTIVITY_WAVE[(state.spinner_tick / 2) % ACTIVITY_WAVE.len()];
 
     for entry in &state.entries {
         match entry {
@@ -2156,7 +2670,7 @@ fn build_transcript_lines(state: &AppState, width: usize) -> Vec<Line<'static>> 
             TranscriptEntry::Assistant {
                 reasoning,
                 text,
-                streaming,
+                streaming: _,
             } => {
                 lines.push(Line::from(""));
                 if !reasoning.is_empty() {
@@ -2184,12 +2698,6 @@ fn build_transcript_lines(state: &AppState, width: usize) -> Vec<Line<'static>> 
                 }
                 if !text.is_empty() {
                     lines.extend(render_markdown_lines(text, width));
-                }
-                if *streaming {
-                    lines.push(Line::from(Span::styled(
-                        format!("  {spinner} streaming"),
-                        Style::default().fg(ACCENT_BLUE),
-                    )));
                 }
             }
             TranscriptEntry::Tool {
@@ -2249,6 +2757,57 @@ fn build_transcript_lines(state: &AppState, width: usize) -> Vec<Line<'static>> 
         }
     }
 
+    if state.agent_status == "BOOTING" || state.is_generating() {
+        let elapsed = state.active_elapsed_secs();
+        let label = if state.agent_status == "BOOTING" {
+            "Starting GhostMetal runtime...".to_string()
+        } else if state.agent_status == "TOOL" {
+            let tool = state.active_tool_name.as_deref().unwrap_or("tool");
+            format!("Running {tool}...")
+        } else {
+            let phase = match state.entries.last() {
+                Some(TranscriptEntry::Assistant {
+                    streaming: true,
+                    text,
+                    reasoning,
+                }) => {
+                    if !text.is_empty() {
+                        "Generating response"
+                    } else if !reasoning.is_empty() {
+                        "Reasoning"
+                    } else {
+                        state.stream_phase
+                    }
+                }
+                _ => state.stream_phase,
+            };
+            format!("{phase}...")
+        };
+        let mut spans = vec![
+            Span::styled(
+                format!("  {spinner} {wave}  "),
+                Style::default()
+                    .fg(ACCENT_BLUE)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                label,
+                Style::default()
+                    .fg(FG_PRIMARY)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(format!("  {elapsed:.1}s"), Style::default().fg(FG_MUTED)),
+        ];
+        if state.stream_chars > 0 && state.agent_status != "BOOTING" {
+            spans.push(Span::styled(
+                format!("  ·  {} chars", state.stream_chars),
+                Style::default().fg(FG_DIM),
+            ));
+        }
+        lines.push(Line::from(""));
+        lines.push(Line::from(spans));
+    }
+
     if lines.is_empty() {
         lines.push(Line::from(Span::styled(
             "  GhostMetal CLI ready.",
@@ -2276,12 +2835,19 @@ fn draw_ui(f: &mut ratatui::Frame<'_>, state: &mut AppState) {
         .split(area);
 
     // 1. Header bar
+    let spinner = BRAILLE_SPINNER[state.spinner_tick % BRAILLE_SPINNER.len()];
+    let is_active = matches!(state.agent_status.as_str(), "BOOTING" | "THINKING" | "TOOL");
     let status_color = match state.agent_status.as_str() {
         "IDLE" => COLOR_OK,
-        "THINKING" | "TOOL" => ACCENT_BLUE,
+        "BOOTING" | "THINKING" | "TOOL" => ACCENT_BLUE,
         "APPROVAL" | "QUESTION" => COLOR_WARN,
         "ERROR" | "DISCONNECTED" => COLOR_ERR,
         _ => FG_MUTED,
+    };
+    let status_label = if is_active {
+        format!("{spinner} {} {:.1}s", state.agent_status, state.active_elapsed_secs())
+    } else {
+        state.agent_status.clone()
     };
     let cwd_str = state.cwd.to_string_lossy();
     let header = Paragraph::new(Line::from(vec![
@@ -2296,7 +2862,7 @@ fn draw_ui(f: &mut ratatui::Frame<'_>, state: &mut AppState) {
         Span::styled(&state.model, Style::default().fg(FG_PRIMARY).add_modifier(Modifier::BOLD)),
         Span::styled(format!(" ({})  |  ", state.effort), Style::default().fg(FG_MUTED)),
         Span::styled(format!("perm:{}  |  ", state.permission), Style::default().fg(FG_MUTED)),
-        Span::styled(&state.agent_status, Style::default().fg(status_color).add_modifier(Modifier::BOLD)),
+        Span::styled(status_label, Style::default().fg(status_color).add_modifier(Modifier::BOLD)),
         Span::styled(format!("  |  {cwd_str}"), Style::default().fg(FG_DIM)),
     ]))
     .block(
@@ -2330,12 +2896,17 @@ fn draw_ui(f: &mut ratatui::Frame<'_>, state: &mut AppState) {
     f.render_widget(transcript, chunks[1]);
 
     // 3. Composer box
+    let composer_title = if state.is_generating() {
+        " Prompt · Esc/Ctrl+C to stop "
+    } else {
+        " Prompt "
+    };
     let composer = Paragraph::new(state.input.as_str())
         .wrap(Wrap { trim: false })
         .style(Style::default().fg(FG_PRIMARY).bg(BG_PANEL))
         .block(
             Block::default()
-                .title(Span::styled(" Prompt ", Style::default().fg(FG_MUTED)))
+                .title(Span::styled(composer_title, Style::default().fg(FG_MUTED)))
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(ACCENT_BLUE))
                 .style(Style::default().bg(BG_PANEL)),
@@ -2558,8 +3129,9 @@ fn draw_modal(f: &mut ratatui::Frame<'_>, modal: &ActiveModal, area: Rect) {
             f.render_widget(list, rect);
         }
         ActiveModal::SessionPicker { items, selected } => {
-            let rect = centered_rect(76, (items.len() as u16 + 4).clamp(8, 20), area);
+            let rect = centered_rect(78, (items.len() as u16 + 4).clamp(8, 20), area);
             f.render_widget(Clear, rect);
+            let now_ms = now_epoch_ms();
             let rows: Vec<ListItem<'static>> = items
                 .iter()
                 .enumerate()
@@ -2569,8 +3141,14 @@ fn draw_modal(f: &mut ratatui::Frame<'_>, modal: &ActiveModal, area: Rect) {
                     } else {
                         Style::default().fg(FG_BODY)
                     };
+                    let age = s
+                        .updated_at
+                        .map(|ts| format_relative_age(ts, now_ms))
+                        .unwrap_or_else(|| "-".to_string());
+                    let short_id = short_session_id(&s.id);
+                    let cwd_short = short_path_tail(&s.cwd, 28);
                     ListItem::new(Line::from(Span::styled(
-                        format!(" {}  |  {}  ({}) ", s.title, s.id, s.cwd),
+                        format!(" {}  ·  {age}  ·  {short_id}  ({cwd_short}) ", s.title),
                         st,
                     )))
                 })
@@ -2777,6 +3355,167 @@ fn draw_modal(f: &mut ratatui::Frame<'_>, modal: &ActiveModal, area: Rect) {
                 f.render_widget(list, rect);
             }
         }
+        ActiveModal::Status(snap) => {
+            let rect = centered_rect(78, 23, area);
+            f.render_widget(Clear, rect);
+
+            let (badge_text, badge_color) = match snap.auth_status.as_str() {
+                "ready" => {
+                    if snap.stale {
+                        ("● Authenticated (stale)", COLOR_WARN)
+                    } else {
+                        ("● Authenticated", COLOR_OK)
+                    }
+                }
+                "signed-out" => ("○ Signed out", FG_MUTED),
+                "invalid-key" => ("× Invalid key", COLOR_ERR),
+                "unverified" => ("○ Unverified", COLOR_WARN),
+                "booting" => ("● Booting", ACCENT_BLUE),
+                "unavailable" => ("× Service unavailable", COLOR_ERR),
+                _ => ("○ Unknown", FG_MUTED),
+            };
+
+            let kv = |label: &'static str, value: String, value_color| {
+                Line::from(vec![
+                    Span::styled(format!("   {label:<12}"), Style::default().fg(FG_MUTED)),
+                    Span::styled(value, Style::default().fg(value_color)),
+                ])
+            };
+
+            let mut lines = vec![
+                Line::from(Span::styled(
+                    " Account",
+                    Style::default()
+                        .fg(ACCENT_BLUE)
+                        .add_modifier(Modifier::BOLD),
+                )),
+                kv("State", badge_text.to_string(), badge_color),
+            ];
+            if let Some(ref acct_id) = snap.account_id {
+                lines.push(kv("Account ID", acct_id.clone(), FG_PRIMARY));
+            } else if snap.auth_status == "signed-out" {
+                lines.push(kv("Action", "Run `gm login` in your terminal shell".to_string(), FG_BODY));
+            } else if snap.has_key && snap.auth_status == "unverified" {
+                lines.push(kv("Key", "Stored in OS keyring (press R to refresh)".to_string(), FG_BODY));
+            }
+            if let Some(ref plan) = snap.plan {
+                let plan_val = match snap.sub_state.as_deref() {
+                    Some(st) if !st.is_empty() => format!("{plan} ({st})"),
+                    _ => plan.clone(),
+                };
+                lines.push(kv("Plan", plan_val, FG_PRIMARY));
+            }
+            if let Some(avail) = snap.credits_available {
+                let mut bal = format!("{avail:.4} {}", snap.credits_unit);
+                if let Some(rate) = snap.usd_per_credit {
+                    bal.push_str(&format!(" (~${:.2})", avail * rate));
+                }
+                if let Some(res) = snap.credits_reserved {
+                    if res > 0.0 {
+                        bal.push_str(&format!("  ·  reserved {res:.4}"));
+                    }
+                }
+                lines.push(kv("Balance", bal, FG_PRIMARY));
+            }
+            if snap.requests_count.is_some() || snap.tokens_in.is_some() || snap.tokens_out.is_some() {
+                let req = snap
+                    .requests_count
+                    .map(format_compact_count)
+                    .unwrap_or_else(|| "-".to_string());
+                let t_in = snap
+                    .tokens_in
+                    .map(format_compact_count)
+                    .unwrap_or_else(|| "0".to_string());
+                let t_out = snap
+                    .tokens_out
+                    .map(format_compact_count)
+                    .unwrap_or_else(|| "0".to_string());
+                let t_cached = snap
+                    .tokens_cached
+                    .map(|c| format!(", {} cached", format_compact_count(c)))
+                    .unwrap_or_default();
+                lines.push(kv(
+                    "Usage",
+                    format!("{req} req  ·  {t_in} in / {t_out} out{t_cached}"),
+                    FG_BODY,
+                ));
+            }
+            if let Some(api_ok) = snap.api_access {
+                let (text, color) = if api_ok && snap.can_start_request != Some(false) {
+                    ("API enabled".to_string(), COLOR_OK)
+                } else {
+                    let reason = snap.access_reason.as_deref().unwrap_or("restricted");
+                    (format!("Blocked ({reason})"), COLOR_ERR)
+                };
+                lines.push(kv("Access", text, color));
+            }
+            if let Some(ref err) = snap.auth_error {
+                lines.push(kv("Error", err.clone(), COLOR_ERR));
+            }
+            if let Some(ref checked) = snap.checked_at {
+                lines.push(kv("Checked", checked.clone(), FG_DIM));
+            }
+
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                " Session",
+                Style::default()
+                    .fg(ACCENT_BLUE)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            lines.push(kv("Title", short_path_tail(&snap.session_title, 54), FG_PRIMARY));
+            lines.push(kv("Session ID", snap.session_id.clone(), FG_BODY));
+            lines.push(kv("Workspace", short_path_tail(&snap.cwd, 54), FG_BODY));
+            lines.push(kv(
+                "Activity",
+                format!(
+                    "{} prompts · {} replies · {} tools · {}",
+                    snap.user_turns, snap.assistant_turns, snap.tool_calls, snap.agent_status
+                ),
+                FG_BODY,
+            ));
+
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                " Model & Policy",
+                Style::default()
+                    .fg(ACCENT_BLUE)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            lines.push(kv("Model", format!("{} ({})", snap.model, snap.effort), FG_PRIMARY));
+            lines.push(kv("Permission", snap.permission.clone(), FG_BODY));
+
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                " Runtime",
+                Style::default()
+                    .fg(ACCENT_BLUE)
+                    .add_modifier(Modifier::BOLD),
+            )));
+            lines.push(kv("CLI", format!("gm v{}", snap.cli_version), FG_BODY));
+            lines.push(kv("Home", short_path_tail(&snap.home_dir, 54), FG_DIM));
+            let mem_text = match snap.memory_stats {
+                Some((total, global, project)) => {
+                    format!("{total} ({global} global, {project} project)")
+                }
+                None => "none".to_string(),
+            };
+            lines.push(kv("Memory", mem_text, FG_BODY));
+            lines.push(Line::from(""));
+            lines.push(Line::from(Span::styled(
+                " [R] Refresh    [Esc / Enter / Q] Close",
+                Style::default().fg(FG_MUTED),
+            )));
+
+            let p = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+                Block::default()
+                    .title(" GhostMetal Status ")
+                    .borders(Borders::ALL)
+                    .border_style(Style::default().fg(ACCENT_BLUE))
+                    .style(Style::default().bg(BG_MODAL)),
+            );
+            f.render_widget(p, rect);
+        }
         ActiveModal::Help => {
             let rect = centered_rect(72, 18, area);
             f.render_widget(Clear, rect);
@@ -2968,5 +3707,95 @@ mod tests {
             extract_command_summary(&fallback, "/compact"),
             ("Executed /compact.".to_string(), false)
         );
+    }
+
+    #[test]
+    fn extract_session_title_reads_top_level_and_projection_title() {
+        let top = json!({ "sessionId": "abc12345-6789", "title": "  Fix   login bug \n" });
+        assert_eq!(extract_session_title_from_value(&top), "Fix login bug");
+
+        let proj = json!({
+            "sessionId": "def12345-6789",
+            "projections": { "values": { "title": "Refactor TUI spinner" } }
+        });
+        assert_eq!(extract_session_title_from_value(&proj), "Refactor TUI spinner");
+
+        let blank = json!({ "sessionId": "ghi12345-6789", "blank": true });
+        assert_eq!(extract_session_title_from_value(&blank), "New session");
+
+        let fallback = json!({ "sessionId": "jkl12345-6789", "blank": false });
+        assert_eq!(extract_session_title_from_value(&fallback), "Session jkl12345");
+    }
+
+    #[test]
+    fn activity_animation_renders_immediately_when_thinking_and_advances_frames() {
+        let mut state = test_state();
+        state.entries.clear();
+        state.begin_turn("Thinking");
+
+        let lines_f0 = build_transcript_lines(&state, 80);
+        let text_f0: String = lines_f0
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text_f0.contains(BRAILLE_SPINNER[0]));
+        assert!(text_f0.contains("Thinking..."));
+
+        state.spinner_tick = 1;
+        let lines_f1 = build_transcript_lines(&state, 80);
+        let text_f1: String = lines_f1
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(text_f1.contains(BRAILLE_SPINNER[1]));
+        assert_ne!(text_f0, text_f1);
+
+        state.end_turn("IDLE");
+        let lines_idle = build_transcript_lines(&state, 80);
+        let text_idle: String = lines_idle
+            .iter()
+            .map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!text_idle.contains("Thinking..."));
+    }
+
+    #[tokio::test]
+    async fn status_modal_parses_account_snapshot_and_handles_close() {
+        let mut state = test_state();
+        state.session_id = Some("sess-42".to_string());
+        state.session_title = Some("Polish CLI status".to_string());
+        state.entries.push(TranscriptEntry::User { text: "hi".into() });
+        let auth_val = json!({
+            "status": "ready",
+            "hasKey": true,
+            "stale": false,
+            "checkedAt": "2026-12-23T11:30:00Z",
+            "account": {
+                "accountId": "acct_123",
+                "subscription": { "plan": "pro", "state": "active" },
+                "balance": { "available": 12.5, "reserved": 0.25, "unit": "credits", "usdPerCredit": 1.0 },
+                "access": { "apiAccess": true, "canStartRequest": true },
+                "usage": { "requests": 42, "tokensIn": 12500, "tokensOut": 3400, "tokensCached": 8000 }
+            }
+        });
+        let snap = build_status_snapshot(&state, &auth_val);
+        assert_eq!(snap.auth_status, "ready");
+        assert_eq!(snap.account_id.as_deref(), Some("acct_123"));
+        assert_eq!(snap.plan.as_deref(), Some("pro"));
+        assert_eq!(snap.credits_available, Some(12.5));
+        assert_eq!(snap.requests_count, Some(42));
+        assert_eq!(snap.tokens_in, Some(12500));
+        assert_eq!(snap.session_title, "Polish CLI status");
+        assert_eq!(snap.user_turns, 1);
+
+        state.modal = Some(ActiveModal::Status(snap));
+        handle_modal_key(&mut state, key(KeyCode::Char('x'))).await;
+        assert!(matches!(state.modal, Some(ActiveModal::Status(_))));
+
+        handle_modal_key(&mut state, key(KeyCode::Char('q'))).await;
+        assert!(state.modal.is_none());
     }
 }

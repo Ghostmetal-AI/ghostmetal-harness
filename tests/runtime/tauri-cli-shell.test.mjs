@@ -9,7 +9,13 @@ import { existsSync } from 'node:fs';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sanitizedChildEnv } from '../../plugins/ghostmetal-assurance/security.mjs';
-import { resolveBuiltinCommandLine } from '../../scripts/tauri/cli-bridge-plugin.mjs';
+import {
+  cleanSessionTitle,
+  extractFirstUserMessageText,
+  extractLoggedSessionTitle,
+  resolveBuiltinCommandLine,
+  resolveSessionTitle,
+} from '../../scripts/tauri/cli-bridge-plugin.mjs';
 import { stageTauriResources } from '../../scripts/tauri/stage-resources.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -31,6 +37,42 @@ test('resolveBuiltinCommandLine resolves bare and parameterized slash commands',
   assert.equal(resolveBuiltinCommandLine('/goal pause', descriptors), '/goal pause');
   assert.equal(resolveBuiltinCommandLine('/nonexistent-cmd', descriptors), undefined);
   assert.equal(resolveBuiltinCommandLine('plain prompt', descriptors), undefined);
+});
+
+test('session title helpers extract projection, logged, and first-prompt titles cleanly', () => {
+  assert.equal(cleanSessionTitle('  hello\n\tworld\u0007  ', 64), 'hello world');
+  assert.equal(cleanSessionTitle('   \n  ', 64), null);
+  assert.equal(cleanSessionTitle('abcdefghij', 8), 'abcde...');
+
+  assert.equal(resolveSessionTitle({ title: '  Top level title  ' }), 'Top level title');
+  assert.equal(
+    resolveSessionTitle({ projections: { values: { title: 'Projected title' } } }),
+    'Projected title',
+  );
+  assert.equal(
+    resolveSessionTitle({ projections: { values: { sessionTitle: { title: 'Nested title' } } } }),
+    'Nested title',
+  );
+  assert.equal(
+    resolveSessionTitle({ projections: { values: { titleInput: { first: { text: 'First input fallback' } } } } }),
+    'First input fallback',
+  );
+  assert.equal(resolveSessionTitle({ sessionId: 'abc', blank: false }), null);
+
+  assert.equal(
+    extractLoggedSessionTitle([
+      { event: { type: 'session/title', data: { title: 'Old title' } } },
+      { event: { type: 'session/title', data: { title: 'Latest title' } } },
+    ]),
+    'Latest title',
+  );
+  assert.equal(
+    extractFirstUserMessageText([
+      { event: { type: 'user/message', data: { source: { kind: 'system' }, content: [{ type: 'text', text: 'Skip me' }] } } },
+      { event: { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'Build a   fast CLI' }] } } },
+    ]),
+    'Build a fast CLI',
+  );
 });
 
 test('sanitizedChildEnv strips GM_CLI_BRIDGE_TOKEN along with sidecar and RPC tokens', () => {

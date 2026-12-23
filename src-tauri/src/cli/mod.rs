@@ -67,7 +67,7 @@ pub async fn run_cli(args: CliArgs) -> i32 {
                 1
             }
         },
-        Some(CliCommand::Status) => match account::run_status(&home).await {
+        Some(CliCommand::Status) => match account::run_status(&home, args.json).await {
             Ok(()) => 0,
             Err(err) => {
                 eprintln!("gm status: {err}");
@@ -146,7 +146,18 @@ pub async fn run_cli(args: CliArgs) -> i32 {
                         } else {
                             for item in items {
                                 let id = item.get("sessionId").and_then(|v| v.as_str()).unwrap_or("-");
-                                let title = item.get("title").and_then(|v| v.as_str()).unwrap_or("(untitled)");
+                                let raw_title = item
+                                    .get("title")
+                                    .and_then(|v| v.as_str())
+                                    .or_else(|| item.pointer("/projections/values/title").and_then(|v| v.as_str()))
+                                    .map(str::trim)
+                                    .filter(|s| !s.is_empty());
+                                let is_blank = item.get("blank").and_then(|v| v.as_bool()) == Some(true);
+                                let title = match raw_title {
+                                    Some(t) => t,
+                                    None if is_blank => "New session",
+                                    None => "(no messages)",
+                                };
                                 let cwd = item.get("cwd").and_then(|v| v.as_str()).unwrap_or("");
                                 println!("{id}  {title}  [{cwd}]");
                             }
