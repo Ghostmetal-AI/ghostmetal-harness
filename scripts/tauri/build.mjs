@@ -2044,7 +2044,7 @@ export async function buildTauriRelease({
           ...cli.prefixArgs,
           'build',
           '--bundles',
-          'dmg',
+          'app',
           ...(rustTarget ? ['--target', rustTarget] : []),
           '--ci',
           '--config',
@@ -2053,23 +2053,47 @@ export async function buildTauriRelease({
         {
           cwd: TAURI_DIR,
           env: cargoEnv,
-          label: rustTarget ? `tauri build --bundles dmg --target ${rustTarget}` : 'tauri build --bundles dmg',
+          label: rustTarget ? `tauri build --bundles app --target ${rustTarget}` : 'tauri build --bundles app',
         },
       );
 
-      const dmgDir = path.join(cargoReleaseDir, 'bundle/dmg');
-      if (existsSync(dmgDir)) {
-        for (const entry of await fs.readdir(dmgDir, { withFileTypes: true })) {
-          if (!entry.isFile() || !/\.dmg$/i.test(entry.name)) continue;
-          const srcDmg = path.join(dmgDir, entry.name);
-          const dstDmg = path.join(releaseDir, entry.name);
-          await fs.copyFile(srcDmg, dstDmg);
-          const sha = await sha256File(dstDmg);
-          dmgBundles.push({ file: entry.name, sha256: sha, bytes: (await fs.stat(dstDmg)).size });
-          checksumEntries.push({ file: entry.name, sha256: sha });
-        }
+      // Package the DMG directly with hdiutil create to avoid bundle_dmg.sh DiskArbitration detach races.
+      const tauriConf = JSON.parse(await fs.readFile(path.join(TAURI_DIR, 'tauri.conf.json'), 'utf8'));
+      const productName = tauriConf.productName || 'GhostMetal';
+      const appVersion = tauriConf.version || '0.0.0';
+      const srcAppPath = path.join(cargoReleaseDir, 'bundle/macos', `${productName}.app`);
+      if (!existsSync(srcAppPath)) {
+        throw new Error(`TAURI_MACOS_APP_BUNDLE_MISSING: ${srcAppPath}`);
       }
-      dmgStatus = dmgBundles.length > 0 ? 'built' : 'completed_no_dmg';
+      const dmgStageDir = path.join(releaseDir, 'dmg-stage');
+      const dmgArch = targetArch === 'arm64' ? 'aarch64' : 'x64';
+      const dmgFileName = `${productName}_${appVersion}_${dmgArch}.dmg`;
+      const dstDmg = path.join(releaseDir, dmgFileName);
+      try {
+        await fs.rm(dmgStageDir, { recursive: true, force: true });
+        await fs.mkdir(dmgStageDir, { recursive: true });
+        runCommand('ditto', [srcAppPath, path.join(dmgStageDir, `${productName}.app`)], {
+          cwd: releaseDir,
+          env: cargoEnv,
+          label: `ditto ${productName}.app into dmg-stage`,
+        });
+        await fs.symlink('/Applications', path.join(dmgStageDir, 'Applications'));
+        runCommand(
+          'hdiutil',
+          ['create', '-volname', productName, '-srcfolder', dmgStageDir, '-ov', '-format', 'UDZO', dstDmg],
+          {
+            cwd: releaseDir,
+            env: cargoEnv,
+            label: `hdiutil create ${dmgFileName}`,
+          },
+        );
+      } finally {
+        await fs.rm(dmgStageDir, { recursive: true, force: true }).catch(() => {});
+      }
+      const sha = await sha256File(dstDmg);
+      dmgBundles.push({ file: dmgFileName, sha256: sha, bytes: (await fs.stat(dstDmg)).size });
+      checksumEntries.push({ file: dmgFileName, sha256: sha });
+      dmgStatus = 'built';
     } else {
       dmgStatus = 'skipped_non_darwin';
     }
