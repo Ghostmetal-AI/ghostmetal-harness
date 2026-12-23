@@ -8,9 +8,9 @@ on:
     inputs:
       tag:
         type: string
-        description: Release tag to create or update (e.g. v0.2.2-alpha.9)
+        description: Release tag to create or update (e.g. v0.2.2-alpha.10)
         required: true
-        default: v0.2.2-alpha.9
+        default: v0.2.2-alpha.10
       target:
         type: choice
         description: Native installer targets to build

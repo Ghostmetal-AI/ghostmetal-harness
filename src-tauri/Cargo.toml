@@ -1,6 +1,6 @@
 [package]
 name = "ghostmetal-desktop"
-version = "0.2.2-alpha.9"
+version = "0.2.2-alpha.10"
 description = "GhostMetal Desktop - Private AI workspace and coding agent"
 authors = ["GhostMetal <support@ghostmetal.io>"]
 homepage = "https://ghostmetal.io"
