@@ -9,7 +9,7 @@ use crate::transport::TransportManager;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -205,7 +205,7 @@ impl BridgeClient {
             .env("DSH_TELEMETRY_DISABLED", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
 
         if std::env::var_os("NODE_COMPILE_CACHE")
             .map(|v| v.to_string_lossy().trim().is_empty())
@@ -231,6 +231,8 @@ impl BridgeClient {
         #[cfg(windows)]
         let job = JobGuard::attach(&child).ok();
 
+        let stderr_buf = Self::spawn_stderr_drain(child.stderr.take());
+
         let mut child_stdin = child
             .stdin
             .take()
@@ -248,13 +250,33 @@ impl BridgeClient {
         let mut startup_line = serde_json::to_string(&startup)
             .map_err(|e| format!("Failed to encode CLI startup payload: {e}"))?;
         startup_line.push('\n');
-        child_stdin
+        if let Err(e) = child_stdin
             .write_all(startup_line.as_bytes())
             .and_then(|_| child_stdin.flush())
-            .map_err(|e| format!("Failed to send CLI startup payload: {e}"))?;
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let suffix = Self::format_stderr_suffix(&stderr_buf);
+            let _ = child.kill();
+            let _ = child.wait();
+            rpc_bridge.shutdown();
+            return Err(format!("Failed to send CLI startup payload: {e}{suffix}"));
+        }
 
-        let (stream, incoming_rx) =
-            Self::accept_authenticated(listener, &bridge_token, HANDSHAKE_TIMEOUT).await?;
+        let (stream, incoming_rx, child) = match Self::accept_authenticated_or_exit(
+            listener,
+            &bridge_token,
+            HANDSHAKE_TIMEOUT,
+            child,
+            stderr_buf,
+        )
+        .await
+        {
+            Ok(res) => res,
+            Err(err) => {
+                rpc_bridge.shutdown();
+                return Err(err);
+            }
+        };
 
         let (client, events_rx) = Self::from_stream(
             stream,
@@ -268,6 +290,82 @@ impl BridgeClient {
 
         let _ = client.call("ping", json!({})).await?;
         Ok((client, events_rx))
+    }
+
+    fn spawn_stderr_drain(stderr: Option<std::process::ChildStderr>) -> Arc<std::sync::Mutex<String>> {
+        const STDERR_CAP: usize = 8192;
+        let buf = Arc::new(std::sync::Mutex::new(String::new()));
+        if let Some(mut reader) = stderr {
+            let buf_clone = buf.clone();
+            std::thread::spawn(move || {
+                let mut chunk = [0u8; 2048];
+                loop {
+                    match reader.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            let text = String::from_utf8_lossy(&chunk[..n]);
+                            if let Ok(mut guard) = buf_clone.lock() {
+                                if guard.len() < STDERR_CAP {
+                                    let remain = STDERR_CAP - guard.len();
+                                    let slice: String = text.chars().take(remain).collect();
+                                    guard.push_str(&slice);
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        buf
+    }
+
+    fn format_stderr_suffix(stderr_buf: &Arc<std::sync::Mutex<String>>) -> String {
+        let raw = stderr_buf
+            .lock()
+            .map(|g| g.trim().to_string())
+            .unwrap_or_default();
+        if raw.is_empty() {
+            String::new()
+        } else {
+            format!(" | stderr: {raw}")
+        }
+    }
+
+    async fn accept_authenticated_or_exit(
+        listener: TcpListener,
+        expected_token: &str,
+        timeout: Duration,
+        mut child: Child,
+        stderr_buf: Arc<std::sync::Mutex<String>>,
+    ) -> Result<(tokio::net::TcpStream, (), Child), String> {
+        let accept_fut = Self::accept_authenticated(listener, expected_token, timeout);
+        tokio::pin!(accept_fut);
+
+        loop {
+            tokio::select! {
+                res = &mut accept_fut => {
+                    match res {
+                        Ok((stream, marker)) => return Ok((stream, marker, child)),
+                        Err(err) => {
+                            tokio::time::sleep(Duration::from_millis(50)).await;
+                            let suffix = Self::format_stderr_suffix(&stderr_buf);
+                            if matches!(child.try_wait(), Ok(None)) {
+                                let _ = child.kill();
+                                let _ = child.wait();
+                            }
+                            return Err(format!("{err}{suffix}"));
+                        }
+                    }
+                }
+                _ = tokio::time::sleep(Duration::from_millis(150)) => {
+                    if let Ok(Some(status)) = child.try_wait() {
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        let suffix = Self::format_stderr_suffix(&stderr_buf);
+                        return Err(format!("GhostMetal CLI runtime exited early ({status}){suffix}"));
+                    }
+                }
+            }
+        }
     }
 
     async fn accept_authenticated(
@@ -598,5 +696,42 @@ mod tests {
 
         peer_handle.await.unwrap();
         client.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn accept_authenticated_or_exit_fails_fast_with_stderr_on_child_crash() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        #[cfg(windows)]
+        let mut cmd = {
+            let mut c = Command::new("cmd.exe");
+            c.args(["/C", "echo boom-cli-crash 1>&2 && exit /b 7"]);
+            c
+        };
+        #[cfg(not(windows))]
+        let mut cmd = {
+            let mut c = Command::new("sh");
+            c.args(["-c", "echo boom-cli-crash >&2; exit 7"]);
+            c
+        };
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        let stderr_buf = BridgeClient::spawn_stderr_drain(child.stderr.take());
+
+        let started = std::time::Instant::now();
+        let err = BridgeClient::accept_authenticated_or_exit(
+            listener,
+            "unused_token_0123456789abcdef",
+            Duration::from_secs(30),
+            child,
+            stderr_buf,
+        )
+        .await
+        .expect_err("expected early exit error");
+
+        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(err.contains("exited early"), "unexpected err: {err}");
+        assert!(err.contains("boom-cli-crash"), "missing stderr: {err}");
     }
 }

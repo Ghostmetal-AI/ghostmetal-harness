@@ -199,14 +199,30 @@ export async function bootCliDsh({
   );
 
   // Drain child stdout/stderr so pipes never stall while dsh is running.
+  // Keep a bounded stderr tail so early non-zero exits surface real diagnostics.
+  const STDERR_TAIL_MAX = 4096;
+  let stderrTail = '';
   child.stdout?.resume();
+  child.stderr?.setEncoding('utf8');
   child.stderr?.on('data', (chunk) => {
+    const text = typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8');
     if (process.env.GM_CLI_DEBUG === '1') {
-      process.stderr.write(chunk);
+      process.stderr.write(text);
+    } else {
+      stderrTail += text;
+      if (stderrTail.length > STDERR_TAIL_MAX) {
+        stderrTail = stderrTail.slice(-STDERR_TAIL_MAX);
+      }
     }
   });
 
   let stopped = false;
+  const flushStderrTail = () => {
+    if (process.env.GM_CLI_DEBUG !== '1' && stderrTail.trim()) {
+      process.stderr.write(stderrTail);
+      stderrTail = '';
+    }
+  };
   const stop = async () => {
     if (stopped) return;
     stopped = true;
@@ -225,7 +241,7 @@ export async function bootCliDsh({
     }
   };
 
-  return { child, patchFile, stop };
+  return { child, patchFile, stop, flushStderrTail };
 }
 
 async function runCli() {
@@ -264,7 +280,9 @@ async function runCli() {
   };
 
   runtime.child.once('exit', (code) => {
-    void shutdown(typeof code === 'number' ? code : 0);
+    const exitCode = typeof code === 'number' ? code : 0;
+    if (exitCode !== 0) runtime.flushStderrTail?.();
+    void shutdown(exitCode);
   });
   process.stdin.on('end', () => void shutdown(0));
   process.stdin.on('close', () => void shutdown(0));
