@@ -11,7 +11,7 @@
 
 !macro NSIS_HOOK_POSTINSTALL
   ; Idempotently add $INSTDIR to User PATH so `gm` works from any terminal.
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = ''$INSTDIR''.TrimEnd(''\''); $$cur = [Environment]::GetEnvironmentVariable(''Path'', ''User''); $$parts = @(); if ($$cur) { $$parts = @($$cur -split '';'' | Where-Object { $$_.Trim() }) }; $$exists = $$parts | Where-Object { $$_.Trim().TrimEnd(''\'').Equals($$dir, ''OrdinalIgnoreCase'') }; if (-not $$exists) { $$next = (@($$parts) + @($$dir)) -join '';''; [Environment]::SetEnvironmentVariable(''Path'', $$next, ''User'') }"'
+  nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR'.TrimEnd('\'); $$cur = [Environment]::GetEnvironmentVariable('Path', 'User'); $$parts = @(); if ($$cur) { $$parts = @($$cur -split ';' | Where-Object { $$_.Trim() }) }; $$exists = $$parts | Where-Object { $$_.Trim().TrimEnd('\').Equals($$dir, 'OrdinalIgnoreCase') }; if (-not $$exists) { $$next = (@($$parts) + @($$dir)) -join ';'; [Environment]::SetEnvironmentVariable('Path', $$next, 'User') }"`
   Pop $0
 !macroend
 
@@ -23,7 +23,7 @@
   ; Explicitly retain user sessions, attachments, memory.sqlite, and credentials.
   ; Remove only $INSTDIR from User PATH on full uninstall (skip on upgrade).
   ${If} $UpdateMode <> 1
-    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = ''$INSTDIR''.TrimEnd(''\''); $$cur = [Environment]::GetEnvironmentVariable(''Path'', ''User''); if ($$cur) { $$parts = @($$cur -split '';'' | Where-Object { $$_.Trim() -and -not $$_.Trim().TrimEnd(''\'').Equals($$dir, ''OrdinalIgnoreCase'') }); [Environment]::SetEnvironmentVariable(''Path'', ($$parts -join '';''), ''User'') }"'
+    nsExec::ExecToLog `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$$dir = '$INSTDIR'.TrimEnd('\'); $$cur = [Environment]::GetEnvironmentVariable('Path', 'User'); if ($$cur) { $$parts = @($$cur -split ';' | Where-Object { $$_.Trim() -and -not $$_.Trim().TrimEnd('\').Equals($$dir, 'OrdinalIgnoreCase') }); [Environment]::SetEnvironmentVariable('Path', ($$parts -join ';'), 'User') }"`
     Pop $0
   ${EndIf}
 !macroend

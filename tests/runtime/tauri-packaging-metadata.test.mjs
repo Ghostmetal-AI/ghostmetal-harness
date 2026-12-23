@@ -306,3 +306,34 @@ test('copyTree copies directory contents into destination without double-nesting
   assert.equal(copied, 'flat-copy-ok');
   await assert.rejects(() => fs.stat(path.join(dst, 'runtime')));
 });
+
+test('NSIS hooks.nsh uses backtick quoting and valid PowerShell PATH commands', async () => {
+  const hooks = await fs.readFile(path.join(ROOT, 'src-tauri/nsis/hooks.nsh'), 'utf8');
+  assert.equal(hooks.includes("''"), false, 'hooks.nsh must not use doubled single quotes inside NSIS strings');
+  const matches = [...hooks.matchAll(/nsExec::ExecToLog `([^`]+)`/g)];
+  assert.equal(matches.length, 2, 'Expected POSTINSTALL and POSTUNINSTALL backtick-quoted nsExec::ExecToLog hooks');
+  for (const [, rawLine] of matches) {
+    const cmdMatch = /-Command "([^"]+)"/.exec(rawLine);
+    assert.ok(cmdMatch, `Missing -Command payload in: ${rawLine}`);
+    const psScript = cmdMatch[1].replaceAll('$$', '$').replaceAll('$INSTDIR', 'C:\\Test Dir\\GhostMetal');
+    assert.match(psScript, /GetEnvironmentVariable\('Path', 'User'\)/);
+    assert.match(psScript, /SetEnvironmentVariable\('Path',/);
+    if (process.platform === 'win32') {
+      const check = spawnSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($env:GM_PS_CHECK, [ref]$null, [ref]$errors); if ($errors -and $errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }`,
+        ],
+        {
+          encoding: 'utf8',
+          windowsHide: true,
+          env: { ...process.env, GM_PS_CHECK: psScript },
+        },
+      );
+      assert.equal(check.status, 0, `PowerShell parse failed: ${check.stderr || check.stdout}`);
+    }
+  }
+});
