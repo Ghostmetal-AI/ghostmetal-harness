@@ -111,7 +111,12 @@ jobs:
       - name: Verify Linux .deb metadata, binaries, and permissions
         if: runner.os == 'Linux'
         run: |
-          DEB_FILE="$(find ".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}" -maxdepth 1 -name '*.deb' | head -n 1)"
+          REL_DIR=".build/tauri-release/rel-${{ github.run_id }}-${{ github.run_attempt }}"
+          test -x "$REL_DIR/resources/runtime/node/bin/node" || { echo "Missing executable resources/runtime/node/bin/node"; ls -la "$REL_DIR/resources" "$REL_DIR/resources/runtime"; exit 1; }
+          test -d "$REL_DIR/resources/runtime/node_modules" || { echo "Missing resources/runtime/node_modules"; exit 1; }
+          test ! -e "$REL_DIR/resources/runtime/runtime" || { echo "Nested resources/runtime/runtime bug detected"; exit 1; }
+          test ! -e "$REL_DIR/resources/plugins/plugins" || { echo "Nested resources/plugins/plugins bug detected"; exit 1; }
+          DEB_FILE="$(find "$REL_DIR" -maxdepth 1 -name '*.deb' | head -n 1)"
           test -n "$DEB_FILE"
           dpkg-deb -I "$DEB_FILE"
           META="$(dpkg-deb -I "$DEB_FILE")"
@@ -157,6 +162,12 @@ jobs:
           hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG_FILE"
           APP="$MNT/GhostMetal.app"
           test -d "$APP"
+          test -f "$APP/Contents/Resources/resources/runtime/node/bin/node" || {
+            echo "Missing Contents/Resources/resources/runtime/node/bin/node"
+            ls -la "$APP/Contents/Resources" || true
+            ls -la "$APP/Contents/Resources/resources" || true
+            exit 1
+          }
           for BIN in "$APP/Contents/MacOS/ghostmetal-desktop" "$APP/Contents/Resources/gm" "$APP/Contents/Resources/resources/runtime/node/bin/node"; do
             ARCHS="$(lipo -archs "$BIN")"
             echo "$BIN -> $ARCHS"

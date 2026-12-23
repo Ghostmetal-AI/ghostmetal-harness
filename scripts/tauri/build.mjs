@@ -59,7 +59,7 @@ function resolveNode24Binary(explicitPath = null) {
   throw new Error('NODE_RUNTIME_BINARY_NOT_FOUND');
 }
 
-async function copyTree(src, dst) {
+export async function copyTree(src, dst) {
   await fs.mkdir(dst, { recursive: true });
   if (process.platform === 'win32') {
     const res = spawnSync(
@@ -71,7 +71,8 @@ async function copyTree(src, dst) {
       return;
     }
   } else {
-    const res = spawnSync('cp', ['-R', path.join(src, '.'), dst], {
+    // Keep trailing '/.' literally; path.join(src, '.') normalizes it away and nests src inside dst.
+    const res = spawnSync('cp', ['-a', `${src.replace(/[\\/]+$/, '')}/.`, dst], {
       stdio: 'pipe',
       windowsHide: true,
     });
@@ -1707,6 +1708,18 @@ export async function buildTauriRelease({
     if (existsSync(srcFolder)) {
       await copyTree(srcFolder, path.join(releaseResourcesDir, folder));
     }
+  }
+  if (!existsSync(path.join(releaseResourcesDir, nodeRel))) {
+    throw new Error(`TAURI_RELEASE_NODE_MISSING: ${path.join(releaseResourcesDir, nodeRel)}`);
+  }
+  if (!existsSync(path.join(releaseResourcesDir, 'runtime/node_modules'))) {
+    throw new Error(`TAURI_RELEASE_NODE_MODULES_MISSING: ${path.join(releaseResourcesDir, 'runtime/node_modules')}`);
+  }
+  if (
+    existsSync(path.join(releaseResourcesDir, 'runtime/runtime'))
+    || existsSync(path.join(releaseResourcesDir, 'plugins/plugins'))
+  ) {
+    throw new Error(`TAURI_RELEASE_NESTED_COPY_BUG: ${releaseResourcesDir}`);
   }
 
   for (const scriptName of ['sidecar-entry.mjs', 'cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs']) {

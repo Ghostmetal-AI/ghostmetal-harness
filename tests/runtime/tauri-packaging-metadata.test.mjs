@@ -11,6 +11,7 @@ import {
   buildReleaseReceipt,
   buildRetentionSafeNsisTemplate,
   buildTarHeaderBlock,
+  copyTree,
   packResourcesTar,
   packResourcesTarGz,
   resolveReleaseTarget,
@@ -289,4 +290,19 @@ test('custom dark GhostMetal NSIS assets, rasterizer, and template preserve rete
   assert.match(template, /Function GmDrawBrand/);
   assert.match(template, /nsis_tauri_utils::RunAsUser/);
   assert.match(template, /preserve DSH_HOME user data/);
+});
+
+test('copyTree copies directory contents into destination without double-nesting', async (t) => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-copy-tree-'));
+  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const src = path.join(tmp, 'src/runtime');
+  const dst = path.join(tmp, 'dst/runtime');
+  await fs.mkdir(path.join(src, 'nested'), { recursive: true });
+  await fs.writeFile(path.join(src, 'nested/file.txt'), 'flat-copy-ok', 'utf8');
+
+  await copyTree(src, dst);
+
+  const copied = await fs.readFile(path.join(dst, 'nested/file.txt'), 'utf8');
+  assert.equal(copied, 'flat-copy-ok');
+  await assert.rejects(() => fs.stat(path.join(dst, 'runtime')));
 });
