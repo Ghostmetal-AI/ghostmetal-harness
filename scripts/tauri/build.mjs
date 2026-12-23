@@ -1722,7 +1722,7 @@ export async function buildTauriRelease({
     throw new Error(`TAURI_RELEASE_NESTED_COPY_BUG: ${releaseResourcesDir}`);
   }
 
-  for (const scriptName of ['sidecar-entry.mjs', 'cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs']) {
+  for (const scriptName of ['sidecar-entry.mjs', 'cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json']) {
     const stagedScript = path.join(stagedDir, 'scripts/tauri', scriptName);
     const fallbackScript = path.join(ROOT, 'scripts/tauri', scriptName);
     const srcScript = existsSync(stagedScript) ? stagedScript : fallbackScript;

@@ -75,6 +75,9 @@ async function verifyArtifactAndOverlayIntegrity(releaseDir, resourcesDir) {
     'resources/scripts/tauri/cli-entry.mjs',
     'resources/scripts/tauri/cli-bridge-plugin.mjs',
     'resources/scripts/tauri/esm-resolve-hook.mjs',
+    'resources/scripts/tauri/fast-realpath.mjs',
+    'resources/scripts/tauri/boot-prefetch.mjs',
+    'resources/scripts/tauri/boot-files.json',
   ];
   for (const reqFile of requiredChecksumFiles) {
     if (!checksumMap.has(reqFile)) {

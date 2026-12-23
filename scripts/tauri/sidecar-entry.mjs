@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { prefetchBootFiles } from './boot-prefetch.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TAURI_SESSION_COOKIE = 'gm_tauri_session';
@@ -619,6 +620,7 @@ function emitBootProgress(onProgress, progress, message) {
 async function bootDshChild({ runtimeRoot, resourcesDir, home, workspace, profile, rustRpcUrl, rustRpcToken, onProgress, timeoutMs = 90000 }) {
   const layout = resolveDshLayout(runtimeRoot, resourcesDir);
   const resolvedResources = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(resourcesDir || layout.resourcesDir)));
+  void prefetchBootFiles({ resourcesDir: resolvedResources });
   const resolvedHome = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(home || defaultDataHome())));
   const resolvedWorkspace = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(workspace || path.join(resolvedHome, 'workspace'))));
   emitBootProgress(onProgress, 'preparing_profile', 'Preparing local profile...');

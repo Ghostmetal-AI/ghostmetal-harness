@@ -540,7 +540,7 @@ export async function stageTauriResources(id, options = {}) {
   await fs.copyFile(sidecarSrc, sidecarDst);
   stagedEntries.push('scripts/tauri/sidecar-entry.mjs');
 
-  for (const optionalTauriScript of ['cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs']) {
+  for (const optionalTauriScript of ['cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json']) {
     const srcScript = path.join(root, 'scripts/tauri', optionalTauriScript);
     if (await exists(srcScript)) {
       const dstScript = path.join(outputDir, 'scripts/tauri', optionalTauriScript);

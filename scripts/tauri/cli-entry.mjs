@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { prefetchBootFiles } from './boot-prefetch.mjs';
 import { defaultDataHome, ensureWebProfile, resolveDshLayout, stripWindowsVerbatimPrefix } from './sidecar-entry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -122,6 +123,7 @@ export async function bootCliDsh({
 }) {
   const layout = resolveDshLayout(runtimeRoot, resourcesDir);
   const resolvedResources = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(resourcesDir || layout.resourcesDir)));
+  void prefetchBootFiles({ resourcesDir: resolvedResources });
   const resolvedHome = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(home || defaultDataHome())));
   const resolvedWorkspace = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(workspace || process.cwd())));
 
