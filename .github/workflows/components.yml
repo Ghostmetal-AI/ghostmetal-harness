@@ -22,10 +22,10 @@ jobs:
             runner: ubuntu-24.04
             platform: linux
             arch: x64
-          - target: mac-arm64
-            runner: macos-15
+          - target: mac-x64
+            runner: macos-15-intel
             platform: darwin
-            arch: arm64
+            arch: x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:

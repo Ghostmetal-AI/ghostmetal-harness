@@ -23,8 +23,9 @@ export function readBootFileList(listFile = path.join(HERE, 'boot-files.json')) 
 }
 
 /** Start reading the boot files in the background. Resolves when every worker is done; never rejects. */
-export function prefetchBootFiles({ resourcesDir, listFile, workers = PREFETCH_WORKERS, env = process.env } = {}) {
+export function prefetchBootFiles({ resourcesDir, listFile, workers = PREFETCH_WORKERS, env = process.env, unref = false } = {}) {
   if (env.GM_NO_BOOT_PREFETCH === '1') return Promise.resolve(0);
+  if (typeof resourcesDir !== 'string' || !resourcesDir.trim()) return Promise.resolve(0);
   const files = readBootFileList(listFile).map((file) => path.join(resourcesDir, file));
   if (!files.length) return Promise.resolve(0);
   const count = Math.min(workers, files.length);
@@ -35,6 +36,7 @@ export function prefetchBootFiles({ resourcesDir, listFile, workers = PREFETCH_W
         workerData: { gmBootPrefetch: files.filter((_file, i) => i % count === index) },
         execArgv: [],
       });
+      if (unref) worker.unref();
       worker.once('error', () => resolve(0));
       worker.once('message', resolve);
       worker.once('exit', () => resolve(0));

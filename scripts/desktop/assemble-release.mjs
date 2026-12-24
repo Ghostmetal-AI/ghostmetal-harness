@@ -247,6 +247,13 @@ export async function assembleRelease({
     ? `\nFree code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/). See [Code Signing Policy](https://github.com/${repository}/blob/${tag}/docs/code-signing-policy.md).\n`
     : '';
 
+  const linuxInstallLines = [
+    '  - Debian/Ubuntu: `sudo apt install ./GhostMetal-Alpha-linux-amd64.deb`',
+    ...(downloads['linux-x64-appimage']
+      ? ['  - AppImage: `chmod +x GhostMetal-Alpha-linux-x64.AppImage && ./GhostMetal-Alpha-linux-x64.AppImage` (add `--appimage-extract-and-run` if FUSE is unavailable).']
+      : []),
+  ].join('\n');
+
   const notes = `# GhostMetal Desktop ${tag} (Alpha)
 
 ${topNotice}
@@ -268,8 +275,7 @@ ${windowsInstallLine}
   \`\`\`
   *(Or right-click -> Open / allow in **System Settings -> Privacy & Security**.)*
 - **Linux (x64):**
-  - Debian/Ubuntu: \`sudo apt install ./GhostMetal-Alpha-linux-amd64.deb\`
-  - AppImage: \`chmod +x GhostMetal-Alpha-linux-x64.AppImage && ./GhostMetal-Alpha-linux-x64.AppImage\` (add \`--appimage-extract-and-run\` if FUSE is unavailable).
+${linuxInstallLines}
 
 ## Sign In
 

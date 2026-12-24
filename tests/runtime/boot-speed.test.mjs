@@ -32,6 +32,9 @@ test('prefetch reads existing files and tolerates missing files and lists', asyn
   fs.writeFileSync(path.join(dir, 'b.js'), 'b');
   fs.writeFileSync(listFile, JSON.stringify({ schema: 1, files: ['a.js', 'gone.js', 'b.js'] }));
   assert.equal(await prefetchBootFiles({ resourcesDir: dir, listFile, workers: 2, env: {} }), 2);
+  assert.equal(await prefetchBootFiles({ resourcesDir: dir, listFile, workers: 2, env: {}, unref: true }), 2);
+  assert.equal(await prefetchBootFiles({ resourcesDir: '', listFile, env: {} }), 0);
+  assert.equal(await prefetchBootFiles({ listFile, env: {} }), 0);
   assert.equal(await prefetchBootFiles({ resourcesDir: dir, listFile, env: { GM_NO_BOOT_PREFETCH: '1' } }), 0);
   assert.equal(await prefetchBootFiles({ resourcesDir: dir, listFile: path.join(dir, 'none.json'), env: {} }), 0);
 });
@@ -51,11 +54,16 @@ test('fast realpath matches fs.realpathSync, including links and errors', (t) =>
     path.join(root, 'linked/file.js'), path.join(dir, 'elsewhere/file.js')]) {
     assert.equal(fast(file), fs.realpathSync(file));
     assert.equal(fast(file, {}), fs.realpathSync(file));
+    assert.equal(fast(file, 'utf8'), fs.realpathSync(file, 'utf8'));
+    assert.equal(fast(file, 'utf-8'), fs.realpathSync(file, 'utf-8'));
+    assert.equal(fast(file, { encoding: 'utf-8' }), fs.realpathSync(file, { encoding: 'utf-8' }));
   }
   assert.throws(() => fast(path.join(root, 'pkg/none.js')), { code: 'ENOENT' });
   assert.ok(Buffer.isBuffer(fast(path.join(root, 'pkg'), 'buffer')));
   assert.equal(typeof fast.native, 'function');
   calls = 0;
   fast(path.join(root, 'pkg/lib/index.js'));
-  assert.equal(calls, 1);
+  fast(path.join(root, 'pkg/lib/index.js'), 'utf8');
+  fast(path.join(root, 'pkg/lib/index.js'), { encoding: 'utf-8' });
+  assert.equal(calls, 3);
 });

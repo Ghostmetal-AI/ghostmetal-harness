@@ -23,8 +23,11 @@ export function createFastRealpath(original, { root, lstatSync }) {
   };
 
   const fast = function realpathSync(target, options) {
+    const enc = typeof options === 'string'
+      ? options
+      : (options && typeof options === 'object' ? options.encoding : undefined);
     const plain = options === undefined || options === null
-      || (typeof options === 'object' && (options.encoding === undefined || options.encoding === 'utf8'));
+      || enc === undefined || enc === 'utf8' || enc === 'utf-8';
     if (!plain || typeof target !== 'string' || target.includes('\0')) return original(target, options);
     const file = path.resolve(target);
     if (!fold(file).startsWith(prefix)) return original(target, options);

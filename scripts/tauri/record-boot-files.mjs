@@ -38,7 +38,7 @@ if (logDir) {
   registerHooks({ load(url, context, next) { if (url.startsWith('file:')) note(new URL(url)); return next(url, context); } });
 } else if (process.argv[1] && path.resolve(process.argv[1]) === SELF) {
   const resources = fs.realpathSync.native(path.resolve(process.argv[2] ?? ''));
-  const node = path.join(resources, 'runtime/node', process.platform === 'win32' ? 'node.exe' : 'node');
+  const node = path.join(resources, process.platform === 'win32' ? 'runtime/node/node.exe' : 'runtime/node/bin/node');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'gm-record-boot-'));
 
   const boot = async (mode) => {

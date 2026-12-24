@@ -123,7 +123,7 @@ export async function bootCliDsh({
 }) {
   const layout = resolveDshLayout(runtimeRoot, resourcesDir);
   const resolvedResources = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(resourcesDir || layout.resourcesDir)));
-  void prefetchBootFiles({ resourcesDir: resolvedResources });
+  void prefetchBootFiles({ resourcesDir: resolvedResources, unref: true });
   const resolvedHome = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(home || defaultDataHome())));
   const resolvedWorkspace = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(workspace || process.cwd())));
 

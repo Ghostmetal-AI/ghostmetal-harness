@@ -620,7 +620,7 @@ function emitBootProgress(onProgress, progress, message) {
 async function bootDshChild({ runtimeRoot, resourcesDir, home, workspace, profile, rustRpcUrl, rustRpcToken, onProgress, timeoutMs = 90000 }) {
   const layout = resolveDshLayout(runtimeRoot, resourcesDir);
   const resolvedResources = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(resourcesDir || layout.resourcesDir)));
-  void prefetchBootFiles({ resourcesDir: resolvedResources });
+  void prefetchBootFiles({ resourcesDir: resolvedResources, unref: true });
   const resolvedHome = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(home || defaultDataHome())));
   const resolvedWorkspace = stripWindowsVerbatimPrefix(path.resolve(stripWindowsVerbatimPrefix(workspace || path.join(resolvedHome, 'workspace'))));
   emitBootProgress(onProgress, 'preparing_profile', 'Preparing local profile...');

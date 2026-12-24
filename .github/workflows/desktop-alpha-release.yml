@@ -31,8 +31,8 @@ on:
         type: choice
         description: GitHub-hosted runner image for mac-arm64
         required: false
-        default: macos-15
-        options: [macos-15, macos-26, macos-latest, macos-15-intel]
+        default: macos-15-intel
+        options: [macos-15-intel, macos-15, macos-26, macos-latest]
 
 permissions:
   contents: read
@@ -46,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-15","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
+        include: ${{ fromJSON(inputs.target == 'win-x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"}]' || inputs.target == 'linux-x64' && '[{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || inputs.target == 'mac-arm64' && '[{"target":"mac-arm64","runner":"macos-15-intel","platform":"darwin","arch":"arm64"}]' || inputs.target == 'mac-x64' && '[{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"}]' || inputs.target == 'x64' && '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]' || '[{"target":"win-x64","runner":"windows-2022","platform":"win32","arch":"x64"},{"target":"mac-arm64","runner":"macos-15-intel","platform":"darwin","arch":"arm64"},{"target":"mac-x64","runner":"macos-15-intel","platform":"darwin","arch":"x64"},{"target":"linux-x64","runner":"ubuntu-24.04","platform":"linux","arch":"x64"}]') }}
     runs-on: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner || matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -55,10 +55,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24.21.0'
-          architecture: ${{ (matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel') && 'x64' || matrix.arch }}
+          architecture: ${{ (matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel') && 'x64' || matrix.arch }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ (matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel') && 'aarch64-apple-darwin' || '' }}
+          targets: ${{ (matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel') && 'aarch64-apple-darwin' || '' }}
       - name: Install Linux Tauri v2 build dependencies
         if: runner.os == 'Linux'
         run: |
@@ -77,10 +77,10 @@ jobs:
         env:
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
-          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel' }}
         run: node -e "const expectedArch=process.env.IS_CROSS_MAC_ARM64==='true'?'x64':process.env.EXPECTED_ARCH;if(process.platform!==process.env.EXPECTED_PLATFORM||process.arch!==expectedArch)process.exit(1);console.log(process.platform,process.arch,process.version,'cross='+process.env.IS_CROSS_MAC_ARM64)"
       - name: Download and verify Node 24.21.0 darwin-arm64 runtime binary
-        if: matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel'
+        if: matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel'
         run: |
           mkdir -p .build/tools
           curl -fsSL https://nodejs.org/dist/v24.21.0/SHASUMS256.txt -o .build/tools/SHASUMS256.txt
@@ -96,7 +96,7 @@ jobs:
       - name: Stage isolated runtime candidate
         shell: bash
         env:
-          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel' }}
         run: |
           if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
             node scripts/runtime/stage.mjs "rel-${{ github.run_id }}-${{ github.run_attempt }}" --target-arch arm64
@@ -139,7 +139,7 @@ jobs:
       - name: Build Tauri v2 macOS .dmg installer
         if: runner.os == 'macOS'
         env:
-          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel' }}
         run: |
           if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
             node scripts/tauri/build.mjs --candidate "rel-${{ github.run_id }}-${{ github.run_attempt }}" --bundle-dmg --install-cli --target-arch arm64 --node-binary .build/tools/node-v24.21.0-darwin-arm64/bin/node
@@ -200,12 +200,12 @@ jobs:
       - name: Run Tauri sidecar bridge and packaging tests
         shell: bash
         env:
-          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && inputs.macos_arm64_runner == 'macos-15-intel' }}
+          IS_CROSS_MAC_ARM64: ${{ matrix.target == 'mac-arm64' && (inputs.macos_arm64_runner || matrix.runner) == 'macos-15-intel' }}
         run: |
           if [ "$IS_CROSS_MAC_ARM64" = "true" ]; then
-            node --test tests/runtime/tauri-packaging-metadata.test.mjs
+            node --test tests/runtime/boot-speed.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
           else
-            node --test tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
+            node --test tests/runtime/boot-speed.test.mjs tests/runtime/tauri-sidecar-bridge.test.mjs tests/runtime/tauri-live-smoke.test.mjs tests/runtime/tauri-cli-shell.test.mjs tests/runtime/tauri-packaging-metadata.test.mjs
           fi
       - name: Audit source distribution
         run: npm run audit:source
