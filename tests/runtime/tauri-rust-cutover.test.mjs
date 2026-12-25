@@ -508,6 +508,101 @@ test('ghostmetal-cache-affinity routes streaming chat through /rpc/transport/cha
   assert.ok(cancelCalls >= 1, `expected /rpc/transport/cancel to be called, got ${cancelCalls}`);
 });
 
+test('ghostmetal-cache-affinity Rust RPC path warms media UUIDs, retries 409 media_cache_miss, and surfaces 400 X-Ghostmetal-State', async (t) => {
+  const requests = [];
+  let missOnce = true;
+
+  const mock = await startMockRustRpcServer(t, {
+    '/rpc/transport/chat-stream': (_req, res, body) => {
+      requests.push(body.bodyJson);
+      const firstText = body.bodyJson?.messages?.[0]?.content?.[0]?.text;
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+      if (firstText === 'trigger-ctx-400') {
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          code: 'HTTP_400',
+          status: 400,
+          ghostmetalState: 'context_length_exceeded',
+          rawBody: JSON.stringify({ error: { message: 'too long' } }),
+          message: 'Upstream returned HTTP 400 [state: context_length_exceeded]: too long',
+          partialText: '',
+          partialReasoning: '',
+          outcomeUnknown: false,
+        })}\n\n`);
+        res.end();
+        return;
+      }
+      if (firstText === 'trigger-miss' && missOnce) {
+        missOnce = false;
+        const uuid = body.bodyJson.messages[0].content[1].uuid;
+        res.write(`data: ${JSON.stringify({
+          type: 'error',
+          code: 'HTTP_409',
+          status: 409,
+          ghostmetalState: 'media_cache_miss',
+          rawBody: JSON.stringify({ error: { code: 'media_cache_miss' }, missing_uuids: [uuid] }),
+          message: 'Upstream returned HTTP 409 [state: media_cache_miss]',
+          partialText: '',
+          partialReasoning: '',
+          outcomeUnknown: false,
+        })}\n\n`);
+        res.end();
+        return;
+      }
+      res.write(': keepalive\n\n');
+      res.write(`data: ${JSON.stringify({ type: 'responseStarted', status: 200 })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'textDelta', text: 'ok' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'finish', finishReason: 'stop' })}\n\n`);
+      res.end();
+    },
+  });
+
+  withRustRpcEnv(t, mock.url, mock.token);
+  const affinity = createAffinity(async () => { throw new Error('unexpected node fetch fallback'); });
+  const img = { type: 'image_url', image_url: { url: 'data:image/png;base64,cnVzdGltZw==' } };
+
+  const call = async (messages) => {
+    let resp;
+    const s = affinity.stream({ provider: 'ghostmetal', model: 'deepseek-4.1', sessionId: 'sess-rust-media' }, () => ({
+      async *[Symbol.asyncIterator]() {
+        resp = await affinity.fetch('https://api.ghostmetal.io/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: 'Bearer gm1_synthetic_AAAAAAAAAAA' },
+          body: JSON.stringify({ model: 'deepseek-4.1', stream: true, messages }),
+        });
+        yield resp;
+      },
+    }));
+    for await (const _ of s) {}
+    return resp;
+  };
+
+  // Turn 1: full data URL + uuid -> responseStarted warms UUID
+  const r1 = await call([{ role: 'user', content: [{ type: 'text', text: 'hi' }, img] }]);
+  assert.equal(r1.status, 200);
+  const t1 = await r1.text();
+  assert.match(t1, /"content":"ok"/);
+  assert.doesNotMatch(t1, /responseStarted/);
+  const uuid = requests[0].messages[0].content[1].uuid;
+  assert.match(uuid, /^[a-f0-9]{64}$/);
+  assert.equal(requests[0].messages[0].content[1].image_url.url, img.image_url.url);
+
+  // Turn 2: null ref sent, 409 media_cache_miss triggers transparent single retry with full data URL
+  const r2 = await call([{ role: 'user', content: [{ type: 'text', text: 'trigger-miss' }, img] }]);
+  assert.equal(r2.status, 200);
+  assert.match(await r2.text(), /"content":"ok"/);
+  assert.equal(requests[1].messages[0].content[1].image_url, null);
+  assert.equal(requests[1].messages[0].content[1].uuid, uuid);
+  assert.equal(requests[2].messages[0].content[1].image_url.url, img.image_url.url);
+  assert.equal(requests[2].messages[0].content[1].uuid, uuid);
+
+  // Turn 3: HTTP 400 with X-Ghostmetal-State: context_length_exceeded returned as real 400 Response
+  const r3 = await call([{ role: 'user', content: [{ type: 'text', text: 'trigger-ctx-400' }] }]);
+  assert.equal(r3.status, 400);
+  assert.equal(r3.headers.get('x-ghostmetal-state'), 'context_length_exceeded');
+  assert.match(await r3.text(), /too long/);
+});
+
 test('sanitizedChildEnv strips GM_RUST_RPC_TOKEN and GM_SIDECAR_TOKEN', () => {
   const source = {
     PATH: '/usr/bin',

@@ -1314,6 +1314,7 @@
   "plugins/ghostmetal-cache-affinity/wire.mjs",
   "plugins/ghostmetal-cache-affinity/lossless.mjs",
   "plugins/ghostmetal-cache-affinity/lineage.mjs",
+  "plugins/ghostmetal-cache-affinity/media-uuid.mjs",
   "plugins/ghostmetal-account/rust-rpc.mjs",
   "plugins/ghostmetal-images/index.js",
   "plugins/ghostmetal-images/image-api.js",

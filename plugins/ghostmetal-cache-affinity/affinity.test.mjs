@@ -13,7 +13,11 @@ test('cache routing never raises reasoning or changes history and attachments',a
     const body={model:'glm-5.3-long',reasoning_effort:effort,max_tokens:512,messages:[{role:'user',content:[{type:'text',text:'preserve'}, {type:'image_url',image_url:{url:'data:image/png;base64,c3ludGhldGlj'}}]}]};
     const stream=affinity.stream({provider:'ghostmetal',model:'glm-5.3-long',sessionId:'session-synthetic'},()=>({async *[Symbol.asyncIterator](){await affinity.fetch('https://api.ghostmetal.io/v1/chat/completions',{body:JSON.stringify(body)});yield 'done';}}));
     for await(const value of stream)assert.equal(value,'done');
-    assert.equal(actual.reasoning_effort,effort);assert.equal(actual.max_tokens,512);assert.deepEqual(actual.messages,body.messages);assert(actual.prompt_cache_key);
+    assert.equal(actual.reasoning_effort,effort);assert.equal(actual.max_tokens,512);
+    assert.deepEqual(actual.messages[0].content[0],body.messages[0].content[0]);
+    assert.deepEqual(actual.messages[0].content[1].image_url,body.messages[0].content[1].image_url);
+    assert.match(actual.messages[0].content[1].uuid,/^[a-f0-9]{64}$/);
+    assert(actual.prompt_cache_key);
   }
 });
 test('cache lineage and request-prefix fingerprints survive a process-independent reload',()=>{
