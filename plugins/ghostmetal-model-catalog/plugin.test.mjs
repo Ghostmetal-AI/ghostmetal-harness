@@ -120,7 +120,7 @@ test('request/context model switch refreshes catalog metadata when signed in or 
   const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'gm-catalog-switch-'));
   t.after(()=>fs.rm(tmp,{recursive:true,force:true}));
   const ctx=new Context();
-  ctx.provide('credentials',{async resolve(){return {value:'gm1_synthetic_key'};}});
+  ctx.provide('credentials',{async resolve(){return {value:'synthetic-test-credential'};}});
   try{
     const fiber=await ctx.plugin(plugin,{startup:false,stateDir:tmp,modelSwitchRefreshMinMs:0});
     assert.equal(fiber.state,2);
