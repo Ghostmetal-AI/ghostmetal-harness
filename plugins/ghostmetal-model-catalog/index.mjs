@@ -318,11 +318,163 @@ export class CatalogController {
   }
 }
 
+const DEFAULT_COMPACTION_MAX_TOKENS = 16384;
+
+function extractFailureDetail(error) {
+  let maxTokens = null;
+  const codes = [];
+  const messages = [];
+  const seen = new Set();
+  for (let current = error, depth = 0; current && depth < 8 && !seen.has(current); depth++) {
+    seen.add(current);
+    if (typeof current === 'object') {
+      if (typeof current.code === 'string' && current.code) codes.push(current.code);
+      if (typeof current.message === 'string' && current.message) messages.push(current.message);
+      if (maxTokens === null && Number.isInteger(current.maxTokens) && current.maxTokens > 0) {
+        maxTokens = current.maxTokens;
+      }
+      current = current.cause;
+    } else {
+      messages.push(String(current));
+      break;
+    }
+  }
+  const code = codes.find(c => c === 'MAX_TOKENS' || c === 'CONTEXT_WINDOW_EXCEEDED') ?? codes[0] ?? null;
+  return {code, codes, message: messages.join(' | '), maxTokens};
+}
+
+export function formatCompactionErrorDiagnostic(failure, fallbackText) {
+  const code = failure?.code ?? '';
+  const msg = String(failure?.message ?? '');
+  if (code === 'MAX_TOKENS' || /truncated at (?:the )?(?:token cap|max_tokens)|finish_reason["']?\s*[:=]\s*["']?length/i.test(msg)) {
+    return 'Compaction was truncated at max_tokens (finish_reason: length). Increase the compaction output limit or choose another compaction model; the attempt is recorded in the session log.';
+  }
+  if (code === 'CONTEXT_WINDOW_EXCEEDED' || /context[\s_-](?:length|window)[\s_-]exceeded/i.test(msg)) {
+    return 'Compaction failed because the context window was exceeded (context_length_exceeded). Switch to a model with a larger context window or start a new session; the attempt is recorded in the session log.';
+  }
+  return fallbackText;
+}
+
+export function resolveCompactionCallOptions(controller, options) {
+  if (!options || options.provider !== 'ghostmetal' || options.purpose !== 'compaction') return options;
+  const resolved = controller.resolveRole('compaction', {
+    parentSelection: {provider: options.provider, model: options.model},
+  });
+  const targetModel = (resolved.model && controller.available(resolved.model))
+    ? resolved.model
+    : options.model;
+  const meta = controller.modelMetadata(targetModel);
+  const desiredMaxTokens = (options.maxTokens == null || options.maxTokens <= 1024)
+    ? DEFAULT_COMPACTION_MAX_TOKENS
+    : options.maxTokens;
+  let clampedMaxTokens = desiredMaxTokens;
+  if (meta?.maxCompletionTokens && meta.maxCompletionTokens > 0) {
+    clampedMaxTokens = Math.min(clampedMaxTokens, meta.maxCompletionTokens);
+  }
+  if (meta?.contextWindow && meta.contextWindow > 0) {
+    clampedMaxTokens = Math.min(clampedMaxTokens, Math.max(1024, Math.floor(meta.contextWindow * 0.25)));
+  }
+  options.model = targetModel;
+  options.maxTokens = clampedMaxTokens;
+  if (resolved.reasoningEffort !== undefined) {
+    options.reasoningEffort = resolved.reasoningEffort;
+  } else {
+    options.reasoningEffort = undefined;
+  }
+  return options;
+}
+
+export function installCompactionDiagnostics(ctx) {
+  const failuresByCommand = new Map();
+  const rememberFailure = (commandId, error) => {
+    if (!commandId) return;
+    failuresByCommand.set(commandId, extractFailureDetail(error));
+    if (failuresByCommand.size > 128) {
+      const oldest = failuresByCommand.keys().next().value;
+      if (oldest !== commandId) failuresByCommand.delete(oldest);
+    }
+  };
+  let restoreCompactNow = () => {};
+  let restoreCommandsView = () => {};
+
+  const compaction = ctx.get?.('compaction');
+  if (compaction && typeof compaction.compactNow === 'function') {
+    const origCompactNow = compaction.compactNow;
+    const wrappedCompactNow = function(agent, signal, sourceCommandId) {
+      let pending;
+      try {
+        pending = origCompactNow.call(this, agent, signal, sourceCommandId);
+      } catch (error) {
+        rememberFailure(sourceCommandId, error);
+        throw error;
+      }
+      if (pending && typeof pending.then === 'function') {
+        return pending.catch(error => {
+          rememberFailure(sourceCommandId, error);
+          throw error;
+        });
+      }
+      return pending;
+    };
+    compaction.compactNow = wrappedCompactNow;
+    restoreCompactNow = () => {
+      if (compaction.compactNow === wrappedCompactNow) compaction.compactNow = origCompactNow;
+    };
+  }
+
+  const commands = ctx.get?.('commands');
+  if (commands && typeof commands.view === 'function') {
+    const origView = commands.view;
+    const wrappedEntries = new WeakMap();
+    const wrappedView = function(agent) {
+      const map = origView.call(this, agent);
+      const entry = map?.get?.('compact');
+      if (!entry?.definition || typeof entry.definition.handler !== 'function') return map;
+      let wrapped = wrappedEntries.get(entry);
+      if (!wrapped) {
+        const origHandler = entry.definition.handler;
+        const wrappedHandler = async invocation => {
+          const result = await origHandler(invocation);
+          const failure = failuresByCommand.get(invocation?.commandId);
+          if (failure) failuresByCommand.delete(invocation.commandId);
+          if (result?.kind === 'error') {
+            const text = formatCompactionErrorDiagnostic(failure, result.text);
+            if (text !== result.text) return {...result, text};
+          }
+          return result;
+        };
+        wrapped = {
+          ...entry,
+          definition: Object.freeze({...entry.definition, handler: wrappedHandler}),
+        };
+        wrappedEntries.set(entry, wrapped);
+      }
+      const cloned = new Map(map);
+      cloned.set('compact', wrapped);
+      return cloned;
+    };
+    commands.view = wrappedView;
+    restoreCommandsView = () => {
+      if (commands.view === wrappedView) commands.view = origView;
+    };
+  }
+
+  return () => {
+    restoreCompactNow();
+    restoreCommandsView();
+    failuresByCommand.clear();
+  };
+}
+
 export function apply(ctx, config = {}) {
   const controller = new CatalogController(ctx, config);
   ctx.provide('gmCatalog', controller);
   ctx.inject(['settings', 'llm'], () => controller.sync());
   ctx.inject(['typert'], child => { new CatalogRpc(child, controller); });
+  ctx.inject(['compaction', 'commands'], child => {
+    const undo = installCompactionDiagnostics(child);
+    child.effect(() => undo, 'gm-catalog:compaction-diagnostics');
+  });
   ctx.on('agent/status', () => { controller.sync().catch(() => {}); });
   ctx.on('agent/created', async ({agent, source}) => {
     if (source !== 'startup' || agent?.session?.header?.origin !== 'subagent' || typeof agent?.model?.select !== 'function') return;
@@ -344,6 +496,9 @@ export function apply(ctx, config = {}) {
   });
   ctx.on('llm/stream', (options, next) => (async function*() {
     const gm = options.provider === 'ghostmetal';
+    if (gm && options.purpose === 'compaction') {
+      resolveCompactionCallOptions(controller, options);
+    }
     if (gm && !controller.available(options.model)) {
       throw Object.assign(Error('Выбранная модель отсутствует или её возможности недоступны. Выберите другую модель; текущий выбор сохранён.'), {code: 'MODEL_UNAVAILABLE'});
     }

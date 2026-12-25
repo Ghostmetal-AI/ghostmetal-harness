@@ -129,9 +129,11 @@ test('CatalogController applies /v1/gmh/defaults to roles, aliases, subagents, a
   assert.deepEqual(defaultSel, {provider: 'ghostmetal', model: 'deepseek-4.1-1214', reasoningEffort: 'medium'});
   assert.equal(config.providers.ghostmetal.reasoning, 'medium');
 
-  // Role resolution honors server defaults for memory, nextPrompt, subagent
+  // Role resolution honors server defaults for memory, nextPrompt, subagent, compaction
   assert.equal(controller.resolveRole('memory').model, 'qwen-4.0');
   assert.equal(controller.resolveRole('memory').reasoningEffort, 'off');
+  assert.equal(controller.resolveRole('compaction', {parentSelection: {provider: 'ghostmetal', model: 'glm-5.3'}}).model, 'glm-5.3');
+  assert.equal(controller.resolveRole('compaction', {parentSelection: {provider: 'ghostmetal', model: 'glm-5.3'}}).reasoningEffort, 'off');
   assert.equal(controller.resolveRole('nextPrompt').model, 'deepseek-4.1-1214');
   assert.equal(controller.resolveRole('nextPrompt').reasoningEffort, 'off');
   assert.equal(controller.resolveRole('subagent').model, 'deepseek-4.1-1214');

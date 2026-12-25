@@ -40,6 +40,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
       roles:{
         chat:{label:'Main chat',auto:'Auto (online default)'},
         subagent:{label:'Agents & subagents',inherit:'Same as main chat',auto:'Auto (online agent)'},
+        compaction:{label:'Context compaction',inherit:'Same as active chat',auto:'Auto (active chat / online)'},
         memory:{label:'Long-term memory',auto:'Auto (fast model)'},
         nextPrompt:{label:'Next-prompt suggestions',auto:'Auto (fast model)'},
       },
@@ -88,6 +89,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
       roles:{
         chat:{label:'Основной чат',auto:'Авто (онлайн по умолчанию)'},
         subagent:{label:'Агенты и субагенты',inherit:'Как в основном чате',auto:'Авто (онлайн для агентов)'},
+        compaction:{label:'Сжатие контекста',inherit:'Как в текущем чате',auto:'Авто (текущий чат / онлайн)'},
         memory:{label:'Долговременная память',auto:'Авто (быстрая модель)'},
         nextPrompt:{label:'Подсказки сообщений',auto:'Авто (быстрая модель)'},
       },
@@ -169,11 +171,12 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
         if(span)setTag(span,'data-gm-api-max',key,hint);
       }
     }
-    // 2. Chat max-tokens truncation notice: suggest raising limit when current < API max.
+    // 2. Chat max-tokens truncation notice: surface finish_reason: length and suggest raising limit when current < API max.
     const activeId=detectActiveModelId(status,byId);
     const activeApiMax=activeId?byId.get(activeId)?.top_provider?.max_completion_tokens:null;
     const activeCurMax=activeId?configured.get(activeId)?.maxTokens:null;
-    const tip=activeCurMax&&activeApiMax&&activeCurMax<activeApiMax?COPY[readLang()].maxTokensTip(activeCurMax,activeApiMax):'';
+    const lengthTag=activeCurMax?` (finish_reason: length · max_tokens=${activeCurMax})`:' (finish_reason: length)';
+    const tip=lengthTag+(activeCurMax&&activeApiMax&&activeCurMax<activeApiMax?COPY[readLang()].maxTokensTip(activeCurMax,activeApiMax):'');
     for(const notice of document.querySelectorAll('[role="status"]')){
       let titleSpan=null;
       for(const s of notice.querySelectorAll('span')){if(MAX_TOKENS_TITLES.has((s.textContent||'').trim())){titleSpan=s;break;}}
@@ -186,6 +189,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
   const DEFAULT_ROLES={
     chat:{model:'auto',reasoning:'default'},
     subagent:{model:'auto',reasoning:'default'},
+    compaction:{model:'inherit',reasoning:'off'},
     memory:{model:'auto',reasoning:'default'},
     nextPrompt:{model:'auto',reasoning:'default'},
   };
@@ -270,7 +274,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
         const supported=effortsForModel(modelObj);
         const defEff=resolved?.serverDefaultReasoning??defaultEffortForModel(modelObj);
         const effortOptions=[];
-        if(role==='subagent')effortOptions.push({value:'inherit',label:t.efforts.inherit});
+        if(role==='subagent'||role==='compaction')effortOptions.push({value:'inherit',label:t.efforts.inherit});
         effortOptions.push({value:'default',label:t.efforts.default(defEff)});
         const availableEfforts=supported.length?supported:REASONING_ORDER;
         for(const level of availableEfforts){
@@ -281,7 +285,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
         }
 
         const modelOptions=[];
-        if(role==='subagent')modelOptions.push({value:'inherit',label:roleCopy.inherit});
+        if(role==='subagent'||role==='compaction')modelOptions.push({value:'inherit',label:roleCopy.inherit});
         const autoSuffix=resolved?.serverDefaultModel?` (${resolved.serverDefaultModel})`:'';
         modelOptions.push({value:'auto',label:roleCopy.auto+autoSuffix});
         for(const m of chatModels){
@@ -317,7 +321,7 @@ window.__ModuleLoader__.load({id:'@ghostmetal/model-catalog',factory:require=>{
           h('strong',{style:{fontWeight:500,fontSize:14}},t.rolesTitle),
           h('p',{style:{color:'var(--dsw-alias-label-secondary)',fontSize:12,margin:'4px 0 8px'}},t.rolesDesc),
           value?.remoteDefaults?.ready&&h('p',{style:{color:'var(--dsw-alias-label-tertiary)',fontSize:11,margin:'0 0 8px'}},t.serverDefaultsReady),
-          ...['chat','subagent','memory','nextPrompt'].map(renderRoleRow),
+          ...['chat','subagent','compaction','memory','nextPrompt'].map(renderRoleRow),
           h('div',{style:{display:'flex',alignItems:'center',gap:10,marginTop:10}},
             h('button',{type:'button','data-gm-save-roles':true,disabled:saving||!dirty,onClick:saveRoles,style:{...btn,opacity:saving||!dirty?0.6:1,cursor:saving||!dirty?'default':'pointer'}},saving?t.savingRoles:t.saveRoles),
             savedMsg&&h('span',{role:'status',style:{fontSize:12,color:'var(--dsw-alias-label-secondary)'}},savedMsg))),

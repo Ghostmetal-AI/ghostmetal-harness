@@ -10,6 +10,7 @@ import {Agent as DispatcherAgent,getGlobalDispatcher,setGlobalDispatcher} from '
 import {Session} from '@deepseek-ai/dsh-session';
 import * as llm from '@deepseek-ai/dsh-llm';
 import {isContextOverflow} from '@earendil-works/pi-ai/utils/overflow';
+import {getSupportedThinkingLevels} from '@earendil-works/pi-ai';
 import {createHash} from 'node:crypto';
 import {idleWatchdog,timeoutOf} from '@deepseek-ai/dsh-timeout';
 import {applyPatch,sha256} from '../../scripts/runtime/overlay.mjs';
@@ -49,7 +50,7 @@ const retries={patched:await moduleFrom('retry-patched',retry.patched,retry.file
 function region(text,name){const start=text.indexOf('//#region '+name),end=text.indexOf('//#endregion',start);assert(start>=0&&end>start);return text.slice(start,end);}
 function nativeTypes(version){
  const sandbox=vm.createContext({...llm,Symbol,AbortController,AbortSignal,Error,AggregateError,Promise,Date,Set,Map,Headers,createHash,idleWatchdog,timeoutOf,
-  ...errorModule,isContextOverflow,brandString:x=>x,
+  ...errorModule,isContextOverflow,getSupportedThinkingLevels,brandString:x=>x,
   conversationUpdates:()=>({}),toPiContext:()=>({messages:[{role:'user',content:'Synthetic request',timestamp:1}]}),
   renderPrompt:()=>'',renderContextSections:()=>[],joinContextSections:()=>'',assembleContextFor:()=>({})});
  vm.runInContext(region(adapter[version],'lib/types/replay.js'),sandbox);
@@ -230,4 +231,35 @@ test('HTTP 400 with X-Ghostmetal-State: context_length_exceeded or context windo
   assert.equal(run.error?.code,'CONTEXT_WINDOW_EXCEEDED');
   assert.equal(run.events.filter(e=>e.type==='llm/retry').length,0);
  }
+});
+test('compaction request forces reasoning_effort none, clamps max_tokens, and maps finish_reason length',{timeout:10000},async t=>{
+ let receivedBody=null;
+ const server=http.createServer((req,res)=>{
+  const chunks=[];req.on('data',c=>chunks.push(c));
+  req.on('end',()=>{
+   receivedBody=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+   res.writeHead(200,{'content-type':'text/event-stream'});
+   res.end(delta('partial')+'data: '+JSON.stringify({choices:[{delta:{},finish_reason:'length'}]})+'\n\ndata: [DONE]\n\n');
+  });
+ });
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const model={
+  id:'deepseek-4.1',name:'DeepSeek 4.1',api:'openai-completions',provider:'ghostmetal',
+  baseUrl:`http://127.0.0.1:${server.address().port}/v1`,
+  reasoning:true,thinkingLevelMap:{off:'none',medium:'medium'},
+  compat:{supportsReasoningEffort:true,maxTokensField:'max_tokens'},
+  input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:1048576,maxTokens:8192,
+ };
+ const chunks=[];
+ const iter=types.patched.Adapter.prototype.streamWithSnapshot.call(
+  {profileOf:()=>({timeoutMs:3000,streamIdleTimeoutMs:3000,reasoning:'medium'}),modelOf:()=>model,config:{resolveApiKey:async()=>'synthetic-not-a-key'}},
+  {provider:'ghostmetal',model:'deepseek-4.1',purpose:'compaction',maxTokens:16384,messages:[{role:'user',content:[{type:'text',text:'Compact'}]}]},
+  {models:{streamSimple:(actualModel,context,options)=>streams.patched.streamSimple(actualModel,context,options)}},
+ );
+ for await(const chunk of iter)chunks.push(chunk);
+ assert.ok(receivedBody);
+ assert.equal(receivedBody.reasoning_effort,'none');
+ assert.equal(receivedBody.max_tokens,8192);
+ assert.equal(chunks.find(c=>c.type==='finish')?.reason?.kind,'max-tokens');
 });

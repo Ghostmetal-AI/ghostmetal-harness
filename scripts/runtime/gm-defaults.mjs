@@ -22,11 +22,11 @@ export const GM_PROVIDER = Object.freeze({ displayName: 'GhostMetal', apiKeyEnv:
   // All GhostMetal chat models and reasoning levels are populated from /v1/models.
   models: [] });
 export const BASELINE_COMPACTION = Object.freeze({ auto: true,
-  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3', thresholdRatio: 0.7, retainTokens: 32768, maxTokens: 8192 }] });
+  modelPolicies: [{ provider: 'ghostmetal', model: 'glm-5.3', thresholdRatio: 0.7, retainTokens: 32768, maxTokens: 16384 }] });
 // Native DSH otherwise reserves 65,536 tokens even on newly discovered small
 // models, triggering compaction far below 70%. New public routes reserve at
 // most 10% for output. Preserve the effective established GLM-long policy.
-export const PUBLIC_COMPACTION = Object.freeze({auto:true,thresholdRatio:0.7,headroomTokens:0,maxTokens:1024,maxOverflowRetries:1,
+export const PUBLIC_COMPACTION = Object.freeze({auto:true,thresholdRatio:0.7,headroomTokens:0,maxTokens:16384,maxOverflowRetries:1,
   modelPolicies:BASELINE_COMPACTION.modelPolicies.map(policy=>({...policy,headroomTokens:65536}))});
 export const PRUNER = { thresholdChars: 8192, headChars: 4096, tailChars: 1024 };
 const PREFIX = 'You are GhostMetal, a practical assistant powered by {{model}}. Help with coding, files, web research, images, analysis and everyday tasks. Use specialized workflows only when relevant. Follow the user\'s constraints; distinguish tool readiness, verified results and unverified work.';

@@ -208,6 +208,7 @@ test('catalog client renders role model & reasoning settings, alias targets, and
   const text=collectText(tree);
   assert.match(text,/Модели и рассуждение по ролям/);
   assert.match(text,/Агенты и субагенты/);
+  assert.match(text,/Сжатие контекста/);
   assert.match(text,/gmh-agent.*→ synthetic-chat/);
 
   const saveBtn=findByProp(tree,'data-gm-save-roles',true);
@@ -216,4 +217,69 @@ test('catalog client renders role model & reasoning settings, alias targets, and
   assert.equal(rpcCalls.length,1);
   assert.equal(rpcCalls[0][1],'gmModelCatalog/setRoles');
   assert.deepEqual(JSON.parse(JSON.stringify(rpcCalls[0][2])),{args:{args:{roles:statusVal.roles.preferences}}});
+});
+
+test('compaction role resolves options with lifted/clamped maxTokens and reasoning off, and /compact reports explicit length/overflow diagnostics',async t=>{
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'gm-catalog-compaction-'));
+  t.after(()=>fs.rm(tmp,{recursive:true,force:true}));
+  const ctx=new Context();
+  t.after(()=>ctx.fiber.dispose());
+  ctx.provide('credentials',{async resolve(){return undefined;}});
+  const models=[
+    {id:'deepseek-4.1',architecture:{input_modalities:['text','image'],output_modalities:['text']},context_window:1048576,top_provider:{max_completion_tokens:8192},supported_parameters:['tools','reasoning_effort'],reasoning:{supported_efforts:['none','low','medium','high'],default_effort:'medium'},availability:{state:'available'}},
+    {id:'glm-5.3',architecture:{input_modalities:['text','image'],output_modalities:['text']},context_window:1048576,top_provider:{max_completion_tokens:65536},supported_parameters:['tools','reasoning_effort'],reasoning:{supported_efforts:['none','low','medium','high'],default_effort:'medium'},availability:{state:'available'}},
+  ];
+  const controller=new plugin.CatalogController(ctx,{stateDir:tmp});
+  await controller.ready();
+  controller.catalog.snapshot={schema:1,source:CATALOG_URL,fetchedAt:Date.now(),digest:'cmp',models:normalizeCatalog({data:models})};
+  controller.applied=controller.catalog.snapshot;
+
+  // Default compaction role inherits active model, disables reasoning, lifts legacy 1024 and clamps to max_completion_tokens (8192)
+  const opts={provider:'ghostmetal',model:'deepseek-4.1',purpose:'compaction',maxTokens:1024};
+  plugin.resolveCompactionCallOptions(controller,opts);
+  assert.equal(opts.model,'deepseek-4.1');
+  assert.equal(opts.maxTokens,8192);
+  assert.equal(opts.reasoningEffort,'off');
+
+  // Explicit compaction model override routes to selected model and lifts 1024 -> 16384
+  await controller.roles.update({compaction:{model:'glm-5.3',reasoning:'off'}});
+  const overrideOpts={provider:'ghostmetal',model:'deepseek-4.1',purpose:'compaction',maxTokens:1024};
+  plugin.resolveCompactionCallOptions(controller,overrideOpts);
+  assert.equal(overrideOpts.model,'glm-5.3');
+  assert.equal(overrideOpts.maxTokens,16384);
+  assert.equal(overrideOpts.reasoningEffort,'off');
+
+  // /compact diagnostics surface MAX_TOKENS (finish_reason: length) and CONTEXT_WINDOW_EXCEEDED
+  let nextCause=null;
+  const mockCompaction={
+    async compactNow(_agent,_signal,_cmdId){
+      const err=new Error('manual compaction could not produce a smaller summary',{cause:nextCause});
+      err.code='summary';
+      throw err;
+    },
+  };
+  const baseCommandEntry={
+    definition:{
+      name:'compact',
+      handler:async invocation=>{
+        try{await mockCompaction.compactNow(invocation.agent,invocation.signal,invocation.commandId);return {kind:'success',text:'ok'};}
+        catch{return {kind:'error',text:'Compaction could not produce a useful summary. The attempt is recorded in the session log.'};}
+      },
+    },
+  };
+  const mockCommands={view:()=>new Map([['compact',baseCommandEntry]])};
+  const diagCtx={get:name=>name==='compaction'?mockCompaction:name==='commands'?mockCommands:undefined};
+  const undo=plugin.installCompactionDiagnostics(diagCtx);
+  t.after(undo);
+
+  nextCause=Object.assign(new Error('summarization truncated at the token cap (incomplete checkpoint)'),{code:'MAX_TOKENS'});
+  const lenRes=await mockCommands.view({}).get('compact').definition.handler({agent:{},signal:new AbortController().signal,commandId:'cmd-1'});
+  assert.equal(lenRes.kind,'error');
+  assert.match(lenRes.text,/max_tokens.*finish_reason:\s*length/i);
+
+  nextCause=Object.assign(new Error('context_length_exceeded'),{code:'CONTEXT_WINDOW_EXCEEDED'});
+  const ctxRes=await mockCommands.view({}).get('compact').definition.handler({agent:{},signal:new AbortController().signal,commandId:'cmd-2'});
+  assert.equal(ctxRes.kind,'error');
+  assert.match(ctxRes.text,/context_length_exceeded/i);
+  await controller.close();
 });
