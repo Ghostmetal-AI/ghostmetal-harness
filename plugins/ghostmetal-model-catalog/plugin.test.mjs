@@ -116,6 +116,27 @@ test('actual Cordis lifecycle prunes retired models, migrates retired default mo
   }finally{await ctx.fiber.dispose();}
 });
 
+test('request/context model switch refreshes catalog metadata when signed in or allowed',async t=>{
+  const tmp=await fs.mkdtemp(path.join(os.tmpdir(),'gm-catalog-switch-'));
+  t.after(()=>fs.rm(tmp,{recursive:true,force:true}));
+  const ctx=new Context();
+  ctx.provide('credentials',{async resolve(){return {value:'gm1_synthetic_key'};}});
+  try{
+    const fiber=await ctx.plugin(plugin,{startup:false,stateDir:tmp,modelSwitchRefreshMinMs:0});
+    assert.equal(fiber.state,2);
+    const controller=ctx.get('gmCatalog');
+    await controller.ready();
+    let refreshes=0;
+    controller.catalog.refresh=async()=>{refreshes++;};
+    controller.remoteDefaults.refresh=async()=>{};
+    ctx.emit('session/event',{}, {type:'request/context',data:{provider:'ghostmetal',model:'deepseek-4.1'}});
+    await eventually(()=>refreshes===1);
+    ctx.emit('session/event',{}, {type:'request/context',data:{provider:'other',model:'something'}});
+    await new Promise(r=>setTimeout(r,20));
+    assert.equal(refreshes,1);
+  }finally{await ctx.fiber.dispose();}
+});
+
 test('revision conflicts leave native state unchanged and advertise pending integration',async()=>{
   const ctx=new Context();ctx.provide('credentials',{});ctx.provide('llm',{});
   ctx.provide('settings',{writable:true,describe(){return [{ns:'llm-pi-ai',revision:1,value:{providers:{ghostmetal:{baseURL:'https://api.ghostmetal.io/v1',api:'openai-completions',models:[]}}}}];},async mutate(){throw Object.assign(Error('conflict'),{code:'SETTINGS_CONFLICT'});}});

@@ -851,6 +851,9 @@ fn handle_transport_chat_stream_with_keepalive(
                         partial_text: err.partial_text.clone(),
                         partial_reasoning: err.partial_reasoning.clone(),
                         outcome_unknown: err.outcome_unknown,
+                        status: err.status,
+                        ghostmetal_state: None,
+                        raw_body: None,
                     };
                     if let Some(frame) = format_sse_event_bytes(&fallback) {
                         let _ = tx.send(frame);

@@ -87,13 +87,38 @@ export class CatalogController {
   busy() {
     return this.active > 0 || this.ctx.get('agents')?.list().some(agent => agent.status === 'running') === true;
   }
+  modelMetadata(modelId) {
+    if (!modelId) return null;
+    const models = this.catalog.snapshot?.models ?? [];
+    let found = models.find(m => m.id === modelId);
+    if (!found) {
+      const aliased = resolveAliasId(modelId, this.remoteDefaults.snapshot?.aliases);
+      if (aliased && aliased !== modelId) found = models.find(m => m.id === aliased);
+    }
+    if (!found) return null;
+    return {
+      id: found.id,
+      contextWindow: found.context_length ?? null,
+      maxCompletionTokens: found.top_provider?.max_completion_tokens ?? null,
+      outputReserve: found.output_reserve ?? found.api_default_max_tokens ?? null,
+    };
+  }
   configuredModels() {
     try {
       const settings = this.ctx.get('settings');
       const descriptor = settings?.describe({redactSecrets: true}).find(item => item.ns === this.namespace);
       const list = descriptor?.value?.providers?.ghostmetal?.models;
       return Array.isArray(list)
-        ? list.map(m => ({id: m.id, contextWindow: m.contextWindow ?? null, maxTokens: m.maxTokens ?? null}))
+        ? list.map(m => {
+          const meta = this.modelMetadata(m.id);
+          return {
+            id: m.id,
+            contextWindow: m.contextWindow ?? null,
+            maxTokens: m.maxTokens ?? null,
+            ...(meta?.maxCompletionTokens != null ? {maxCompletionTokens: meta.maxCompletionTokens} : {}),
+            ...(meta?.outputReserve != null ? {outputReserve: meta.outputReserve} : {}),
+          };
+        })
         : [];
     } catch {
       return [];
@@ -332,6 +357,26 @@ export function apply(ctx, config = {}) {
       await controller.refreshAll();
     }
   };
+  let lastObservedModel = null;
+  let lastSwitchRefreshAt = 0;
+  const switchRefreshMinMs = Math.max(0, Number(config.modelSwitchRefreshMinMs) || 30_000);
+  ctx.on('session/event', (_session, event) => {
+    if (controller.closed || event?.type !== 'request/context') return;
+    const data = event.data;
+    if (data?.provider !== 'ghostmetal' || !data?.model) return;
+    const modelId = data.model;
+    const changed = modelId !== lastObservedModel;
+    const unknown = !controller.modelMetadata(modelId);
+    if (!changed && !unknown) return;
+    lastObservedModel = modelId;
+    const now = Date.now();
+    if (!unknown && now - lastSwitchRefreshAt < switchRefreshMinMs) {
+      controller.sync().catch(() => {});
+      return;
+    }
+    lastSwitchRefreshAt = now;
+    refreshIfSignedIn().catch(() => {});
+  });
   const interval = Math.max(60_000, Math.min(24 * 60 * 60_000, Number(config.refreshIntervalMs) || 15 * 60_000));
   const timer = setInterval(() => refreshIfSignedIn().catch(() => {}), interval);
   timer.unref?.();

@@ -219,3 +219,15 @@ test('overlapping tracked attempts cannot borrow another request pre-send proof'
  };
  try{assert.deepEqual(await Promise.all([send(one,true),send(two,false)]),['unknown','not_sent']);}finally{observer.dispose();}
 });
+test('HTTP 400 with X-Ghostmetal-State: context_length_exceeded or context window exceeded text maps to CONTEXT_WINDOW_EXCEEDED',{timeout:10000},async t=>{
+ for(const tc of [
+  {headers:{'content-type':'application/json','x-ghostmetal-state':'context_length_exceeded'},body:JSON.stringify({error:{message:'bad request'}})},
+  {headers:{'content-type':'application/json'},body:JSON.stringify({error:{message:'context window exceeded for this model'}})},
+ ]){
+  const f=await fixture(t,(_req,res)=>{res.writeHead(400,tc.headers);res.end(tc.body);});
+  const run=await runNative(t,f,{policy:{mode:'normal',maxRetries:1,retryableCodes:['TRANSPORT','SERVER'],initialDelayMs:1,maxDelayMs:1,jitterRatio:0}});
+  assert.equal(f.posts,1);
+  assert.equal(run.error?.code,'CONTEXT_WINDOW_EXCEEDED');
+  assert.equal(run.events.filter(e=>e.type==='llm/retry').length,0);
+ }
+});
