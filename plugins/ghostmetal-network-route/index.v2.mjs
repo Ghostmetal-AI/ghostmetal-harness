@@ -19,8 +19,8 @@ function address(value){
 }
 function createProxyAgentFor(url,bodyTimeoutMs=600000){
  const u=new URL(url);
- if(u.protocol==='socks5:'||u.protocol==='socks5h:')return createSocks5Agent(url,{bodyTimeout:bodyTimeoutMs});
- return new ProxyAgent(url);
+ if(u.protocol==='socks5:'||u.protocol==='socks5h:')return createSocks5Agent(url,{bodyTimeout:bodyTimeoutMs,headersTimeout:bodyTimeoutMs});
+ return new ProxyAgent({uri:url,bodyTimeout:bodyTimeoutMs,headersTimeout:bodyTimeoutMs});
 }
 function matches(host,pattern){
  if(pattern.startsWith('.'))return host.toLowerCase()===pattern.slice(1).toLowerCase()||host.toLowerCase().endsWith(pattern.toLowerCase());
@@ -171,7 +171,13 @@ export class ScopedProxyDispatcher extends Dispatcher{
   // Keep explicit shorter transport budgets and all non-chat requests intact.
   const origin=new URL(String(options.origin));
   const chatHost=this.hosts.includes(origin.hostname.toLowerCase())||(this.hosts.includes('*')&&origin.hostname.toLowerCase()==='api.ghostmetal.io');
-  if(chatHost&&options.path==='/v1/chat/completions'&&(options.bodyTimeout==null||options.bodyTimeout===300000))options={...options,bodyTimeout:this.bodyTimeoutMs};
+  const isChatStream=(chatHost&&options.path==='/v1/chat/completions')||(isLoopbackHost(origin.hostname)&&options.path==='/rpc/transport/chat-stream');
+  if(isChatStream){
+   const patch={};
+   if(options.bodyTimeout==null||options.bodyTimeout===300000)patch.bodyTimeout=this.bodyTimeoutMs;
+   if(options.headersTimeout==null||options.headersTimeout===300000)patch.headersTimeout=this.bodyTimeoutMs;
+   if(Object.keys(patch).length)options={...options,...patch};
+  }
   const policy={...this.policy,bypass:[...this.policy.bypass,...envBypass(process.env)]};const selected=proxyFor(policy,String(options.origin),this.hosts);
   if(!selected)return this.previous.dispatch(options,handler);
   // A route is changed only for the next dispatch, never by replaying a request here.

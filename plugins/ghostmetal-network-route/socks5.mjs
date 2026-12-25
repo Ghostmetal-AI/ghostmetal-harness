@@ -95,7 +95,7 @@ export async function socks5Handshake(socket, { host, port, username = '', passw
   }
 }
 
-export function createSocks5Agent(proxyUrl, { connectTimeout = 15000, bodyTimeout = 600000 } = {}) {
+export function createSocks5Agent(proxyUrl, { connectTimeout = 15000, bodyTimeout = 600000, headersTimeout = 600000 } = {}) {
   const parsed = new URL(proxyUrl);
   const proxyHost = parsed.hostname;
   const proxyPort = Number(parsed.port || 1080);
@@ -104,6 +104,7 @@ export function createSocks5Agent(proxyUrl, { connectTimeout = 15000, bodyTimeou
 
   return new Agent({
     bodyTimeout,
+    headersTimeout,
     connect(options, callback) {
       const targetHost = options.hostname;
       const targetPort = Number(options.port || (options.protocol === 'https:' ? 443 : 80));

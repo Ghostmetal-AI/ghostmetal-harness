@@ -142,11 +142,31 @@ test('shipped v2 cancels a live SSE stream without replay or a route switch', {t
   assert.equal(f.route.status().proxyCalls, 0); assert.equal(f.route.status().routeSwitches, 0);
 });
 
-test('shipped v2 changes only the implicit chat body deadline', () => {
+test('shipped v2 changes only the implicit chat and loopback RPC stream deadlines', () => {
   const captured = [];
   const route = new ScopedProxyDispatcher({dispatch(options) {captured.push(options); return true;}},
     {mode: 'direct', bypass: []}, ['gm-stream-fixture.invalid']);
   const base = {origin: 'http://gm-stream-fixture.invalid', path: '/v1/chat/completions'};
-  for (const options of [base, {...base, bodyTimeout: 300000}, {...base, bodyTimeout: 17}, {...base, path: '/v1/models', bodyTimeout: 300000}]) route.dispatch(options, {});
-  assert.deepEqual(captured.map(options => options.bodyTimeout), [600000, 600000, 17, 300000]);
+  const rpcBase = {origin: 'http://127.0.0.1:43210', path: '/rpc/transport/chat-stream'};
+  for (const options of [
+    base,
+    {...base, bodyTimeout: 300000, headersTimeout: 300000},
+    {...base, bodyTimeout: 17, headersTimeout: 19},
+    {...base, path: '/v1/models', bodyTimeout: 300000, headersTimeout: 300000},
+    rpcBase,
+    {...rpcBase, bodyTimeout: 300000, headersTimeout: 300000},
+    {...rpcBase, bodyTimeout: 23, headersTimeout: 29},
+  ]) route.dispatch(options, {});
+  assert.deepEqual(
+    captured.map(options => [options.bodyTimeout, options.headersTimeout]),
+    [
+      [600000, 600000],
+      [600000, 600000],
+      [17, 19],
+      [300000, 300000],
+      [600000, 600000],
+      [600000, 600000],
+      [23, 29],
+    ],
+  );
 });
