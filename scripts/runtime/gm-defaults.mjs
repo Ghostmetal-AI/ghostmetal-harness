@@ -87,6 +87,7 @@ export function gmEntries({ installRoot, home, workspace, presets = [], port = 3
     { id: 'system-prompt', config: { personaPrefix: PREFIX } },
     { id: 'session-persistence-jsonl', config: { root: file('sessions') } },
     { id: 'storage-json', config: { root: file('storages') } },
+    { id: 'workspace-controller', config: { documentsDirectory: file('workspaces') } },
     { id: 'sandbox-policy', config: { mode: 'workspace-write', ...(workspace ? {workspaceRoot: workspace} : {}), additionalWritableRoots: [] } },
     { id: 'approval', config: { policy: 'ask' } },
     { id: 'webserver', config: { host: '127.0.0.1', port } }, { id: 'web-runtime', config: { openBrowser: false } },
