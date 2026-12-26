@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "GhostMetal",
   "mainBinaryName": "ghostmetal-desktop",
-  "version": "0.2.2-alpha.10",
+  "version": "0.2.2-alpha.11",
   "identifier": "io.ghostmetal.desktop",
   "build": {
     "frontendDist": "../tauri-ui"
