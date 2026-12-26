@@ -70,6 +70,7 @@ window.__ModuleLoader__.load({
         errNeedFolder: 'Add at least one folder to create a project.',
         errPathRequired: 'Enter an absolute folder path.',
         errPickerUnavailable: 'Folder picker is unavailable in this environment. Enter the path manually.',
+        errCreateTimeout: 'Creating the project is taking too long. Check if the folder is accessible, or cancel and try again.',
         foldersHint: 'The primary folder is writable. Additional folders are attached as read-only reference folders for comparison.',
         navPreviewImport: 'Import from Preview',
         importTitle: 'Import chats from GhostMetal Preview',
@@ -139,6 +140,7 @@ window.__ModuleLoader__.load({
         errNeedFolder: 'Добавьте хотя бы одну папку, чтобы создать проект.',
         errPathRequired: 'Укажите абсолютный путь к папке.',
         errPickerUnavailable: 'Системный выбор папок недоступен. Укажите путь вручную.',
+        errCreateTimeout: 'Создание проекта занимает слишком много времени. Проверьте доступность папки или закройте окно и попробуйте снова.',
         foldersHint: 'Основная папка доступна для записи. Остальные папки подключаются в режиме только для чтения для сравнения.',
         navPreviewImport: 'Импорт из Preview',
         importTitle: 'Импорт диалогов из GhostMetal Preview',
@@ -1044,6 +1046,7 @@ window.__ModuleLoader__.load({
         }
 
         // 3. Create Project Modal (intercepts directoryFlow slots with priority: -10)
+        const CREATE_TIMEOUT_MS = 20000;
         function CreateProjectDirectoryFlow({ open, busy: ownerBusy, onPicked, onCancel }) {
           const t = COPY[useLang()];
           const [projectName, setProjectName] = React.useState('');
@@ -1056,10 +1059,22 @@ window.__ModuleLoader__.load({
           const [folders, setFolders] = React.useState([]);
           const [primaryIndex, setPrimaryIndex] = React.useState(0);
           const [submitting, setSubmitting] = React.useState(false);
+          const [timedOut, setTimedOut] = React.useState(false);
           const [error, setError] = React.useState('');
+          const submitTimerRef = React.useRef(null);
+          const attemptRef = React.useRef(0);
+          const clearSubmitTimer = React.useCallback(() => {
+            if (submitTimerRef.current !== null) {
+              clearTimeout(submitTimerRef.current);
+              submitTimerRef.current = null;
+            }
+          }, []);
 
           React.useEffect(() => {
-            if (!open) return;
+            attemptRef.current += 1;
+            clearSubmitTimer();
+            setTimedOut(false);
+            if (!open) return () => { clearSubmitTimer(); };
             setProjectName('');
             setNameTouched(false);
             setPromptMode('default');
@@ -1075,12 +1090,20 @@ window.__ModuleLoader__.load({
               setPrompts(Array.isArray(res.prompts) ? res.prompts : []);
               setDefaultPromptId(res.defaultPromptId || null);
             }).catch(() => {});
-            return () => { alive = false; };
-          }, [open]);
+            return () => { alive = false; clearSubmitTimer(); };
+          }, [open, clearSubmitTimer]);
 
           if (!open) return null;
 
-          const busy = submitting || !!ownerBusy;
+          const busy = submitting || (!!ownerBusy && !timedOut);
+
+          function handleCancel() {
+            attemptRef.current += 1;
+            clearSubmitTimer();
+            setSubmitting(false);
+            setTimedOut(false);
+            onCancel();
+          }
 
           function handleAddPath(p) {
             const np = normPath(p);
@@ -1110,8 +1133,18 @@ window.__ModuleLoader__.load({
               return;
             }
             const refs = folders.filter((_, i) => i !== primaryIndex).map(f => ({ alias: f.alias, path: f.path }));
+            const attempt = ++attemptRef.current;
+            clearSubmitTimer();
             setSubmitting(true);
+            setTimedOut(false);
             setError('');
+            submitTimerRef.current = setTimeout(() => {
+              submitTimerRef.current = null;
+              if (attempt !== attemptRef.current) return;
+              setSubmitting(false);
+              setTimedOut(true);
+              setError(COPY[readLang()].errCreateTimeout);
+            }, CREATE_TIMEOUT_MS);
             try {
               const needsConfig = promptMode !== 'default' || refs.length > 0;
               if (needsConfig) {
@@ -1124,6 +1157,7 @@ window.__ModuleLoader__.load({
                   activeWriteAlias: '',
                 });
               }
+              if (attempt !== attemptRef.current) return;
               if (effectiveName !== fallbackName && workspacesService?.list && typeof workspacesService.rename === 'function') {
                 const targetNorm = normPath(primary.path);
                 let renamed = false;
@@ -1145,6 +1179,8 @@ window.__ModuleLoader__.load({
               }
               onPicked(primary.path);
             } catch (err) {
+              clearSubmitTimer();
+              if (attempt !== attemptRef.current) return;
               setError(err?.message || t.errRpc);
               setSubmitting(false);
             }
@@ -1152,12 +1188,12 @@ window.__ModuleLoader__.load({
 
           return h(ModalBackdrop, {
             open: true,
-            onClose: () => { if (!busy) onCancel(); },
+            onClose: () => { if (!busy) handleCancel(); },
             title: t.createProjectTitle,
             footer: h(React.Fragment, null,
               h('span'),
               h('div', { style: { display: 'flex', gap: 8 } },
-                h('button', { type: 'button', disabled: busy, onClick: onCancel, style: btnGhost }, t.btnCancel),
+                h('button', { type: 'button', disabled: busy, onClick: handleCancel, style: btnGhost }, t.btnCancel),
                 h('button', { type: 'button', disabled: busy || folders.length === 0, onClick: handleCreate, style: btnPrimary }, busy ? t.btnCreating : t.btnCreateProject),
               ),
             ),

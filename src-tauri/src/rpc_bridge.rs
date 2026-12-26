@@ -17,6 +17,7 @@ use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tauri::Manager;
 use tokio::net::TcpListener;
 use tokio::sync::mpsc;
@@ -34,6 +35,8 @@ use crate::vault::{vault_delete, vault_get, vault_set};
 use crate::workspace::{search_workspace, workspace_index_stats_impl, WorkspaceSearchRequest};
 
 const MAX_RPC_BODY_BYTES: usize = 32 * 1024 * 1024;
+const SSE_KEEPALIVE_INTERVAL: Duration = Duration::from_secs(15);
+const SSE_KEEPALIVE_FRAME: &[u8] = b": keepalive\n\n";
 const RPC_ENGINE_NAME: &str = "rust-tauri-v2";
 const RPC_MODULES: [&str; 6] = ["vault", "memory", "workspace", "proxy", "transport", "pty"];
 
@@ -763,6 +766,14 @@ fn handle_transport_chat_stream(
     request: TransportRequest,
     state: &Arc<RpcServerState>,
 ) -> Response<RpcBody> {
+    handle_transport_chat_stream_with_keepalive(request, state, SSE_KEEPALIVE_INTERVAL)
+}
+
+fn handle_transport_chat_stream_with_keepalive(
+    request: TransportRequest,
+    state: &Arc<RpcServerState>,
+    keepalive_interval: Duration,
+) -> Response<RpcBody> {
     let (token_id, cancel_token) = match state.transport.register_token(&request.request_id) {
         Ok(pair) => pair,
         Err(err) => return error_response(StatusCode::INTERNAL_SERVER_ERROR, &err),
@@ -781,6 +792,31 @@ fn handle_transport_chat_stream(
             token_id,
         };
 
+        let keepalive_token = cancel_token.child_token();
+        let keepalive_handle = if keepalive_interval > Duration::ZERO {
+            let keepalive_tx = tx.clone();
+            let cancel_ka = keepalive_token.clone();
+            Some(tokio::spawn(async move {
+                let mut ticker = tokio::time::interval(keepalive_interval);
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                // First tick fires immediately; consume it so keepalive starts after one interval.
+                ticker.tick().await;
+                loop {
+                    tokio::select! {
+                        biased;
+                        _ = cancel_ka.cancelled() => break,
+                        _ = ticker.tick() => {
+                            if keepalive_tx.send(Bytes::from_static(SSE_KEEPALIVE_FRAME)).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }))
+        } else {
+            None
+        };
+
         let mut terminal_event_sent = false;
         let result = execute_chat_stream(&request, cancel_token.clone(), |ev| {
             if matches!(
@@ -797,6 +833,11 @@ fn handle_transport_chat_stream(
         })
         .await;
 
+        keepalive_token.cancel();
+        if let Some(handle) = keepalive_handle {
+            let _ = handle.await;
+        }
+
         match &result {
             Ok(ok) => transport.record_telemetry(ok.telemetry.clone()),
             Err(err) => {
@@ -810,6 +851,9 @@ fn handle_transport_chat_stream(
                         partial_text: err.partial_text.clone(),
                         partial_reasoning: err.partial_reasoning.clone(),
                         outcome_unknown: err.outcome_unknown,
+                        status: err.status,
+                        ghostmetal_state: None,
+                        raw_body: None,
                     };
                     if let Some(frame) = format_sse_event_bytes(&fallback) {
                         let _ = tx.send(frame);
@@ -1433,5 +1477,80 @@ mod tests {
 
         mock_server.abort();
         bridge.shutdown();
+    }
+
+    #[tokio::test]
+    async fn transport_chat_stream_emits_sse_keepalive_before_first_event() {
+        let mock_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mock_addr = mock_listener.local_addr().unwrap();
+
+        let mock_server = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = mock_listener.accept().await {
+                let _ = read_http_request_head(&mut stream).await;
+                tokio::time::sleep(Duration::from_millis(120)).await;
+                let body = concat!(
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"Delayed ok\"},\"finish_reason\":null}]}\n\n",
+                    "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                    "data: [DONE]\n\n"
+                );
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let state = Arc::new(RpcServerState {
+            token: Zeroizing::new("synthetic-keepalive-token".to_string()),
+            transport: TransportSource::Arc(Arc::new(TransportManager::new())),
+            shutdown_token: CancellationToken::new(),
+        });
+        let req = TransportRequest {
+            request_id: "rpc-req-keepalive".to_string(),
+            endpoint: format!("http://{mock_addr}/v1/chat/completions"),
+            api_key: synthetic_test_key(),
+            model: "glm-5.3".to_string(),
+            body_json: json!({
+                "model": "glm-5.3",
+                "messages": [{ "role": "user", "content": "Hi" }],
+                "stream": true
+            }),
+            headers: HashMap::new(),
+            timeout_ms: 5_000,
+            stream_idle_timeout_ms: 5_000,
+            retry_policy: RetryPolicy {
+                mode: RetryMode::Never,
+                max_retries: 0,
+                initial_delay_ms: 1,
+                max_delay_ms: 1,
+            },
+            proxy: ProxyConfig {
+                mode: ProxyMode::Direct,
+                url: None,
+                bypass: Vec::new(),
+            },
+            affinity: None,
+        };
+
+        let resp =
+            handle_transport_chat_stream_with_keepalive(req, &state, Duration::from_millis(25));
+        assert_eq!(resp.status(), StatusCode::OK);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let raw = String::from_utf8_lossy(&bytes);
+        let ka_pos = raw.find(": keepalive\n\n").expect("expected SSE keepalive frame");
+        let data_pos = raw.find("Delayed ok").expect("expected delayed text delta");
+        assert!(ka_pos < data_pos, "keepalive must arrive before delayed payload");
+        let events = parse_sse_events(&raw);
+        assert!(events.iter().any(|ev| matches!(
+            ev,
+            SseStreamEvent::TextDelta { text } if text == "Delayed ok"
+        )));
+        assert!(events.iter().any(|ev| matches!(
+            ev,
+            SseStreamEvent::Finish { finish_reason } if finish_reason == "stop"
+        )));
+
+        mock_server.abort();
     }
 }

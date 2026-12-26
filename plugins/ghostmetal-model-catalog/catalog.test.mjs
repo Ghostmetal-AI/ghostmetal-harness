@@ -160,3 +160,24 @@ test('explicit reasoning metadata survives catalog cache reload',async t=>{
   assert.deepEqual(offline.models,normalizeCatalog(response));
   assert.deepEqual(mergeNativeModels([],offline.models)[0].reasoningEfforts,{high:'high',low:'low',max:'max'});
 });
+
+test('context_window takes precedence over context_length and output_reserve flows into native maxTokens and survives cache reload',async t=>{
+  const directory=await fs.mkdtemp(path.join(os.tmpdir(),'gm-context-window-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const filename=path.join(directory,'catalog.json');
+  const response={data:[
+    {id:'deepseek-4.1',architecture:{input_modalities:['text','image'],output_modalities:['text']},context_window:1048576,context_length:131072,top_provider:{max_completion_tokens:65536},output_reserve:16384,availability:{state:'available'}},
+    {id:'nested-cw',architecture:{input_modalities:['text'],output_modalities:['text']},context_length:65536,top_provider:{context_window:262144,max_completion_tokens:12000,output_reserve:32768},availability:{state:'available'}},
+  ]};
+  const catalog=new Catalog({filename,fetchImpl:async()=>Response.json(response)});
+  await catalog.refresh();await catalog.close();
+  const offline=await readCatalog(filename);
+  const routes=mergeNativeModels([{id:'deepseek-4.1',maxTokens:8192}],offline.models);
+  const ds=routes.find(m=>m.id==='deepseek-4.1');
+  const nested=routes.find(m=>m.id==='nested-cw');
+  assert.equal(ds.contextWindow,1048576);
+  assert.equal(ds.maxTokens,16384);
+  assert.equal(offline.models.find(m=>m.id==='deepseek-4.1').output_reserve,16384);
+  assert.equal(nested.contextWindow,262144);
+  assert.equal(nested.maxTokens,12000);
+});

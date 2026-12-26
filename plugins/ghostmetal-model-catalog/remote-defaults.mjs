@@ -6,7 +6,7 @@ import {apiEffortToDsh} from './catalog.mjs';
 
 export const DEFAULTS_URL = 'https://api.ghostmetal.io/v1/gmh/defaults';
 export const MAX_DEFAULTS_BYTES = 256 * 1024;
-const ALLOWED_ROLES = ['chat', 'subagent', 'memory', 'nextPrompt', 'image'];
+const ALLOWED_ROLES = ['chat', 'subagent', 'compaction', 'memory', 'nextPrompt', 'image'];
 const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 

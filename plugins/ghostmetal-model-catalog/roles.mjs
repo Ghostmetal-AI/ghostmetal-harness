@@ -12,7 +12,7 @@ import {
   supportedReasoningEfforts,
 } from './catalog.mjs';
 
-export const ROLE_IDS = Object.freeze(['chat', 'subagent', 'memory', 'nextPrompt']);
+export const ROLE_IDS = Object.freeze(['chat', 'subagent', 'compaction', 'memory', 'nextPrompt']);
 const REASONING_CHOICES = new Set(['default', 'inherit', ...REASONING_ORDER]);
 
 export function defaultRoleConfig() {
@@ -21,6 +21,7 @@ export function defaultRoleConfig() {
     roles: {
       chat: {model: 'auto', reasoning: 'default'},
       subagent: {model: 'auto', reasoning: 'default'},
+      compaction: {model: 'inherit', reasoning: 'off'},
       memory: {model: 'auto', reasoning: 'default'},
       nextPrompt: {model: 'auto', reasoning: 'default'},
     },
@@ -35,7 +36,7 @@ function validateModelChoice(role, value) {
   if (typeof value !== 'string') return null;
   const v = value.trim();
   if (v === 'auto') return 'auto';
-  if (role === 'subagent' && v === 'inherit') return 'inherit';
+  if ((role === 'subagent' || role === 'compaction') && v === 'inherit') return 'inherit';
   if (validModelId(v)) return v;
   return null;
 }
@@ -44,7 +45,7 @@ function validateReasoningChoice(role, value) {
   if (typeof value !== 'string') return null;
   const v = value.trim().toLowerCase();
   if (!REASONING_CHOICES.has(v)) return null;
-  if (v === 'inherit' && role !== 'subagent') return null;
+  if (v === 'inherit' && role !== 'subagent' && role !== 'compaction') return null;
   return v;
 }
 
@@ -166,7 +167,7 @@ export function resolveRoleModel(role, prefs, models = [], options = {}) {
         }
       }
     }
-    if (role === 'subagent' && options.parentSelection?.model) {
+    if ((role === 'subagent' || role === 'compaction') && options.parentSelection?.model) {
       const parentModel = byId.get(options.parentSelection.model) ?? null;
       return {
         chosen: parentModel,
@@ -237,7 +238,7 @@ export function resolveRoleModel(role, prefs, models = [], options = {}) {
   } else if (cfg.reasoning === 'default') {
     if (remoteRole?.reasoning) {
       reasoningEffort = resolveEffort(remoteRole.reasoning);
-    } else if (role === 'memory' || role === 'nextPrompt') {
+    } else if (role === 'memory' || role === 'nextPrompt' || role === 'compaction') {
       reasoningEffort = resolveEffort('off');
     } else {
       reasoningEffort = chosen ? defaultReasoningEffort(chosen) : undefined;

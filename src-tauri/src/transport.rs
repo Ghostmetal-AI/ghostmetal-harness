@@ -138,6 +138,8 @@ pub enum AttemptPhase {
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SseStreamEvent {
     #[serde(rename_all = "camelCase")]
+    ResponseStarted { status: u16 },
+    #[serde(rename_all = "camelCase")]
     TextDelta { text: String },
     #[serde(rename_all = "camelCase")]
     ReasoningDelta { text: String },
@@ -164,6 +166,12 @@ pub enum SseStreamEvent {
         partial_text: String,
         partial_reasoning: String,
         outcome_unknown: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ghostmetal_state: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        raw_body: Option<String>,
     },
 }
 
@@ -803,6 +811,7 @@ fn build_telemetry(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fail_with_event<F>(
     on_event: &mut F,
     request: &TransportRequest,
@@ -819,6 +828,50 @@ fn fail_with_event<F>(
     body_sha256: &str,
     cache_headers: HashMap<String, String>,
     outcome: &str,
+) -> TransportError
+where
+    F: FnMut(SseStreamEvent),
+{
+    fail_with_event_details(
+        on_event,
+        request,
+        code,
+        message,
+        partial_text,
+        partial_reasoning,
+        outcome_unknown,
+        attempts,
+        status,
+        ttfb_ms,
+        overall_start,
+        body_bytes,
+        body_sha256,
+        cache_headers,
+        outcome,
+        None,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fail_with_event_details<F>(
+    on_event: &mut F,
+    request: &TransportRequest,
+    code: &str,
+    message: String,
+    partial_text: String,
+    partial_reasoning: String,
+    outcome_unknown: bool,
+    attempts: u32,
+    status: Option<u16>,
+    ttfb_ms: Option<u64>,
+    overall_start: Instant,
+    body_bytes: usize,
+    body_sha256: &str,
+    cache_headers: HashMap<String, String>,
+    outcome: &str,
+    ghostmetal_state: Option<String>,
+    raw_body: Option<String>,
 ) -> TransportError
 where
     F: FnMut(SseStreamEvent),
@@ -840,6 +893,9 @@ where
         partial_text: partial_text.clone(),
         partial_reasoning: partial_reasoning.clone(),
         outcome_unknown,
+        status,
+        ghostmetal_state,
+        raw_body,
     });
     TransportError {
         code: code.to_string(),
@@ -1263,6 +1319,12 @@ where
         }
 
         if !status.is_success() {
+            let ghostmetal_state = response
+                .headers()
+                .get("x-ghostmetal-state")
+                .and_then(|v| v.to_str().ok())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty());
             let err_body = read_bounded_error_body(response, &cancel_token).await;
             if cancel_token.is_cancelled() {
                 return Err(abort_with_event(
@@ -1279,12 +1341,20 @@ where
                     cache_headers,
                 ));
             }
-            let message = if err_body.is_empty() {
+            let mut message = if err_body.is_empty() {
                 format!("Upstream returned HTTP {status_code}")
             } else {
                 format!("Upstream returned HTTP {status_code}: {err_body}")
             };
-            return Err(fail_with_event(
+            if let Some(ref st) = ghostmetal_state {
+                if !message
+                    .to_ascii_lowercase()
+                    .contains(&st.to_ascii_lowercase())
+                {
+                    message.push_str(&format!(" [state: {st}]"));
+                }
+            }
+            return Err(fail_with_event_details(
                 &mut on_event,
                 request,
                 &format!("HTTP_{status_code}"),
@@ -1300,8 +1370,14 @@ where
                 &body_sha256,
                 cache_headers,
                 &format!("http_{status_code}"),
+                ghostmetal_state,
+                Some(err_body),
             ));
         }
+
+        on_event(SseStreamEvent::ResponseStarted {
+            status: status_code,
+        });
 
         let mut response = response;
         let mut parser = SseLineParser::default();
@@ -2298,5 +2374,69 @@ mod tests {
         assert_eq!(snap.first().unwrap().request_id, "req-5");
         assert_eq!(snap.last().unwrap().request_id, "req-204");
         let _ = fs::remove_file(log_path);
+    }
+
+    #[tokio::test]
+    async fn http_400_with_ghostmetal_state_preserves_state_status_and_raw_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            if let Ok((mut stream, _)) = listener.accept().await {
+                let mut buf = vec![0u8; 4096];
+                let _ = stream.read(&mut buf).await;
+                let body = r#"{"error":{"message":"bad request"}}"#;
+                let resp = format!(
+                    "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nX-Ghostmetal-State: context_length_exceeded\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = stream.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let req = TransportRequest {
+            request_id: "req-ctx-overflow".to_string(),
+            endpoint: format!("http://{addr}/v1/chat/completions"),
+            api_key: "gm1_test_key".to_string(),
+            model: "deepseek-4.1".to_string(),
+            body_json: json!({
+                "model": "deepseek-4.1",
+                "messages": [{ "role": "user", "content": "hi" }],
+                "stream": true
+            }),
+            headers: HashMap::new(),
+            timeout_ms: 5_000,
+            stream_idle_timeout_ms: 5_000,
+            retry_policy: RetryPolicy {
+                mode: RetryMode::Never,
+                max_retries: 0,
+                initial_delay_ms: 1,
+                max_delay_ms: 1,
+            },
+            proxy: ProxyConfig {
+                mode: ProxyMode::Direct,
+                url: None,
+                bypass: Vec::new(),
+            },
+            affinity: None,
+        };
+
+        let mut events = Vec::new();
+        let err = execute_chat_stream(&req, CancellationToken::new(), |ev| events.push(ev))
+            .await
+            .expect_err("expected HTTP 400 error");
+        assert_eq!(err.code, "HTTP_400");
+        assert_eq!(err.status, Some(400));
+        assert!(err.message.contains("[state: context_length_exceeded]"));
+        assert!(events.iter().any(|ev| matches!(
+            ev,
+            SseStreamEvent::Error {
+                status: Some(400),
+                ghostmetal_state: Some(state),
+                raw_body: Some(raw),
+                ..
+            } if state == "context_length_exceeded" && raw.contains("bad request")
+        )));
+
+        server.abort();
     }
 }

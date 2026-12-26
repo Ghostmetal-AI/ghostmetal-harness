@@ -3,7 +3,7 @@
   "encoding": "utf8",
   "offsets": "utf16-code-units",
   "beforeSha256": "4b3875e5ec18c5e2d06ce12409feb2554563fd2c392a5c1773af968b265e2bea",
-  "afterSha256": "f8bdcffe347148923c10da7a7e1f90535ef7c7d90c070e59047a685cae5cf621",
+  "afterSha256": "6731ed5214d686f3cb0fdbf776d092a705407e66d1b827497bb658727ba90ae7",
   "edits": [
     {
       "offset": 95,
@@ -24,6 +24,11 @@
       "offset": 24568,
       "remove": "",
       "insert": "            output.transportDiagnostic = transportDiagnostic(error);\n            output.transportRequestOutcome = transportRequestOutcome(error);\n"
+    },
+    {
+      "offset": 24654,
+      "remove": "",
+      "insert": "            const gmState = typeof error?.headers?.get === \"function\"\n                ? error.headers.get(\"x-ghostmetal-state\")\n                : error?.headers?.[\"x-ghostmetal-state\"];\n            if (typeof gmState === \"string\" && gmState.trim().length > 0 && !output.errorMessage.toLowerCase().includes(gmState.trim().toLowerCase())) {\n                output.errorMessage += ` [state: ${gmState.trim()}]`;\n            }\n"
     },
     {
       "offset": 49728,

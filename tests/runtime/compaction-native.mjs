@@ -25,8 +25,8 @@ export async function checkCompaction(runtimeRoot){
     contextWindow=1048576;output=32768;const header={config:{provider:'ghostmetal',model:BASELINE_COMPACTION.modelPolicies[0].model,maxTokens:output}};
     tokens=Math.floor(contextWindow*BASELINE_COMPACTION.modelPolicies[0].thresholdRatio)-1;assert.equal(await ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),null);
     tokens++;await assert.rejects(ctx.compaction.compactPressure(agent,header,new AbortController().signal,false),/THRESHOLD_REACHED/);
-    assert.equal(ctx.compaction.config.maxOverflowRetries,0);
-    return{status:'NATIVE_COMPACTION_THRESHOLDS_PASSED',checkedCapacities:7,earlyPressureCompaction:false,automaticOverflowRetries:0,modelCalls:0};
+    assert.equal(ctx.compaction.config.maxOverflowRetries,1);
+    return{status:'NATIVE_COMPACTION_THRESHOLDS_PASSED',checkedCapacities:7,earlyPressureCompaction:false,automaticOverflowRetries:1,modelCalls:0};
   }finally{await ctx.fiber.dispose();}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1])).href)checkCompaction(process.argv[2]).then(x=>console.log(JSON.stringify(x))).catch(e=>{console.error(e.message);process.exitCode=1;});

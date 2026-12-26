@@ -3,7 +3,7 @@
   "encoding": "utf8",
   "offsets": "utf16-code-units",
   "beforeSha256": "e956da3d7300e1426e13e14f47e6f981dd1ca345633a406568ee5058ad93e9d8",
-  "afterSha256": "2d4c94c6fe1634b625da52121513c6eeefddc793522d381285f64895b2225a2f",
+  "afterSha256": "d1731f625122157be96414bdbaf889527146ae6408e0c9048c143c9270ff16da",
   "edits": [
     {
       "offset": 0,
@@ -46,9 +46,19 @@
       "insert": "\t\t\t\t\tmessage: formatTransportDiagnostic(text, message.transportDiagnostic) + (uncertainTransport ? \"\\nСоединение прервано; полученная часть ответа, если она была, сохранена. Автоматический повтор не выполнен: сервер мог уже принять запрос.\" : \"\"),\n\t\t\t\t\tcode: uncertainTransport ? \"TRANSPORT_OUTCOME_UNKNOWN\" : originalCode\n"
     },
     {
+      "offset": 93281,
+      "remove": "\t\t\tconst reasoning = resolveReasoningLevel(model, options.reasoningEffort ?? profile.reasoning);\n",
+      "insert": "\t\t\tconst reasoning = options.purpose === \"compaction\" ? (options.reasoningEffort !== void 0 ? resolveReasoningLevel(model, options.reasoningEffort) : (getSupportedThinkingLevels(model).includes(\"off\") ? \"off\" : void 0)) : resolveReasoningLevel(model, options.reasoningEffort ?? profile.reasoning);\n"
+    },
+    {
       "offset": 95639,
       "remove": "",
       "insert": "\t\t\t\tif (options.signal?.aborted) throw new LlmError(\"pi-ai request aborted by caller\", \"ABORTED\");\n"
+    },
+    {
+      "offset": 95858,
+      "remove": "\t\t\t\t\t...options.maxTokens === void 0 ? {} : { maxTokens: options.maxTokens },\n",
+      "insert": "\t\t\t\t\t...options.maxTokens === void 0 ? {} : { maxTokens: options.purpose === \"compaction\" && Number.isInteger(model.maxTokens) && model.maxTokens > 0 ? Math.min(options.maxTokens, model.maxTokens) : options.maxTokens },\n"
     },
     {
       "offset": 96265,

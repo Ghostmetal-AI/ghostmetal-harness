@@ -4,6 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { JSDOM } from 'jsdom';
 import { Context } from '@deepseek-ai/cordis';
 import { TypertRegistry } from '@deepseek-ai/dsh-typert-registry';
 import { TypertGatewayService } from '@deepseek-ai/dsh-api-gateway';
@@ -305,4 +307,141 @@ test('Settings panel reorganization places GM sections in dedicated slots and di
   assert.match(wsCtxSrc, /id: 'workspace\.edit-project'/);
   assert.match(wsCtxSrc, /sidebar\.workspaces\.directoryFlow/);
   assert(!wsCtxSrc.includes('settings.general.item'));
+});
+
+test('CreateProjectDirectoryFlow unlocks Cancel and surfaces timeout error when workspace/create hangs', async t => {
+  const dom = new JSDOM('<!doctype html><html lang="en"><body><div id="root"></div></body></html>');
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const prevMutationObserver = globalThis.MutationObserver;
+  const prevActEnv = globalThis.IS_REACT_ACT_ENVIRONMENT;
+  globalThis.window = dom.window;
+  globalThis.document = dom.window.document;
+  globalThis.MutationObserver = dom.window.MutationObserver;
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  // Import react-dom/client after JSDOM globals are installed so input-event support is detected.
+  const { default: React } = await import('react');
+  const { createRoot } = await import('react-dom/client');
+
+  let nextTimerId = 1;
+  const timers = new Map();
+  const fakeSetTimeout = (fn, delay) => {
+    const id = nextTimerId++;
+    timers.set(id, { fn, delay });
+    return id;
+  };
+  const fakeClearTimeout = id => {
+    timers.delete(id);
+  };
+
+  let loaded;
+  const source = await fs.readFile(path.join(ROOT, 'plugins/ghostmetal-workspace-context/client.js'), 'utf8');
+  vm.runInNewContext(source, {
+    window: {
+      __ModuleLoader__: { load: value => { loaded = value; } },
+      addEventListener: dom.window.addEventListener.bind(dom.window),
+      removeEventListener: dom.window.removeEventListener.bind(dom.window),
+    },
+    document: dom.window.document,
+    MutationObserver: dom.window.MutationObserver,
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    console,
+  });
+
+  const registered = new Map();
+  const ctx = {
+    slots: {
+      inject(_name, fn) { fn(); },
+      register(spec, comp) { registered.set(spec.name, comp); return () => {}; },
+    },
+    connection: {
+      rpc: {
+        async call() {
+          return { ok: true, value: { prompts: [], defaultPromptId: null } };
+        },
+      },
+    },
+  };
+  const plugin = loaded.factory(name => {
+    if (name === 'react') return React;
+    throw new Error(`UNEXPECTED_DEP: ${name}`);
+  });
+  plugin.apply(ctx);
+
+  const CreateProjectDirectoryFlow = registered.get('sidebar.workspaces.directoryFlow');
+  assert.equal(typeof CreateProjectDirectoryFlow, 'function');
+
+  const container = dom.window.document.getElementById('root');
+  const root = createRoot(container);
+  t.after(async () => {
+    await React.act(async () => { root.unmount(); });
+    dom.window.close();
+    globalThis.window = prevWindow;
+    globalThis.document = prevDocument;
+    globalThis.MutationObserver = prevMutationObserver;
+    globalThis.IS_REACT_ACT_ENVIRONMENT = prevActEnv;
+  });
+
+  const pickedPaths = [];
+  let cancelCount = 0;
+  const renderFlow = async busy => {
+    await React.act(async () => {
+      root.render(React.createElement(CreateProjectDirectoryFlow, {
+        open: true,
+        busy,
+        onPicked(picked) {
+          pickedPaths.push(picked);
+          root.render(React.createElement(CreateProjectDirectoryFlow, {
+            open: true,
+            busy: true,
+            onPicked() {},
+            onCancel() { cancelCount += 1; },
+          }));
+        },
+        onCancel() { cancelCount += 1; },
+      }));
+    });
+  };
+
+  await renderFlow(false);
+
+  const findButton = text => [...container.querySelectorAll('button')].find(btn => btn.textContent === text);
+  const manualToggle = findButton('Or enter path manually');
+  assert(manualToggle, 'manual path toggle must be rendered');
+  await React.act(async () => { manualToggle.click(); });
+
+  const pathInput = container.querySelector('input[placeholder="Absolute folder path"]');
+  assert(pathInput, 'manual path input must be rendered');
+  const valueSetter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value').set;
+  await React.act(async () => {
+    valueSetter.call(pathInput, 'C:\\synthetic-project');
+    pathInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+
+  const addPathBtn = findButton('Add path');
+  assert(addPathBtn, 'Add path button must be rendered');
+  await React.act(async () => { addPathBtn.click(); });
+
+  const createBtn = findButton('Create project');
+  assert(createBtn, 'Create project button must be rendered');
+  await React.act(async () => { createBtn.click(); });
+
+  assert.deepEqual(pickedPaths, ['C:\\synthetic-project']);
+  const creatingBtn = findButton('Creating…');
+  assert(creatingBtn && creatingBtn.disabled, 'Create button must show Creating… and be disabled while pending');
+  const cancelWhileBusy = findButton('Cancel');
+  assert(cancelWhileBusy && cancelWhileBusy.disabled, 'Cancel button must be disabled before timeout');
+
+  const timeoutEntry = [...timers.values()].find(entry => entry.delay === 20000);
+  assert(timeoutEntry, '20000ms create timeout must be scheduled');
+  await React.act(async () => { timeoutEntry.fn(); });
+
+  const alert = container.querySelector('[role="alert"]');
+  assert(alert && alert.textContent.includes('taking too long'), 'timeout alert message must be displayed');
+  const cancelAfterTimeout = findButton('Cancel');
+  assert(cancelAfterTimeout && !cancelAfterTimeout.disabled, 'Cancel button must unlock after timeout despite ownerBusy');
+
+  await React.act(async () => { cancelAfterTimeout.click(); });
+  assert.equal(cancelCount, 1);
 });

@@ -61,6 +61,8 @@ export function normalizeCatalog(value) {
     const kind = m.kind === 'image_generation' ? 'image_generation' : isSpeech ? 'speech' : output?.includes('text') ? 'chat' : 'unknown';
     const state = ['available','unavailable','degraded','maintenance'].includes(m.availability?.state) ? m.availability.state : 'unknown';
     const gen = flag(m.capabilities?.image_generation) ?? (kind === 'image_generation' || output?.includes('image') ? true : null);
+    const contextLength = positive(m.context_window ?? m.top_provider?.context_window ?? m.context_length ?? m.top_provider?.context_length);
+    const outputReserve = positive(m.output_reserve ?? m.top_provider?.output_reserve);
     const apiDefaultMaxTokens = positive(m.api_default_max_tokens ?? m.default_max_tokens);
     const supportedEfforts = Array.isArray(m.reasoning?.supported_efforts) ? reasoningLevels(m.reasoning.supported_efforts) : null;
     const defaultEffort = normalizeApiEffort(m.reasoning?.default_effort);
@@ -77,8 +79,9 @@ export function normalizeCatalog(value) {
     const isDefault = flag(m.is_default ?? m.default);
     return {
       id: m.id, kind, architecture: {input_modalities:input,output_modalities:output},
-      context_length: positive(m.context_length ?? m.top_provider?.context_length),
+      context_length: contextLength,
       top_provider:{max_completion_tokens:positive(m.top_provider?.max_completion_tokens)},
+      ...(outputReserve ? {output_reserve:outputReserve} : {}),
       ...(apiDefaultMaxTokens ? {api_default_max_tokens:apiDefaultMaxTokens} : {}),
       ...(siteSort !== null ? {site_sort:siteSort} : {}),
       ...(siteBadge ? {site_badge:siteBadge} : {}),
@@ -153,11 +156,12 @@ export function nativeModel(m, previous) {
   if (!previous && m.context_length < 8192) return null;
   const input = ['text','image'].filter(v=>m.architecture.input_modalities.includes(v));
   const legacyAutoCap = Math.min(8192, Math.floor(m.context_length * .1));
-  const defaultMaxTokens = m.api_default_max_tokens ?? legacyAutoCap;
+  const advertisedDefault = m.api_default_max_tokens ?? m.output_reserve;
+  const defaultMaxTokens = advertisedDefault ?? legacyAutoCap;
   const previousMaxTokens = positive(previous?.maxTokens);
   // Automatically lift profiles stuck on the old 8192 fallback cap when the API
-  // advertises a higher default, while preserving explicit user overrides.
-  const effectiveMaxTokens = previousMaxTokens && !(m.api_default_max_tokens && previousMaxTokens === legacyAutoCap && m.api_default_max_tokens > previousMaxTokens)
+  // advertises a higher default/reserve, while preserving explicit user overrides.
+  const effectiveMaxTokens = previousMaxTokens && !(advertisedDefault && previousMaxTokens === legacyAutoCap && advertisedDefault > previousMaxTokens)
     ? previousMaxTokens
     : defaultMaxTokens;
   const effortsMap = buildReasoningEffortsMap(m);
