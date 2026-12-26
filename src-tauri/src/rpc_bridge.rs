@@ -1447,9 +1447,16 @@ mod tests {
             .unwrap();
         assert_eq!(stream_resp.status(), StatusCode::OK);
 
-        // Read first SSE chunk before cancelling
-        let first_chunk = stream_resp.chunk().await.unwrap().unwrap();
-        let first_str = String::from_utf8_lossy(&first_chunk).to_string();
+        // Read SSE chunks until the first text delta arrives (skipping ResponseStarted / keepalive frames).
+        let mut first_str = String::new();
+        while !first_str.contains("First part") {
+            let chunk = tokio::time::timeout(Duration::from_secs(3), stream_resp.chunk())
+                .await
+                .expect("timed out waiting for First part SSE chunk")
+                .unwrap()
+                .expect("stream ended before First part arrived");
+            first_str.push_str(&String::from_utf8_lossy(&chunk));
+        }
         assert!(first_str.contains("First part"));
 
         let cancel_resp = client
