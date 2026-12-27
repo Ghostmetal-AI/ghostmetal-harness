@@ -4,11 +4,14 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import vm from 'node:vm';
 import {Context} from '@deepseek-ai/cordis';
 import {TypertRegistry} from '@deepseek-ai/dsh-typert-registry';
 import {TypertGatewayService} from '@deepseek-ai/dsh-api-gateway';
 import {
+  detectLegacyHomes,
   detectPreviewHome,
+  importLegacyProfiles,
   scanPreviewProfile,
   importPreviewSessions,
 } from './preview-import.mjs';
@@ -205,4 +208,137 @@ test('gmWorkspaceContext preview import RPC enforces OWNER_REQUIRED and attaches
     scanPreviewProfile({sourceHome: targetHome, targetHome}),
     /PREVIEW_SOURCE_AND_TARGET_OVERLAP/,
   );
+});
+
+test('gmWorkspaceContext legacyImportStatus and importLegacySessions enforce OWNER_REQUIRED and merge multiple sources', async t => {
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-legacy-rpc-'));
+  t.after(() => fs.rm(tmp, {recursive: true, force: true}));
+
+  const proj = path.join(tmp, 'proj');
+  await fs.mkdir(proj, {recursive: true});
+  const electronHome = path.join(tmp, 'Roaming', 'GhostMetal', 'harness');
+  const previewHome = path.join(tmp, 'Roaming', 'GhostMetal Preview', 'harness');
+  const targetHome = path.join(tmp, 'Local', 'GhostMetal');
+  await fs.mkdir(targetHome, {recursive: true});
+
+  await writeZstdSession(electronHome, '--proj--', 'electron-1', {
+    type: 'header', version: 4, id: 'electron-1', createdAt: 2000, cwd: proj, isSeeded: false, delegationDepth: 0,
+  });
+  await writeZstdSession(previewHome, '--proj--', 'preview-1', {
+    type: 'header', version: 4, id: 'preview-1', createdAt: 1000, cwd: proj, isSeeded: false, delegationDepth: 0,
+  });
+
+  const detected = await detectLegacyHomes({
+    targetHome,
+    env: {APPDATA: path.join(tmp, 'Roaming')},
+    platform: 'win32',
+  });
+  assert.deepEqual(detected.map(d => d.kind), ['electron', 'preview']);
+
+  const mergedDirect = await importLegacyProfiles({
+    sources: detected,
+    targetHome,
+    env: {APPDATA: path.join(tmp, 'Roaming')},
+    platform: 'win32',
+  });
+  assert.equal(mergedDirect.status, 'IMPORTED');
+  assert.equal(mergedDirect.importedSessions, 2);
+
+  const attached = [];
+  const workspaces = new Map();
+  const ctx = new Context();
+  t.after(() => ctx.fiber.dispose());
+  ctx.provide('remoteAccess', {decide() { return {kind: 'allow'}; }});
+  ctx.provide('tools', {register() {}, guard() { return () => {}; }});
+  ctx.provide('workspaceRegistry', {
+    async create(cwd) {
+      if (!workspaces.has(cwd)) {
+        const list = [];
+        workspaces.set(cwd, {
+          path: cwd,
+          get sessionIds() { return list; },
+          async attachSession(id) { list.push(id); attached.push(id); },
+        });
+      }
+      return workspaces.get(cwd);
+    },
+  });
+  await ctx.plugin(TypertRegistry);
+  await ctx.plugin(TypertGatewayService, {});
+  await ctx.plugin({name: 'ghostmetal-workspace-context', inject: ['tools'], apply: applyWorkspaceContext}, {
+    storePath: path.join(tmp, 'projects.json'),
+    targetHome,
+  });
+
+  const owner = {id: 'owner', ctx, principal: {kind: 'owner'}, interactions: 'none', signal: new AbortController().signal};
+  const outsider = {...owner, id: 'remote', principal: {kind: 'fixture-remote'}};
+  for (const method of ['legacyImportStatus', 'importLegacySessions']) {
+    await assert.rejects(
+      ctx.typertGateway.invoke({namespace: 'gmWorkspaceContext', method, args: {args: {sourceHome: electronHome}}, peer: outsider}),
+      /OWNER_REQUIRED/,
+    );
+  }
+  const status = await ctx.typertGateway.invoke({
+    namespace: 'gmWorkspaceContext',
+    method: 'legacyImportStatus',
+    args: {args: {sourceHome: electronHome}},
+    peer: owner,
+  });
+  assert.equal(status.detected, true);
+  assert.equal(status.alreadyImported, 1);
+  assert.equal(status.pendingSessions, 0);
+
+  const imp = await ctx.typertGateway.invoke({
+    namespace: 'gmWorkspaceContext',
+    method: 'importLegacySessions',
+    args: {args: {sourceHome: electronHome}},
+    peer: owner,
+  });
+  assert.equal(imp.status, 'IMPORTED');
+  assert.deepEqual(attached, ['electron-1']);
+});
+
+test('workspace-context client.js registers gm-preview-import and renders PreviewImportSection without ReferenceError', async () => {
+  const source = await fs.readFile(new URL('./client.js', import.meta.url), 'utf8');
+  assert.equal(/\binputStyle\b/.test(source), false, 'client.js must use inputBase, not undefined inputStyle');
+
+  const registered = new Map();
+  const ReactStub = {
+    createElement: (type, props, ...children) => ({type, props: props || {}, children}),
+    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+    useEffect: () => {},
+    useCallback: fn => fn,
+    useRef: init => ({current: init}),
+    useMemo: fn => fn(),
+    useSyncExternalStore: (_sub, get) => get(),
+  };
+  let loaded = null;
+  vm.runInNewContext(source, {
+    window: {
+      __ModuleLoader__: {load: value => { loaded = value; }},
+    },
+    document: {documentElement: {lang: 'en'}},
+    MutationObserver: class { observe() {} disconnect() {} },
+    setTimeout,
+    clearTimeout,
+  });
+  assert.ok(loaded && typeof loaded.factory === 'function');
+  const mod = loaded.factory(spec => {
+    if (spec === 'react') return ReactStub;
+    throw new Error(`unexpected require: ${spec}`);
+  });
+  const ctx = {
+    slots: {
+      inject: (_name, fn) => fn(),
+      register: (meta, component) => { registered.set(meta.id, {meta, component}); return () => {}; },
+    },
+    typert: {invoke: async () => ({detected: false, sources: [], workspaces: []})},
+  };
+  mod.apply(ctx);
+  const entry = registered.get('gm-preview-import');
+  assert.ok(entry, 'Expected gm-preview-import settings section to be registered');
+  assert.equal(entry.meta.label(), 'Import from Electron / Preview');
+  const tree = entry.component({});
+  assert.equal(tree.type, 'section');
+  assert.equal(tree.props['data-gm-preview-import'], true);
 });

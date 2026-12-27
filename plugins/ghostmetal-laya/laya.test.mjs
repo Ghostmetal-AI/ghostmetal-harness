@@ -122,6 +122,95 @@ test('Laya discovers sibling Desktop Python without PATH or Electron globals',as
   }
 });
 
+test('Laya finds Tauri installRoot bundled Python and skips WindowsApps shims in favor of real installs',()=>{
+  const installRoot='C:\\Users\\Alice\\AppData\\Local\\GhostMetal\\resources';
+  const bundled=path.join(installRoot,'runtime/primary-runtime/dependencies/python','python.exe');
+  const winApps='C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WindowsApps\\python3.exe';
+  const realPathPy='C:\\Users\\Alice\\AppData\\Local\\Python\\bin\\python3.exe';
+  const corePy=path.win32.join('C:\\Users\\Alice\\AppData\\Local','Python/pythoncore-3.12-64/python.exe');
+  const progPy=path.win32.join('C:\\Users\\Alice\\AppData\\Local','Programs/Python/Python312/python.exe');
+  const existingWithBundled=new Set([bundled,winApps,realPathPy,corePy,progPy].map(p=>p.toLowerCase()));
+  const withBundled=pythonCandidates({
+    environment:{PATH:'C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Users\\Alice\\AppData\\Local\\Python\\bin',LOCALAPPDATA:'C:\\Users\\Alice\\AppData\\Local'},
+    resourceRoot:null,
+    installRoot,
+    platform:'win32',
+    exists:p=>existingWithBundled.has(p.toLowerCase()),
+  });
+  assert.equal(withBundled[0],bundled);
+  assert.ok(!withBundled.some(p=>/microsoft[\\/]windowsapps/i.test(p)));
+  assert.ok(withBundled.includes(realPathPy));
+  assert.ok(withBundled.includes(corePy));
+  assert.ok(withBundled.includes(progPy));
+
+  const withoutBundled=pythonCandidates({
+    environment:{PATH:'C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WindowsApps;C:\\Users\\Alice\\AppData\\Local\\Python\\bin',LOCALAPPDATA:'C:\\Users\\Alice\\AppData\\Local'},
+    resourceRoot:null,
+    installRoot,
+    platform:'win32',
+    exists:p=>[winApps,realPathPy,corePy,progPy].some(x=>x.toLowerCase()===p.toLowerCase()),
+  });
+  assert.equal(withoutBundled[0],realPathPy);
+  assert.ok(!withoutBundled.some(p=>/microsoft[\\/]windowsapps/i.test(p)));
+  assert.deepEqual(pythonCandidates({configured:corePy,environment:{DSH_PYTHON:progPy},platform:'win32'}),[corePy]);
+});
+
+test('installLocked avoids verbatim \\\\?\\ paths and removes stale runtime venv before recreating it',async t=>{
+  const root=await temp(t);
+  const cacheBase=path.join(root,'cache');
+  const ownedRoot=await ownedCache(cacheBase,{create:true});
+  const wheelDir=path.join(ownedRoot,'wheels');
+  await fs.mkdir(wheelDir,{recursive:true});
+  const cachedWheel=path.join(wheelDir,'dummy.whl');
+  await fs.writeFile(cachedWheel,'cached-wheel-bytes');
+  const staleVenv=path.join(ownedRoot,'runtime');
+  await fs.mkdir(path.join(staleVenv,'Scripts'),{recursive:true});
+  await fs.writeFile(path.join(staleVenv,'Scripts','stale.txt'),'leftover');
+
+  const target=`${process.platform}-${process.arch}-cp312`;
+  const localPins={
+    layaVersion:'0.4.30',
+    checkpoint:{repo:'test/repo',revision:'rev',assets:[]},
+    runtimes:{[target]:{assets:[{path:'wheels/dummy.whl',bytes:18}]}},
+  };
+  const calls=[];
+  const core=new LayaCore({
+    stateDir:path.join(root,'state'),
+    pins:localPins,
+    download:async()=>{},
+    runProcess:async(command,args)=>{
+      calls.push({command,args});
+      if(args.includes('identity')){
+        return JSON.stringify({python:'3.12',executable:process.execPath,implementation:'CPython',machine:'AMD64'});
+      }
+      if(args.includes('venv')){
+        await assert.rejects(()=>fs.stat(path.join(staleVenv,'Scripts','stale.txt')),{code:'ENOENT'});
+        const venvArg=args[args.indexOf('venv')+1];
+        const pyPath=path.join(venvArg,process.platform==='win32'?'Scripts/python.exe':'bin/python');
+        await fs.mkdir(path.dirname(pyPath),{recursive:true});
+        await fs.writeFile(pyPath,'synthetic-venv-python');
+        return '';
+      }
+      if(args.includes('pip'))return '';
+      if(args.includes('probe')){
+        return JSON.stringify({layaVersion:'0.4.30',torchVersion:'2.9.1+cpu',devices:[{id:'cpu',name:'CPU'}]});
+      }
+      return '';
+    },
+  });
+  await core.configure({cachePath:cacheBase,python:process.execPath});
+  await core.install();
+  await core.operation;
+  assert.equal(core.phase,'installed',`expected installed, got ${core.phase} (${core.error})`);
+  assert.equal(await fs.readFile(cachedWheel,'utf8'),'cached-wheel-bytes');
+  for(const call of calls){
+    assert.equal(call.command.startsWith('\\\\?\\'),false,`unexpected verbatim command path: ${call.command}`);
+    for(const arg of call.args){
+      assert.equal(String(arg).startsWith('\\\\?\\'),false,`unexpected verbatim arg path: ${arg}`);
+    }
+  }
+});
+
 async function fakeWorker(t,{behavior='respond',requestMs=1000,idleMs=10000}={}){
   const root=await temp(t),file=path.join(root,'worker.cjs');
   await fs.writeFile(file,`process.stdout.write(JSON.stringify({type:'ready',actualDevice:'cpu',devices:[{id:'cpu',name:'CPU'}]})+'\\n');require('node:readline').createInterface({input:process.stdin}).on('line',line=>{const q=JSON.parse(line);${behavior==='respond'?"setTimeout(()=>process.stdout.write(JSON.stringify({id:q.id,route:'coding',actualDevice:'cpu',elapsedMs:4})+'\\n'),30);":""}});`);

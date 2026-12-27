@@ -72,20 +72,21 @@ window.__ModuleLoader__.load({
         errPickerUnavailable: 'Folder picker is unavailable in this environment. Enter the path manually.',
         errCreateTimeout: 'Creating the project is taking too long. Check if the folder is accessible, or cancel and try again.',
         foldersHint: 'The primary folder is writable. Additional folders are attached as read-only reference folders for comparison.',
-        navPreviewImport: 'Import from Preview',
-        importTitle: 'Import chats from GhostMetal Preview',
-        importIntro: 'Copy chats and attachments from an older GhostMetal Preview profile into GhostMetal. The source folder is never modified or deleted, and existing chats are never overwritten.',
-        importSourceLabel: 'Preview harness folder',
-        importSourcePlaceholder: 'Auto-detected GhostMetal Preview/harness path…',
+        navPreviewImport: 'Import from Electron / Preview',
+        importTitle: 'Import chats from Electron & Preview',
+        importIntro: 'Copy chats and attachments from older GhostMetal Electron or Preview profiles into GhostMetal. Source folders are never modified or deleted, and existing chats are never overwritten.',
+        importSourceLabel: 'Legacy harness folder (optional)',
+        importSourcePlaceholder: 'Auto-detect Electron & Preview harness folders…',
         importBtnPick: 'Choose folder',
         importBtnScan: 'Scan',
         importBtnRun: 'Import chats',
         importBtnRunning: 'Importing…',
-        importNotFound: 'No GhostMetal Preview profile was detected automatically. You can pick or enter its harness folder path above.',
+        importNotFound: 'No GhostMetal Electron or Preview profile was detected automatically. You can pick or enter a harness folder path above.',
         importSummary: s => `Chats found: ${s.topLevelSessions} (+ ${s.subagentSessions} subagent logs) · New to import: ${s.pendingSessions} · Already imported: ${s.alreadyImported} · Attachments to copy: ${s.pendingAttachments}`,
-        importNothingNew: 'All chats and attachments from this Preview profile are already imported.',
+        importNothingNew: 'All chats and attachments from the detected profile(s) are already imported.',
         importDone: r => `Imported ${r.importedSessions} session file(s), ${r.importedAttachments} attachment(s), attached ${r.attachedSessions} chat(s) to workspaces.`,
-        importWorkspacesLabel: 'Projects in Preview profile',
+        importSourcesLabel: 'Detected profiles',
+        importWorkspacesLabel: 'Projects in detected profile(s)',
       },
       ru: {
         navPrompts: 'Системные промты',
@@ -142,20 +143,21 @@ window.__ModuleLoader__.load({
         errPickerUnavailable: 'Системный выбор папок недоступен. Укажите путь вручную.',
         errCreateTimeout: 'Создание проекта занимает слишком много времени. Проверьте доступность папки или закройте окно и попробуйте снова.',
         foldersHint: 'Основная папка доступна для записи. Остальные папки подключаются в режиме только для чтения для сравнения.',
-        navPreviewImport: 'Импорт из Preview',
-        importTitle: 'Импорт диалогов из GhostMetal Preview',
-        importIntro: 'Копирует старые диалоги и вложения из профиля GhostMetal Preview в текущий GhostMetal. Исходная папка не изменяется и не удаляется, существующие диалоги не перезаписываются.',
-        importSourceLabel: 'Папка harness из GhostMetal Preview',
-        importSourcePlaceholder: 'Определяется автоматически (GhostMetal Preview/harness)…',
+        navPreviewImport: 'Импорт из Electron и Preview',
+        importTitle: 'Импорт диалогов из Electron и Preview',
+        importIntro: 'Копирует старые диалоги и вложения из профилей GhostMetal (Electron и Preview) в текущий GhostMetal. Исходные папки не изменяются и не удаляются, существующие диалоги не перезаписываются.',
+        importSourceLabel: 'Папка harness (необязательно)',
+        importSourcePlaceholder: 'Автоопределение профилей Electron и Preview…',
         importBtnPick: 'Выбрать папку',
         importBtnScan: 'Проверить',
         importBtnRun: 'Импортировать диалоги',
         importBtnRunning: 'Импорт…',
-        importNotFound: 'Профиль GhostMetal Preview автоматически не найден. Вы можете выбрать или указать путь к его папке harness выше.',
+        importNotFound: 'Профили GhostMetal (Electron или Preview) автоматически не найдены. Вы можете выбрать или указать путь к папке harness выше.',
         importSummary: s => `Найдено диалогов: ${s.topLevelSessions} (+ ${s.subagentSessions} логов субагентов) · К импорту: ${s.pendingSessions} · Уже есть: ${s.alreadyImported} · Вложений к копированию: ${s.pendingAttachments}`,
-        importNothingNew: 'Все диалоги и вложения из этого профиля Preview уже импортированы.',
+        importNothingNew: 'Все диалоги и вложения из найденных профилей уже импортированы.',
         importDone: r => `Импортировано файлов сессий: ${r.importedSessions}, вложений: ${r.importedAttachments}, добавлено в проекты: ${r.attachedSessions}.`,
-        importWorkspacesLabel: 'Проекты в профиле Preview',
+        importSourcesLabel: 'Найденные профили',
+        importWorkspacesLabel: 'Проекты в найденных профилях',
       },
     };
 
@@ -1263,10 +1265,11 @@ window.__ModuleLoader__.load({
             setBusy(true);
             setError('');
             try {
-              const payload = customPath && customPath.trim() ? { sourceHome: customPath.trim() } : {};
-              const data = await call('previewImportStatus', payload);
+              const trimmed = customPath && customPath.trim() ? customPath.trim() : '';
+              const data = trimmed
+                ? await call('previewImportStatus', { sourceHome: trimmed })
+                : await call('legacyImportStatus', {});
               setScan(data);
-              if (!customPath && data?.sourceHome) setSourcePath(data.sourceHome);
             } catch (err) {
               setError(err?.message || t.errRpc);
             } finally {
@@ -1294,8 +1297,10 @@ window.__ModuleLoader__.load({
             setError('');
             setResult(null);
             try {
-              const payload = sourcePath.trim() ? { sourceHome: sourcePath.trim() } : {};
-              const res = await call('importPreviewSessions', payload);
+              const trimmed = sourcePath.trim();
+              const res = trimmed
+                ? await call('importPreviewSessions', { sourceHome: trimmed })
+                : await call('importLegacySessions', {});
               setResult(res);
               await runScan(sourcePath);
             } catch (err) {
@@ -1323,7 +1328,7 @@ window.__ModuleLoader__.load({
                   placeholder: t.importSourcePlaceholder,
                   disabled: busy,
                   onChange: e => setSourcePath(e.target.value),
-                  style: { ...inputStyle, flex: '1 1 260px', fontFamily: 'var(--ds-font-family-code)', fontSize: 12 },
+                  style: { ...inputBase, flex: '1 1 260px', fontFamily: 'var(--ds-font-family-code)', fontSize: 12 },
                 }),
                 h('button', { type: 'button', style: btnBase, disabled: busy, onClick: handlePick }, t.importBtnPick),
                 h('button', { type: 'button', style: btnBase, disabled: busy, onClick: () => runScan(sourcePath) }, t.importBtnScan),
@@ -1340,6 +1345,12 @@ window.__ModuleLoader__.load({
               },
             },
               h('p', { 'data-gm-preview-summary': true, style: { margin: '0 0 8px', fontSize: 13 } }, t.importSummary(scan)),
+              scan.sources?.length > 0 && h('div', { style: { marginTop: 8 } },
+                h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t.importSourcesLabel),
+                h('ul', { style: { margin: 0, paddingLeft: 18, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },
+                  ...scan.sources.map(src => h('li', { key: src.sourceHome }, `${src.kind}: ${src.sourceHome} — ${src.topLevelSessions} / +${src.pendingSessions}`)),
+                ),
+              ),
               scan.workspaces?.length > 0 && h('div', { style: { marginTop: 8 } },
                 h('div', { style: { fontSize: 12, color: 'var(--dsw-alias-label-secondary)', marginBottom: 4 } }, t.importWorkspacesLabel),
                 h('ul', { style: { margin: 0, paddingLeft: 18, fontSize: 12, color: 'var(--dsw-alias-label-secondary)' } },

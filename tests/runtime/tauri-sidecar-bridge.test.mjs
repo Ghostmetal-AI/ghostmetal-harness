@@ -238,13 +238,24 @@ test('sidecar auth guard enforces timing-safe bearer, HttpOnly cookie, and stric
   // POST /__gm_tauri/enter -> 405 Method Not Allowed
   assert.equal((await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, { method: 'POST' })).status, 405);
 
-  // GET /__gm_tauri/enter?code=<valid> -> 302 Location: / + Set-Cookie HttpOnly SameSite=Lax
+  // GET /__gm_tauri/enter?code=<valid> -> 200 dark HTML same-origin handoff + Set-Cookie HttpOnly SameSite=Lax
   const enterRes = await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, {
     redirect: 'manual',
   });
-  assert.equal(enterRes.status, 302);
-  assert.equal(enterRes.headers.get('location'), '/');
+  assert.equal(enterRes.status, 200);
+  assert.match(enterRes.headers.get('content-type') || '', /^text\/html\b/i);
   assert.equal(enterRes.headers.get('cache-control'), 'no-store');
+  assert.equal(enterRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(enterRes.headers.get('x-content-type-options'), 'nosniff');
+  const enterCsp = enterRes.headers.get('content-security-policy') || '';
+  const enterNonceMatch = /script-src 'nonce-([^']+)'/.exec(enterCsp);
+  assert.ok(enterNonceMatch && enterNonceMatch[1].length >= 16, `expected script-src nonce in enter CSP: ${enterCsp}`);
+  const enterBody = await enterRes.text();
+  assert.match(enterBody, /background:#111111/);
+  assert.ok(
+    enterBody.includes(`<script nonce="${enterNonceMatch[1]}">window.location.replace("/");</script>`),
+    `expected matching nonced handoff script in body: ${enterBody}`,
+  );
   const enterSetCookie = enterRes.headers.get('set-cookie');
   assert.ok(enterSetCookie, 'Expected Set-Cookie header on /__gm_tauri/enter');
   assert.match(enterSetCookie, new RegExp(`^${TAURI_SESSION_COOKIE}=[^;]+`));
@@ -458,14 +469,28 @@ test('sidecar enforces Host fence (DNS rebinding), Origin/Sec-Fetch-Site fence, 
     wsBad.socket.destroy();
   }
 
-  // Top-level WebView2 boot redirect /__gm_tauri/enter still succeeds even with Sec-Fetch-Site: cross-site
+  // Top-level WebView2 boot handoff /__gm_tauri/enter succeeds even with Sec-Fetch-Site: cross-site
+  // and breaks the cross-site redirect chain so subsequent GET / arrives same-origin.
   const enterRes = await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, {
     redirect: 'manual',
     headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'http://tauri.localhost' },
   });
-  assert.equal(enterRes.status, 302);
+  assert.equal(enterRes.status, 200);
   assert.equal(enterRes.headers.get('referrer-policy'), 'no-referrer');
   assert.equal(enterRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(enterRes.headers.get('content-type') || '', /^text\/html\b/i);
+  assert.match(enterRes.headers.get('content-security-policy') || '', /script-src 'nonce-[^']+'/);
+  await enterRes.text();
+
+  // Subsequent GET / with same-origin succeeds, while cross-site GET / remains strictly rejected.
+  const sameOriginRoot = await fetch(`${baseUrl}/`, {
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(sameOriginRoot.status, 200);
+  const crossSiteRoot = await fetch(`${baseUrl}/`, {
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteRoot.status, 403);
 });
 
 test('sidecar emits rotating nonce-based CSP and security headers on HTML index responses', async (t) => {

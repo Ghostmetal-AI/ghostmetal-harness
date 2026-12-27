@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { verifyCandidate, isolatedPath } from '../runtime/profile.mjs';
 import { sha256, verifyPlainFile } from '../runtime/overlay.mjs';
 import { sanitizeBytecode } from '../desktop/sanitize-bytecode.mjs';
+import { stageBundledPython } from './stage-python.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -540,12 +541,28 @@ export async function stageTauriResources(id, options = {}) {
   await fs.copyFile(sidecarSrc, sidecarDst);
   stagedEntries.push('scripts/tauri/sidecar-entry.mjs');
 
-  for (const optionalTauriScript of ['cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json']) {
+  for (const optionalTauriScript of ['cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json', 'legacy-migration.mjs']) {
     const srcScript = path.join(root, 'scripts/tauri', optionalTauriScript);
     if (await exists(srcScript)) {
       const dstScript = path.join(outputDir, 'scripts/tauri', optionalTauriScript);
       await fs.copyFile(srcScript, dstScript);
       stagedEntries.push(`scripts/tauri/${optionalTauriScript}`);
+    }
+  }
+
+  let bundledPython = null;
+  const includePython = options.includePython ?? (!options.candidateDir && root === ROOT);
+  if (includePython) {
+    bundledPython = await stageBundledPython({
+      outputDir,
+      platform: process.platform,
+      arch: targetArch,
+      root,
+      stageWorkers: options.stageWorkers ?? true,
+    });
+    stagedEntries.push('runtime/primary-runtime/dependencies/python');
+    if (bundledPython.workerLayer) {
+      stagedEntries.push('runtime/gm-python-workers');
     }
   }
 
@@ -609,6 +626,7 @@ export async function stageTauriResources(id, options = {}) {
       'office-asar-compat.json': 'retired_in_tauri_v2',
     },
     retiredPackages,
+    ...(bundledPython ? { bundledPython } : {}),
     releaseQualified: false,
   };
 
@@ -623,13 +641,17 @@ async function runCli() {
     allowPositionals: true,
     options: {
       force: { type: 'boolean', default: false },
+      'no-python': { type: 'boolean', default: false },
     },
   });
   const id = positionals[0];
   if (!id || positionals.length > 1) {
-    throw new Error('Usage: node scripts/tauri/stage-resources.mjs <candidate-id> [--force]');
+    throw new Error('Usage: node scripts/tauri/stage-resources.mjs <candidate-id> [--force] [--no-python]');
   }
-  const result = await stageTauriResources(id, { force: values.force });
+  const result = await stageTauriResources(id, {
+    force: values.force,
+    ...(values['no-python'] ? { includePython: false } : {}),
+  });
   console.log(JSON.stringify({
     status: result.receipt.status,
     carrier: result.receipt.carrier,

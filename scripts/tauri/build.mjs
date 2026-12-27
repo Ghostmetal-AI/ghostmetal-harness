@@ -1722,7 +1722,7 @@ export async function buildTauriRelease({
     throw new Error(`TAURI_RELEASE_NESTED_COPY_BUG: ${releaseResourcesDir}`);
   }
 
-  for (const scriptName of ['sidecar-entry.mjs', 'cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json']) {
+  for (const scriptName of ['sidecar-entry.mjs', 'cli-entry.mjs', 'cli-bridge-plugin.mjs', 'esm-resolve-hook.mjs', 'fast-realpath.mjs', 'boot-prefetch.mjs', 'boot-files.json', 'legacy-migration.mjs']) {
     const stagedScript = path.join(stagedDir, 'scripts/tauri', scriptName);
     const fallbackScript = path.join(ROOT, 'scripts/tauri', scriptName);
     const srcScript = existsSync(stagedScript) ? stagedScript : fallbackScript;
@@ -1753,6 +1753,17 @@ export async function buildTauriRelease({
     file: `resources/${nodeRel}`,
     sha256: nodeBinarySha256,
   });
+
+  const pythonRel = `runtime/primary-runtime/dependencies/python/${process.platform === 'win32' ? 'python.exe' : 'bin/python3'}`;
+  const pythonFullPath = path.join(releaseResourcesDir, pythonRel);
+  let pythonBinarySha256 = null;
+  if (existsSync(pythonFullPath)) {
+    pythonBinarySha256 = await sha256File(pythonFullPath);
+    checksumEntries.push({
+      file: `resources/${pythonRel}`,
+      sha256: pythonBinarySha256,
+    });
+  }
 
   let stagingReceiptSha256 = null;
   const stagedReceiptPath = path.join(stagedDir, 'tauri-staging-receipt.json');
@@ -2136,6 +2147,7 @@ export async function buildTauriRelease({
     cliBinaryBytes,
     nodeBinary: nodeRel,
     nodeBinarySha256,
+    ...(pythonBinarySha256 ? { pythonBinary: pythonRel, pythonBinarySha256 } : {}),
     stagingReceiptSha256,
     retiredElectronGates: RETIRED_ELECTRON_GATES,
     nsisStatus,

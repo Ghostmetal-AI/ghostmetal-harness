@@ -5,7 +5,14 @@ import { TypertRemoteService, Remote, principalOf } from '@deepseek-ai/dsh-typer
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { assertPathWithinRoots, isSensitiveFilePath } from '../ghostmetal-assurance/security.mjs';
 import { WorkspaceContextStore } from './store.mjs';
-import { defaultTargetHome, importPreviewSessions, scanPreviewProfile } from './preview-import.mjs';
+import {
+  defaultTargetHome,
+  detectLegacyHomes,
+  importLegacyProfiles,
+  importPreviewSessions,
+  scanLegacyProfiles,
+  scanPreviewProfile,
+} from './preview-import.mjs';
 
 export const name = 'ghostmetal-workspace-context';
 export const inject = ['tools'];
@@ -76,7 +83,11 @@ export class WorkspaceContextRpc extends TypertRemoteService {
     this.requireOwner();
     const sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
     const targetHome = this.targetHome || defaultTargetHome();
-    const scan = await scanPreviewProfile({ sourceHome, targetHome });
+    let scan = await scanPreviewProfile({ sourceHome, targetHome });
+    if (!scan.detected && !sourceHome) {
+      const legacy = await detectLegacyHomes({ targetHome });
+      if (legacy[0]) scan = await scanPreviewProfile({ sourceHome: legacy[0].path, targetHome });
+    }
     return {
       detected: scan.detected,
       sourceHome: scan.sourceHome,
@@ -94,14 +105,41 @@ export class WorkspaceContextRpc extends TypertRemoteService {
   }
   async importPreviewSessions(args) {
     this.requireOwner();
+    let sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
+    const targetHome = this.targetHome || defaultTargetHome();
+    const workspaceRegistry = this.ctx.root?.get?.('workspaceRegistry') ?? this.ctx.get?.('workspaceRegistry') ?? null;
+    if (!sourceHome) {
+      const previewScan = await scanPreviewProfile({ targetHome });
+      if (!previewScan.detected) {
+        const legacy = await detectLegacyHomes({ targetHome });
+        if (legacy[0]) sourceHome = legacy[0].path;
+      }
+    }
+    return importPreviewSessions({ sourceHome, targetHome, workspaceRegistry });
+  }
+  async legacyImportStatus(args) {
+    this.requireOwner();
+    const sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
+    const targetHome = this.targetHome || defaultTargetHome();
+    return scanLegacyProfiles({
+      ...(sourceHome ? { sources: [sourceHome] } : {}),
+      targetHome,
+    });
+  }
+  async importLegacySessions(args) {
+    this.requireOwner();
     const sourceHome = typeof args?.sourceHome === 'string' && args.sourceHome.trim() ? args.sourceHome.trim() : undefined;
     const targetHome = this.targetHome || defaultTargetHome();
     const workspaceRegistry = this.ctx.root?.get?.('workspaceRegistry') ?? this.ctx.get?.('workspaceRegistry') ?? null;
-    return importPreviewSessions({ sourceHome, targetHome, workspaceRegistry });
+    return importLegacyProfiles({
+      ...(sourceHome ? { sources: [sourceHome] } : {}),
+      targetHome,
+      workspaceRegistry,
+    });
   }
 }
 
-for (const method of ['status', 'configure', 'listPrompts', 'savePrompt', 'deletePrompt', 'setDefaultPrompt', 'previewImportStatus', 'importPreviewSessions']) {
+for (const method of ['status', 'configure', 'listPrompts', 'savePrompt', 'deletePrompt', 'setDefaultPrompt', 'previewImportStatus', 'importPreviewSessions', 'legacyImportStatus', 'importLegacySessions']) {
   Remote(WorkspaceContextRpc.prototype[method], {
     kind: 'method',
     name: method,

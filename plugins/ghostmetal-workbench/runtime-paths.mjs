@@ -25,14 +25,30 @@ export function externalResourcePath(file){
   return mapped;
 }
 
-export function executableOnPath(command,{environment=process.env,platform=process.platform}={}){
-  if(!command || typeof command!=='string')return null;
-  if(path.isAbsolute(command))return fs.existsSync(command)?command:null;
+const WINDOWS_APPS_RE=/[\\/]microsoft[\\/]windowsapps[\\/]/i;
+
+function executablesOnPath(command,{environment=process.env,platform=process.platform}={}){
+  if(!command || typeof command!=='string')return [];
+  if(path.isAbsolute(command))return fs.existsSync(command)?[command]:[];
   const extensions=platform==='win32'&&!path.extname(command)?(environment.PATHEXT||'.EXE;.CMD;.BAT').split(';'):[''];
+  const real=[];
+  const shims=[];
   for(const directory of (environment.PATH||environment.Path||'').split(path.delimiter).filter(Boolean)){
-    for(const extension of extensions){const candidate=path.join(directory,command+extension.toLowerCase());try{if(fs.statSync(candidate).isFile())return candidate;}catch{}}
+    for(const extension of extensions){
+      const candidate=path.join(directory,command+extension.toLowerCase());
+      try{
+        if(fs.statSync(candidate).isFile()){
+          if(platform==='win32'&&WINDOWS_APPS_RE.test(candidate))shims.push(candidate);
+          else real.push(candidate);
+        }
+      }catch{}
+    }
   }
-  return null;
+  return [...real,...shims];
+}
+
+export function executableOnPath(command,{environment=process.env,platform=process.platform}={}){
+  return executablesOnPath(command,{environment,platform})[0] || null;
 }
 
 export function pythonCandidates({configured,environment=process.env,installRoot,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR,platform=process.platform,environmentKey='GM_DOCUMENT_PYTHON',localVenv}={}){
@@ -46,13 +62,17 @@ export function pythonCandidates({configured,environment=process.env,installRoot
     // Shipped dsh/plugins live inside app.asar (or app.asar.unpacked), while
     // Python is an extraResource outside that archive. Do not scan ancestors.
     packagedRoot&&path.join(packagedRoot,'runtime/primary-runtime/dependencies/python'),
+    installRoot&&path.join(installRoot,'runtime/primary-runtime/dependencies/python'),
     // Prepared Desktop builds keep dsh/ and runtime/ beside each other. Their
     // Node host need not expose Electron's process.resourcesPath.
     installRoot&&path.resolve(installRoot,'../runtime/primary-runtime/dependencies/python'),
     installRoot&&path.join(installRoot,'desktop-gm/resources/runtime/primary-runtime/dependencies/python'),
     installRoot&&path.join(installRoot,'tools/quality-runtime/python')].filter(Boolean);
+  const pathHits=[...executablesOnPath('python3',{environment,platform}),...executablesOnPath('python',{environment,platform})];
+  const nonShims=platform==='win32'?pathHits.filter(p=>!WINDOWS_APPS_RE.test(p)):pathHits;
+  const shims=platform==='win32'?pathHits.filter(p=>WINDOWS_APPS_RE.test(p)):[];
   const values=[localVenv&&path.join(localVenv,platform==='win32'?'Scripts/python.exe':'bin/python'),...roots.map(root=>path.join(root,relative)),
-    executableOnPath('python3',{environment,platform}),executableOnPath('python',{environment,platform})].filter(Boolean);
+    ...nonShims,...shims].filter(Boolean);
   return [...new Set(values.filter(value=>fs.existsSync(value)))];
 }
 

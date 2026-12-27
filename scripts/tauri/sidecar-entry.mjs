@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { prefetchBootFiles } from './boot-prefetch.mjs';
+import { runAutoLegacyMigration } from './legacy-migration.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TAURI_SESSION_COOKIE = 'gm_tauri_session';
@@ -226,16 +227,24 @@ export function createSidecarAuthGuard({ token, sessionToken, getPort } = {}) {
       res.end('Unauthorized');
       return true;
     }
-    // Keep SameSite=Lax so Chromium/WebView2 preserves the cookie across the
-    // tauri.localhost -> 127.0.0.1:<port>/__gm_tauri/enter -> 302 / boot redirect.
-    res.writeHead(302, {
+    // Return a 200 OK same-origin handoff page instead of 302 Location: / so
+    // Chromium/WebView2 clears Sec-Fetch-Site: cross-site from the boot origin
+    // (http://tauri.localhost) before loading GET /.
+    const nonce = crypto.randomBytes(16).toString('base64');
+    const body = Buffer.from(
+      `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#111111}</style><script nonce="${nonce}">window.location.replace("/");</script></head><body></body></html>`,
+      'utf8',
+    );
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': String(body.length),
       'Set-Cookie': `${TAURI_SESSION_COOKIE}=${activeSessionToken}; HttpOnly; SameSite=Lax; Path=/`,
-      Location: '/',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
     });
-    res.end();
+    res.end(body);
     return true;
   }
 
@@ -438,13 +447,14 @@ export function injectTauriPtyBridge(html) {
 export function buildSidecarCsp(nonce, bridgePort) {
   const port = Number(bridgePort);
   const connectSrc = Number.isInteger(port) && port > 0 && port <= 65535
-    ? `'self' http://127.0.0.1:${port} ws://127.0.0.1:${port}`
-    : "'self'";
+    ? `'self' http://127.0.0.1:${port} ws://127.0.0.1:${port} blob: data:`
+    : "'self' blob: data:";
   return [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'wasm-unsafe-eval'`,
+    `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' 'wasm-unsafe-eval'`,
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    "img-src 'self' data: blob: asset: https://asset.localhost",
+    "media-src 'self' data: blob:",
     "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "worker-src 'self' blob:",
@@ -461,7 +471,10 @@ export function rewriteIndexHtml(html, { nonce } = {}) {
   if (typeof injected !== 'string' || !injected || typeof nonce !== 'string' || !nonce) {
     return injected;
   }
-  return injected.replace(/<script(?![^>]*\bnonce\s*=)(?=\s|>)/gi, (tag) => `${tag} nonce="${nonce}"`);
+  return injected.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (match, attrs, body) => {
+    if (/\bnonce\s*=/i.test(attrs)) return match;
+    return `<script nonce="${nonce}"${attrs}>${body}</script>`;
+  });
 }
 
 function isHtmlIndexRequest(req) {
@@ -725,6 +738,8 @@ export async function ensureWebProfile({ resourcesDir, runtimeRoot, home, worksp
     await fsp.writeFile(path.join(profileDir, 'cordis.yml'), '[]\n', { flag: 'wx' });
     await fsp.writeFile(path.join(profileDir, 'cordis.patch.yml'), '[]\n', { flag: 'wx' });
   }
+
+  await runAutoLegacyMigration({ resourcesDir, home });
 
   const distHelper = [
     path.join(resourcesDir, 'scripts/runtime/distribution.mjs'),

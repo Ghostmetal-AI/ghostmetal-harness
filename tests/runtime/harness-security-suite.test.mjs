@@ -130,15 +130,15 @@ test('[CVE-2026-22812 / DSH trust] sidecar and local-rpc reject DNS rebinding, c
 test('[CVE-2026-22813] CSP forbids unsafe-inline scripts and stamps matching nonce onto boot and bridge scripts', () => {
   const nonce = crypto.randomBytes(16).toString('base64');
   const csp = buildSidecarCsp(nonce, 54321);
-  assert.match(csp, new RegExp(`script-src 'self' 'nonce-${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' 'wasm-unsafe-eval'`));
+  assert.match(csp, new RegExp(`script-src 'self' 'nonce-${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}' 'unsafe-eval' 'wasm-unsafe-eval'`));
   assert.doesNotMatch(/script-src[^;]*/.exec(csp)?.[0] || '', /'unsafe-inline'/);
   assert.match(csp, /object-src 'none'/);
   assert.match(csp, /frame-ancestors 'none'/);
-  assert.match(csp, /connect-src 'self' http:\/\/127\.0\.0\.1:54321 ws:\/\/127\.0\.0\.1:54321/);
+  assert.match(csp, /connect-src 'self' http:\/\/127\.0\.0\.1:54321 ws:\/\/127\.0\.0\.1:54321 blob: data:/);
 
-  const rawHtml = '<html><head><script>globalThis["__DSH_BOOT__"]={}</script><script nonce="existing">void 0</script></head><body><script>(globalThis.__DSH_BOOT_READY__??=Promise.withResolvers()).resolve()</script></body></html>';
+  const rawHtml = '<html><head><script>globalThis["__DSH_BOOT__"]={"tag":"<script>"}</script><script nonce="existing">void 0</script></head><body><script>(globalThis.__DSH_BOOT_READY__??=Promise.withResolvers()).resolve()</script></body></html>';
   const out = rewriteIndexHtml(rawHtml, { nonce });
-  assert.match(out, new RegExp(`<script nonce="${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">globalThis\\["__DSH_BOOT__"\\]`));
+  assert.match(out, new RegExp(`<script nonce="${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">globalThis\\["__DSH_BOOT__"\\]=\\{"tag":"<script>"\\}</script>`));
   assert.match(out, new RegExp(`<script nonce="${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">\\(function\\(\\)`));
   assert.match(out, /<script nonce="existing">void 0<\/script>/);
   assert.match(out, new RegExp(`<script nonce="${nonce.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">\\(globalThis\\.__DSH_BOOT_READY__`));
