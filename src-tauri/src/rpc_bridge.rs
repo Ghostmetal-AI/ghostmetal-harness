@@ -31,7 +31,7 @@ use crate::transport::{
     execute_chat_stream, SseStreamEvent, TransportManager, TransportRequest,
     TransportTelemetryRecord,
 };
-use crate::vault::{vault_delete, vault_get, vault_set};
+use crate::vault::{vault_delete_inner, vault_get_inner, vault_set_inner};
 use crate::workspace::{search_workspace, workspace_index_stats_impl, WorkspaceSearchRequest};
 
 const MAX_RPC_BODY_BYTES: usize = 32 * 1024 * 1024;
@@ -531,7 +531,7 @@ async fn handle_request(
 
         (Method::POST, "/rpc/vault/get") => match read_json_body::<VaultKeyRequest>(req, true).await
         {
-            Ok(body) => match run_blocking(move || vault_get(body.key_path)).await {
+            Ok(body) => match run_blocking(move || vault_get_inner(body.key_path)).await {
                 Ok(value) => json_response(StatusCode::OK, &json!({ "value": value })),
                 Err(resp) => resp,
             },
@@ -540,7 +540,7 @@ async fn handle_request(
 
         (Method::POST, "/rpc/vault/set") => match read_json_body::<VaultSetRequest>(req, false).await
         {
-            Ok(body) => match run_blocking(move || vault_set(body.value, body.key_path)).await {
+            Ok(body) => match run_blocking(move || vault_set_inner(body.value, body.key_path)).await {
                 Ok(()) => json_response(StatusCode::OK, &json!({ "ok": true })),
                 Err(resp) => resp,
             },
@@ -549,7 +549,7 @@ async fn handle_request(
 
         (Method::POST, "/rpc/vault/delete") => {
             match read_json_body::<VaultKeyRequest>(req, true).await {
-                Ok(body) => match run_blocking(move || vault_delete(body.key_path)).await {
+                Ok(body) => match run_blocking(move || vault_delete_inner(body.key_path)).await {
                     Ok(()) => json_response(StatusCode::OK, &json!({ "ok": true })),
                     Err(resp) => resp,
                 },

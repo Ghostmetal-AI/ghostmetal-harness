@@ -374,26 +374,59 @@ pub fn vault_delete_at(key_path: &Path) -> Result<(), String> {
     KeyringBackend.delete_secret(KEYRING_SERVICE, &account)
 }
 
-#[tauri::command]
-pub fn vault_get(key_path: Option<String>) -> Result<Option<String>, String> {
+pub fn vault_get_inner(key_path: Option<String>) -> Result<Option<String>, String> {
     let resolved = resolve_target_path(key_path)?;
     vault_get_at(&resolved)
 }
 
-#[tauri::command]
-pub fn vault_set(value: String, key_path: Option<String>) -> Result<(), String> {
+pub fn vault_set_inner(value: String, key_path: Option<String>) -> Result<(), String> {
     let resolved = resolve_target_path(key_path)?;
     vault_set_at(&resolved, &value)
 }
 
-#[tauri::command]
-pub fn vault_delete(key_path: Option<String>) -> Result<(), String> {
+pub fn vault_delete_inner(key_path: Option<String>) -> Result<(), String> {
     let resolved = resolve_target_path(key_path)?;
     vault_delete_at(&resolved)
 }
 
 #[tauri::command]
-pub fn vault_migrate_dpapi(key_path: Option<String>) -> Result<VaultMigrationResult, String> {
+pub fn vault_get(
+    webview: tauri::Webview,
+    sidecar: tauri::State<'_, crate::sidecar::SidecarState>,
+    key_path: Option<String>,
+) -> Result<Option<String>, String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
+    vault_get_inner(key_path)
+}
+
+#[tauri::command]
+pub fn vault_set(
+    webview: tauri::Webview,
+    sidecar: tauri::State<'_, crate::sidecar::SidecarState>,
+    value: String,
+    key_path: Option<String>,
+) -> Result<(), String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
+    vault_set_inner(value, key_path)
+}
+
+#[tauri::command]
+pub fn vault_delete(
+    webview: tauri::Webview,
+    sidecar: tauri::State<'_, crate::sidecar::SidecarState>,
+    key_path: Option<String>,
+) -> Result<(), String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
+    vault_delete_inner(key_path)
+}
+
+#[tauri::command]
+pub fn vault_migrate_dpapi(
+    webview: tauri::Webview,
+    sidecar: tauri::State<'_, crate::sidecar::SidecarState>,
+    key_path: Option<String>,
+) -> Result<VaultMigrationResult, String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
     let resolved = resolve_target_path(key_path)?;
     migrate_dpapi_with_backend(&KeyringBackend, KEYRING_SERVICE, &resolved)
 }

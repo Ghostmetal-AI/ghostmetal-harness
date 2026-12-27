@@ -41,6 +41,18 @@ test('presets have fixed official destinations; custom URLs cannot contain secre
   for(const url of ['http://example.com/mcp','https://user:pass@example.com/mcp','https://example.com/mcp?key=secret'])assert.throws(()=>validateConnection({preset:'custom-http',url}));
   assert.equal(validateConnection({preset:'custom-http',url:'http://127.0.0.1:4000/mcp'}).url,'http://127.0.0.1:4000/mcp');
   assert.throws(()=>validateConnection({preset:'custom-stdio',command:process.execPath,args:[],key:'x',keyEnv:'NODE_OPTIONS'}));
+  for(const badUrl of [
+    'https://[::ffff:169.254.169.254]/mcp',
+    'https://[fd00:ec2::254]/mcp',
+    'https://metadata.goog/mcp',
+    'https://0.0.0.0/mcp',
+    'https://[::]/mcp',
+  ]){
+    assert.throws(()=>validateConnection({preset:'custom-http',url:badUrl}),/CONNECTOR_URL_FORBIDDEN_HOST/,badUrl);
+  }
+  for(const envKey of ['ZDOTDIR','CDPATH','IFS','GIT_SSH_COMMAND','GIT_EXEC_PATH','GIT_CONFIG_GLOBAL','GM_SIDECAR_TOKEN','GM_RUST_RPC_TOKEN','GM_CLI_BRIDGE_TOKEN']){
+    assert.throws(()=>validateConnection({preset:'custom-stdio',command:process.execPath,args:[],key:'synthetic-secret-val',keyEnv:envKey}),/RESERVED_SECRET_ENV_NAME/,envKey);
+  }
 });
 test('DeepSeek receives only bounded explicit evidence, single request, finite output and live model IDs',async()=>{
   const calls=[];const fetchImpl=async(url,init)=>{calls.push({url,init});return new Response(JSON.stringify(url.endsWith('/models')?{data:[{id:'current-provider-model'}]}:{model:'current-provider-model',choices:[{message:{content:'Evidence missing.'},finish_reason:'stop'}],usage:{total_tokens:3}}));};

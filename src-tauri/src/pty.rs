@@ -83,6 +83,9 @@ impl PtyManager {
 
         let shell_program = options.shell.unwrap_or_else(default_shell);
         let mut cmd = CommandBuilder::new(&shell_program);
+        for key in crate::security::SCRUBBED_PTY_ENV_KEYS {
+            cmd.env_remove(key);
+        }
         if let Some(args) = options.args {
             for arg in args {
                 cmd.arg(arg);
@@ -95,6 +98,9 @@ impl PtyManager {
         }
         if let Some(envs) = options.env {
             for (k, v) in envs {
+                if crate::security::is_forbidden_pty_env_key(&k) || v.contains('\0') {
+                    return Err(format!("Forbidden PTY environment variable: {k}"));
+                }
                 cmd.env(k, v);
             }
         }
@@ -334,10 +340,13 @@ fn drain_valid_utf8(pending: &mut Vec<u8>, flush: bool) -> String {
 
 #[tauri::command]
 pub fn pty_spawn(
+    webview: tauri::Webview,
+    sidecar: State<'_, crate::sidecar::SidecarState>,
     state: State<'_, PtyManager>,
     channel: Channel<PtyChunk>,
     options: Option<PtySpawnOptions>,
 ) -> Result<String, String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
     let opts = options.unwrap_or(PtySpawnOptions {
         shell: None,
         args: None,
@@ -353,25 +362,37 @@ pub fn pty_spawn(
 
 #[tauri::command]
 pub fn pty_write(
+    webview: tauri::Webview,
+    sidecar: State<'_, crate::sidecar::SidecarState>,
     state: State<'_, PtyManager>,
     session_id: String,
     data: String,
 ) -> Result<(), String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
     state.write(&session_id, &data)
 }
 
 #[tauri::command]
 pub async fn pty_resize(
+    webview: tauri::Webview,
+    sidecar: State<'_, crate::sidecar::SidecarState>,
     state: State<'_, PtyManager>,
     session_id: String,
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
     state.resize_async(session_id, cols, rows).await
 }
 
 #[tauri::command]
-pub fn pty_kill(state: State<'_, PtyManager>, session_id: String) -> Result<(), String> {
+pub fn pty_kill(
+    webview: tauri::Webview,
+    sidecar: State<'_, crate::sidecar::SidecarState>,
+    state: State<'_, PtyManager>,
+    session_id: String,
+) -> Result<(), String> {
+    crate::security::assert_webview_ipc_origin(&webview, &sidecar, false)?;
     state.kill(&session_id)
 }
 
@@ -485,5 +506,28 @@ mod tests {
             .expect("async PTY resize should succeed");
 
         mgr.kill(&sid).expect("PTY kill should succeed");
+    }
+
+    #[test]
+    fn rejects_forbidden_pty_env_variables() {
+        let mgr = PtyManager::new();
+        for key in ["LD_PRELOAD", "NODE_OPTIONS", "GM_SIDECAR_TOKEN"] {
+            let mut env = HashMap::new();
+            env.insert(key.to_string(), "1".to_string());
+            let err = mgr
+                .spawn_with_sink(
+                    PtySpawnOptions {
+                        shell: None,
+                        args: None,
+                        cwd: None,
+                        env: Some(env),
+                        cols: Some(80),
+                        rows: Some(24),
+                    },
+                    |_| {},
+                )
+                .expect_err("forbidden env key should fail before spawn");
+            assert!(err.contains("Forbidden PTY environment variable"));
+        }
     }
 }

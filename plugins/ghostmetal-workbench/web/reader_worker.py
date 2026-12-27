@@ -138,6 +138,14 @@ def error_code(exc, fallback="retrieval_failed"):
     return "timeout" if code == 28 else fallback
 
 
+_NUMERIC_IPV4_PART_RE = re.compile(r"^(?:0x[0-9a-f]+|0[0-7]*|[1-9][0-9]*)$", re.I)
+
+
+def _is_obfuscated_numeric_ip(host):
+    parts = host.split(".")
+    return 1 <= len(parts) <= 4 and all(_NUMERIC_IPV4_PART_RE.match(part) for part in parts)
+
+
 def _resolve_and_validate_url(raw, allow_private=False):
     value = urlsplit(str(raw))
     if value.scheme not in ("http", "https") or not value.hostname:
@@ -151,7 +159,7 @@ def _resolve_and_validate_url(raw, allow_private=False):
     host = value.hostname.rstrip(".").lower()
     pinned_resolve = None
     if not allow_private:
-        if host in ("localhost", "metadata.google.internal") or host.endswith((".localhost", ".local", ".internal")):
+        if host in ("localhost", "metadata.google.internal", "metadata.goog") or host.endswith((".localhost", ".local", ".internal")):
             raise ReadError("private_address", "Local and private network destinations are disabled.")
         try:
             literal_ip = ipaddress.ip_address(host.split("%")[0])
@@ -160,6 +168,8 @@ def _resolve_and_validate_url(raw, allow_private=False):
         if literal_ip is not None:
             if not literal_ip.is_global:
                 raise ReadError("private_address", "Local and private network destinations are disabled.")
+        elif _is_obfuscated_numeric_ip(host):
+            raise ReadError("private_address", "Local and private network destinations are disabled.")
         elif not system_proxy(urlunsplit((value.scheme, value.netloc, "/", "", "")), allow_private):
             # Only perform local DNS resolution when connecting directly; when a proxy is active,
             # let the proxy resolve public hostnames to avoid local DNS leaks.
