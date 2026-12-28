@@ -307,17 +307,31 @@ test('copyTree copies directory contents into destination without double-nesting
   await assert.rejects(() => fs.stat(path.join(dst, 'runtime')));
 });
 
-test('NSIS hooks.nsh uses backtick quoting and valid PowerShell PATH commands', async () => {
+test('NSIS hooks.nsh uses backtick quoting and valid PowerShell preinstall/PATH commands', async () => {
   const hooks = await fs.readFile(path.join(ROOT, 'src-tauri/nsis/hooks.nsh'), 'utf8');
   assert.equal(hooks.includes("''"), false, 'hooks.nsh must not use doubled single quotes inside NSIS strings');
+  assert.equal(/\bRMDir\b/i.test(hooks), false, 'hooks.nsh must never contain RMDir');
+  assert.equal(/--delete-app-data|\/DELETEAPPDATA|deleteAppDataOnUninstall/i.test(hooks), false, 'hooks.nsh must never expose data deletion flags');
+  assert.match(hooks, /Abort "Legacy GhostMetal is still running\."/);
   const matches = [...hooks.matchAll(/nsExec::ExecToLog `([^`]+)`/g)];
-  assert.equal(matches.length, 2, 'Expected POSTINSTALL and POSTUNINSTALL backtick-quoted nsExec::ExecToLog hooks');
-  for (const [, rawLine] of matches) {
+  assert.equal(matches.length, 3, 'Expected PREINSTALL, POSTINSTALL, and POSTUNINSTALL backtick-quoted nsExec::ExecToLog hooks');
+  matches.forEach(([, rawLine], index) => {
     const cmdMatch = /-Command "([^"]+)"/.exec(rawLine);
     assert.ok(cmdMatch, `Missing -Command payload in: ${rawLine}`);
     const psScript = cmdMatch[1].replaceAll('$$', '$').replaceAll('$INSTDIR', 'C:\\Test Dir\\GhostMetal');
-    assert.match(psScript, /GetEnvironmentVariable\('Path', 'User'\)/);
-    assert.match(psScript, /SetEnvironmentVariable\('Path',/);
+    if (index === 0) {
+      assert.match(psScript, /HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\\*/);
+      assert.match(psScript, /ghostmetal-desktop\.exe/);
+      assert.match(psScript, /Uninstall GhostMetal\.exe/);
+      assert.match(psScript, /resources\\app\.asar/);
+      assert.match(psScript, /Get-Process -Name 'GhostMetal'/);
+      assert.match(psScript, /exit 42/);
+      assert.match(psScript, /\/S/);
+      assert.match(psScript, /Test-Path -LiteralPath \$uninstExe/);
+    } else {
+      assert.match(psScript, /GetEnvironmentVariable\('Path', 'User'\)/);
+      assert.match(psScript, /SetEnvironmentVariable\('Path',/);
+    }
     if (process.platform === 'win32') {
       const check = spawnSync(
         'powershell.exe',
@@ -335,5 +349,5 @@ test('NSIS hooks.nsh uses backtick quoting and valid PowerShell PATH commands', 
       );
       assert.equal(check.status, 0, `PowerShell parse failed: ${check.stderr || check.stdout}`);
     }
-  }
+  });
 });

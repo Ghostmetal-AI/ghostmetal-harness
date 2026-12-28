@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { prefetchBootFiles } from './boot-prefetch.mjs';
+import { runAutoLegacyMigration } from './legacy-migration.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const TAURI_SESSION_COOKIE = 'gm_tauri_session';
@@ -58,7 +59,31 @@ function corsHeadersForOrigin(origin) {
   return headers;
 }
 
-export function createSidecarAuthGuard({ token, sessionToken } = {}) {
+function isAllowedHostHeader(hostHeader, expectedPort) {
+  if (typeof hostHeader !== 'string') return false;
+  const normalized = hostHeader.trim().toLowerCase();
+  if (!normalized || /[\s/\\@?#\u0000-\u001f\u007f]/.test(normalized)) return false;
+  if (Number.isInteger(expectedPort) && expectedPort > 0) {
+    return normalized === `127.0.0.1:${expectedPort}`;
+  }
+  const match = /^127\.0\.0\.1(?::(\d{1,5}))?$/.exec(normalized);
+  if (!match) return false;
+  if (match[1] === undefined) return true;
+  const port = Number(match[1]);
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function isAllowedRequestOrigin(originHeader, expectedPort) {
+  if (originHeader === undefined) return true;
+  if (typeof originHeader !== 'string' || !originHeader || originHeader === 'null') return false;
+  if (ALLOWED_ORIGIN_SET.has(originHeader)) return true;
+  if (Number.isInteger(expectedPort) && expectedPort > 0) {
+    return originHeader === `http://127.0.0.1:${expectedPort}`;
+  }
+  return false;
+}
+
+export function createSidecarAuthGuard({ token, sessionToken, getPort } = {}) {
   if (typeof token !== 'string' || !token.trim()) {
     throw new Error('SIDECAR_TOKEN_REQUIRED');
   }
@@ -67,6 +92,12 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
     ? sessionToken.trim()
     : crypto.randomBytes(32).toString('base64url');
   const enterCodes = new Map();
+
+  function resolvePort() {
+    if (typeof getPort !== 'function') return 0;
+    const port = Number(getPort());
+    return Number.isInteger(port) && port > 0 && port <= 65535 ? port : 0;
+  }
 
   function pruneEnterCodes(now = Date.now()) {
     for (const [storedCode, expiresAt] of enterCodes.entries()) {
@@ -119,17 +150,36 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
     const cors = corsHeadersForOrigin(origin);
     if (req.method === 'OPTIONS') {
       if (origin && !ALLOWED_ORIGIN_SET.has(origin)) {
-        res.writeHead(403, { 'Cache-Control': 'no-store', Vary: 'Origin' });
+        res.writeHead(403, {
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          Vary: 'Origin',
+        });
         res.end('Forbidden');
         return true;
       }
-      res.writeHead(204, { ...cors, 'Cache-Control': 'no-store' });
+      res.writeHead(204, { ...cors, 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store' });
       res.end();
       return true;
     }
     if (req.method !== 'POST') {
-      res.writeHead(405, { ...cors, Allow: 'POST, OPTIONS', 'Cache-Control': 'no-store' });
+      res.writeHead(405, {
+        ...cors,
+        Allow: 'POST, OPTIONS',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
       res.end();
+      return true;
+    }
+    if (origin !== undefined && !ALLOWED_ORIGIN_SET.has(origin)) {
+      res.writeHead(403, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+        Vary: 'Origin',
+      });
+      res.end('Forbidden');
       return true;
     }
     const bearer = extractBearer(req.headers?.authorization);
@@ -137,16 +187,20 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
       res.writeHead(401, {
         ...cors,
         'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
       });
       res.end('Unauthorized');
       return true;
     }
     const enterCode = issueEnterCode();
+    // SameSite=Lax is required for the WebView2 top-level cross-site navigation
+    // from http://tauri.localhost to http://127.0.0.1:<port>/__gm_tauri/enter -> 302 /.
     res.writeHead(204, {
       ...cors,
       'Set-Cookie': `${TAURI_SESSION_COOKIE}=${activeSessionToken}; HttpOnly; SameSite=Lax; Path=/`,
       'X-GM-Enter-Code': enterCode,
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
     });
     res.end();
@@ -155,7 +209,11 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
 
   function handleEnterEndpoint(req, res, parsedUrl) {
     if (req.method !== 'GET') {
-      res.writeHead(405, { Allow: 'GET', 'Cache-Control': 'no-store' });
+      res.writeHead(405, {
+        Allow: 'GET',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
       res.end();
       return true;
     }
@@ -163,17 +221,30 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
     if (!consumeEnterCode(code)) {
       res.writeHead(401, {
         'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
       });
       res.end('Unauthorized');
       return true;
     }
-    res.writeHead(302, {
+    // Return a 200 OK same-origin handoff page instead of 302 Location: / so
+    // Chromium/WebView2 clears Sec-Fetch-Site: cross-site from the boot origin
+    // (http://tauri.localhost) before loading GET /.
+    const nonce = crypto.randomBytes(16).toString('base64');
+    const body = Buffer.from(
+      `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#111111}</style><script nonce="${nonce}">window.location.replace("/");</script></head><body></body></html>`,
+      'utf8',
+    );
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': String(body.length),
       'Set-Cookie': `${TAURI_SESSION_COOKIE}=${activeSessionToken}; HttpOnly; SameSite=Lax; Path=/`,
-      Location: '/',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
+      'Referrer-Policy': 'no-referrer',
+      'X-Content-Type-Options': 'nosniff',
       'Cache-Control': 'no-store',
     });
-    res.end();
+    res.end(body);
     return true;
   }
 
@@ -182,8 +253,22 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
     try {
       parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
     } catch {
-      res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(400, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
       res.end('Bad Request');
+      return true;
+    }
+    const expectedPort = resolvePort();
+    if (!isAllowedHostHeader(req.headers?.host, expectedPort)) {
+      res.writeHead(403, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      res.end('Forbidden');
       return true;
     }
     if (parsedUrl.pathname === '/__gm_tauri/auth') {
@@ -192,8 +277,22 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
     if (parsedUrl.pathname === '/__gm_tauri/enter') {
       return handleEnterEndpoint(req, res, parsedUrl);
     }
+    const fetchSite = String(req.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
+    if (fetchSite === 'cross-site' || !isAllowedRequestOrigin(req.headers?.origin, expectedPort)) {
+      res.writeHead(403, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
+      res.end('Forbidden');
+      return true;
+    }
     if (!isAuthorized(req)) {
-      res.writeHead(401, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.writeHead(401, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'no-store',
+      });
       res.end('Unauthorized');
       return true;
     }
@@ -201,6 +300,19 @@ export function createSidecarAuthGuard({ token, sessionToken } = {}) {
   }
 
   function guardUpgrade(req, socket) {
+    const expectedPort = resolvePort();
+    const fetchSite = String(req.headers?.['sec-fetch-site'] || '').trim().toLowerCase();
+    if (
+      !isAllowedHostHeader(req.headers?.host, expectedPort)
+      || fetchSite === 'cross-site'
+      || !isAllowedRequestOrigin(req.headers?.origin, expectedPort)
+    ) {
+      if (!socket.destroyed) {
+        socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+      }
+      return false;
+    }
     if (!isAuthorized(req)) {
       if (!socket.destroyed) {
         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
@@ -332,6 +444,39 @@ export function injectTauriPtyBridge(html) {
   return html;
 }
 
+export function buildSidecarCsp(nonce, bridgePort) {
+  const port = Number(bridgePort);
+  const connectSrc = Number.isInteger(port) && port > 0 && port <= 65535
+    ? `'self' http://127.0.0.1:${port} ws://127.0.0.1:${port} blob: data:`
+    : "'self' blob: data:";
+  return [
+    "default-src 'self'",
+    `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' 'wasm-unsafe-eval'`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: asset: https://asset.localhost",
+    "media-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src ${connectSrc}`,
+    "worker-src 'self' blob:",
+    "frame-src 'self' blob: https: http:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+export function rewriteIndexHtml(html, { nonce } = {}) {
+  const injected = injectTauriPtyBridge(html);
+  if (typeof injected !== 'string' || !injected || typeof nonce !== 'string' || !nonce) {
+    return injected;
+  }
+  return injected.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi, (match, attrs, body) => {
+    if (/\bnonce\s*=/i.test(attrs)) return match;
+    return `<script nonce="${nonce}"${attrs}>${body}</script>`;
+  });
+}
+
 function isHtmlIndexRequest(req) {
   const method = (req.method || 'GET').toUpperCase();
   if (method !== 'GET') return false;
@@ -423,11 +568,15 @@ function proxyHttpRequest(req, res, upstreamUrl, bridgePort, dshCookie) {
     proxyRes.on('end', () => {
       if (bypassed) return;
       const rawHtml = Buffer.concat(chunks, totalBytes).toString('utf8');
-      const rewritten = injectTauriPtyBridge(rawHtml);
+      const nonce = crypto.randomBytes(16).toString('base64');
+      const rewritten = rewriteIndexHtml(rawHtml, { nonce });
       const outBuf = Buffer.from(rewritten, 'utf8');
       const outHeaders = { ...proxyRes.headers };
       delete outHeaders['transfer-encoding'];
       outHeaders['content-length'] = String(outBuf.length);
+      outHeaders['content-security-policy'] = buildSidecarCsp(nonce, bridgePort);
+      outHeaders['x-content-type-options'] = 'nosniff';
+      outHeaders['referrer-policy'] = 'no-referrer';
       res.writeHead(statusCode, outHeaders);
       res.end(outBuf);
     });
@@ -590,6 +739,8 @@ export async function ensureWebProfile({ resourcesDir, runtimeRoot, home, worksp
     await fsp.writeFile(path.join(profileDir, 'cordis.patch.yml'), '[]\n', { flag: 'wx' });
   }
 
+  await runAutoLegacyMigration({ resourcesDir, home });
+
   const distHelper = [
     path.join(resourcesDir, 'scripts/runtime/distribution.mjs'),
     path.resolve(HERE, '../runtime/distribution.mjs'),
@@ -749,7 +900,12 @@ export async function startSidecarBridge(options = {}) {
   const rustRpcToken = typeof options.rustRpcToken === 'string' && options.rustRpcToken.trim()
     ? options.rustRpcToken.trim()
     : envRustRpcToken;
-  const guard = createSidecarAuthGuard({ token, sessionToken: options.sessionToken });
+  let boundPort = 0;
+  const guard = createSidecarAuthGuard({
+    token,
+    sessionToken: options.sessionToken,
+    getPort: () => boundPort,
+  });
 
   let upstreamUrl = options.upstreamUrl ? new URL(options.upstreamUrl) : null;
   let dshCookie = options.dshCookie || null;
@@ -814,6 +970,7 @@ export async function startSidecarBridge(options = {}) {
 
   const address = server.address();
   const port = typeof address === 'object' && address ? address.port : 0;
+  boundPort = port;
 
   let closed = false;
   const close = async () => {

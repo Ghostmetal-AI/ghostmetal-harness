@@ -12,7 +12,7 @@ import {externalResourcePath} from '../ghostmetal-workbench/runtime-paths.mjs';
 const here=path.dirname(fileURLToPath(import.meta.url)),worker=path.join(here,'worker.py');
 const fallback=reason=>({status:'unavailable',reason,advisoryOnly:true,authorizesActions:false,route:null});
 const manifestHash=pins=>createHash('sha256').update(JSON.stringify(pins)).digest('hex');
-const nativePath=value=>process.platform==='win32'?path.toNamespacedPath(value):value;
+const nativePath=value=>{if(process.platform!=='win32'||typeof value!=='string')return value;if(value.startsWith('\\\\?\\UNC\\'))return '\\\\'+value.slice(8);return /^\\\\\?\\[A-Za-z]:/.test(value)?value.slice(4):value;};
 const messages={PROCESS_FAILED:'Не удалось запустить Python runtime. Проверьте совместимую версию Python.',PROCESS_TIMEOUT:'Время операции истекло; основной чат продолжает работать.',CANCELLED:'Установка отменена. Загруженная часть сохранена для продолжения.',CACHE_PATH_TOO_LONG:'Путь кэша слишком длинный для загрузчика Laya в Windows. Выберите более короткую папку, например C:\\AI.',
   PYTHON_TARGET_UNSUPPORTED:'Этот Python не подходит: нужен CPython 3.12 (на Windows x64 также 3.14). Очистите поле «Python», чтобы использовать встроенный в сборку Python.',
   PYTHON_NOT_FOUND:'Python не найден. Укажите путь к CPython 3.12 (на Windows x64 также 3.14) или очистите поле, чтобы использовать встроенный Python.',
@@ -28,6 +28,40 @@ export function validateCachePath(parent,{platform=process.platform}={}) {
   if(platform==='win32'&&path.win32.join(parent,'.ghostmetal-laya-v1','loader-checkpoint').length>220)throw Error('CACHE_PATH_TOO_LONG');
 }
 
+const WINDOWS_APPS_RE=/[\\/]microsoft[\\/]windowsapps[\\/]/i;
+
+function windowsFallbackPythons({environment=process.env,exists=existsSync}={}) {
+  const found=[];
+  const seen=new Set();
+  const add=candidate=>{
+    if(!candidate||WINDOWS_APPS_RE.test(candidate))return;
+    const key=candidate.toLowerCase();
+    if(seen.has(key)||!exists(candidate))return;
+    seen.add(key);
+    found.push(candidate);
+  };
+  const pathValue=environment.PATH||environment.Path||'';
+  for(const dir of pathValue.split(path.win32.delimiter).filter(Boolean)){
+    if(WINDOWS_APPS_RE.test(dir))continue;
+    add(path.win32.join(dir,'python.exe'));
+    add(path.win32.join(dir,'python3.exe'));
+  }
+  const localAppData=environment.LOCALAPPDATA||'';
+  if(localAppData){
+    for(const rel of [
+      'Python/pythoncore-3.12-64/python.exe',
+      'Python/pythoncore-3.14-64/python.exe',
+      'Programs/Python/Python312/python.exe',
+      'Programs/Python/Python314/python.exe',
+    ]) add(path.win32.join(localAppData,rel));
+  }
+  const programFiles=environment.ProgramFiles||'';
+  if(programFiles){
+    for(const rel of ['Python312/python.exe','Python314/python.exe']) add(path.win32.join(programFiles,rel));
+  }
+  return found;
+}
+
 export function pythonCandidates({configured='',environment=process.env,platform=process.platform,resourceRoot=process.resourcesPath||environment.GM_RESOURCES_DIR,installRoot=path.resolve(here,'../..'),exists=existsSync}={}) {
   if(configured)return [configured];
   // An explicitly configured executable remains authoritative, even if missing.
@@ -39,10 +73,14 @@ export function pythonCandidates({configured='',environment=process.env,platform
     // Shipped Python is outside app.asar; prepared builds use sibling folders.
     // Both layouts must work without Electron's process.resourcesPath.
     packagedRoot&&path.join(packagedRoot,'runtime/primary-runtime/dependencies/python',name),
+    path.join(installRoot,'runtime/primary-runtime/dependencies/python',name),
     path.resolve(installRoot,'../runtime/primary-runtime/dependencies/python',name),
     path.join(installRoot,'desktop-gm/resources/runtime/primary-runtime/dependencies/python',name),
     path.join(installRoot,'tools/quality-runtime/python',name)].filter(value=>value&&exists(value));
-  return [...bundled,...(platform==='win32'?['python','python3']:['python3','python'])];
+  const fallbacks=platform==='win32'
+    ?[...windowsFallbackPythons({environment,exists}),'python','python3']
+    :['python3','python'];
+  return [...new Set([...bundled,...fallbacks])];
 }
 
 export class LayaCore {
@@ -122,6 +160,7 @@ export class LayaCore {
     signal.throwIfAborted();this.phase='installing';
     const venv=path.join(root,'runtime'),python=nativePath(path.join(venv,process.platform==='win32'?'Scripts/python.exe':'bin/python'));
     await noLinks(venv);
+    await fs.rm(venv,{recursive:true,force:true});
     await this.runProcess(identity.python,['-I','-B','-X','utf8','-m','venv',nativePath(venv)],{env:childEnv(root),cwd:root,signal,timeoutMs:120000});
     // No resolver, sdist/build hooks, remote index, credentials, or mutable "latest".
     await this.runProcess(python,['-I','-B','-X','utf8','-m','pip','--isolated','install','--no-index','--no-deps','--no-compile','--force-reinstall','--disable-pip-version-check',...runtime.assets.map(a=>nativePath(path.join(root,a.path)))],{env:childEnv(root),cwd:root,signal,timeoutMs:180000});

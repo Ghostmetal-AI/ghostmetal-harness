@@ -7,9 +7,33 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+function pathForPlatform(platform = process.platform) {
+  return platform === 'win32' ? path.win32 : path.posix;
+}
+
 function normalizeKey(dirPath, platform = process.platform) {
-  const resolved = path.resolve(dirPath);
+  const resolved = pathForPlatform(platform).resolve(dirPath);
   return platform === 'win32' ? resolved.toLowerCase() : resolved;
+}
+
+function pathsOverlap(a, b, platform = process.platform) {
+  const sep = platform === 'win32' ? '\\' : '/';
+  const trimSep = s => (s.length > 1 && s.endsWith(sep) ? s.slice(0, -1) : s);
+  const na = trimSep(normalizeKey(a, platform));
+  const nb = trimSep(normalizeKey(b, platform));
+  return na === nb || na.startsWith(nb + sep) || nb.startsWith(na + sep);
+}
+
+function isAllowedNestedElectronHarness(sourceHome, targetHome, platform = process.platform) {
+  const p = pathForPlatform(platform);
+  const resolvedSource = p.resolve(sourceHome);
+  return p.basename(resolvedSource).toLowerCase() === 'harness'
+    && normalizeKey(p.dirname(resolvedSource), platform) === normalizeKey(targetHome, platform);
+}
+
+function isForbiddenOverlap(sourceHome, targetHome, platform = process.platform) {
+  if (isAllowedNestedElectronHarness(sourceHome, targetHome, platform)) return false;
+  return pathsOverlap(sourceHome, targetHome, platform);
 }
 
 async function canonicalDir(dirPath, platform = process.platform) {
@@ -24,48 +48,131 @@ async function canonicalDir(dirPath, platform = process.platform) {
 }
 
 export function defaultTargetHome({env = process.env, platform = process.platform, homedir = os.homedir()} = {}) {
-  if (env.DSH_HOME) return path.resolve(env.DSH_HOME);
-  if (env.GM_HOME) return path.resolve(env.GM_HOME);
-  if (platform === 'win32' && env.APPDATA) return path.join(env.APPDATA, 'GhostMetal', 'harness');
-  if (platform === 'darwin') return path.join(homedir, 'Library', 'Application Support', 'GhostMetal', 'harness');
-  const configBase = env.XDG_CONFIG_HOME || path.join(homedir, '.config');
-  return path.join(configBase, 'GhostMetal', 'harness');
+  const p = pathForPlatform(platform);
+  if (env.DSH_HOME) return p.resolve(env.DSH_HOME);
+  if (env.GM_HOME) return p.resolve(env.GM_HOME);
+  if (env.GM_DESKTOP_RUNTIME === 'tauri') {
+    if (platform === 'win32') {
+      return p.join(env.LOCALAPPDATA || p.join(homedir, 'AppData', 'Local'), 'GhostMetal');
+    }
+    if (platform === 'darwin') {
+      return p.join(homedir, 'Library', 'Application Support', 'GhostMetal');
+    }
+    const dataBase = env.XDG_DATA_HOME || p.join(homedir, '.local', 'share');
+    return p.join(dataBase, 'GhostMetal');
+  }
+  if (platform === 'win32' && env.APPDATA) return p.join(env.APPDATA, 'GhostMetal', 'harness');
+  if (platform === 'darwin') return p.join(homedir, 'Library', 'Application Support', 'GhostMetal', 'harness');
+  const configBase = env.XDG_CONFIG_HOME || p.join(homedir, '.config');
+  return p.join(configBase, 'GhostMetal', 'harness');
 }
 
-export function candidatePreviewHomes({targetHome, env = process.env, platform = process.platform, homedir = os.homedir()} = {}) {
+export function candidateElectronHomes({targetHome, env = process.env, platform = process.platform, homedir} = {}) {
+  const p = pathForPlatform(platform);
+  const explicitHomedir = homedir !== undefined;
+  const resolvedHomedir = explicitHomedir ? homedir : os.homedir();
   const candidates = [];
   const add = value => {
     if (typeof value !== 'string' || !value.trim()) return;
-    const resolved = path.resolve(value.trim());
+    const resolved = p.resolve(value.trim());
+    const key = normalizeKey(resolved, platform);
+    if (!candidates.some(c => normalizeKey(c, platform) === key)) candidates.push(resolved);
+  };
+  if (platform === 'win32') {
+    const appData = env.APPDATA
+      || (env.USERPROFILE ? p.join(env.USERPROFILE, 'AppData', 'Roaming') : null)
+      || (explicitHomedir ? p.join(resolvedHomedir, 'AppData', 'Roaming') : null);
+    if (appData) add(p.join(appData, 'GhostMetal', 'harness'));
+  } else if (platform === 'darwin') {
+    add(p.join(resolvedHomedir, 'Library', 'Application Support', 'GhostMetal', 'harness'));
+  } else {
+    const configBase = env.XDG_CONFIG_HOME || p.join(resolvedHomedir, '.config');
+    add(p.join(configBase, 'GhostMetal', 'harness'));
+    add(p.join(configBase, 'ghostmetal', 'harness'));
+  }
+  return candidates.filter(c => !targetHome || !isForbiddenOverlap(c, targetHome, platform));
+}
+
+export function candidatePreviewHomes({targetHome, env = process.env, platform = process.platform, homedir} = {}) {
+  const p = pathForPlatform(platform);
+  const explicitHomedir = homedir !== undefined;
+  const resolvedHomedir = explicitHomedir ? homedir : os.homedir();
+  const candidates = [];
+  const add = value => {
+    if (typeof value !== 'string' || !value.trim()) return;
+    const resolved = p.resolve(value.trim());
     const key = normalizeKey(resolved, platform);
     if (!candidates.some(c => normalizeKey(c, platform) === key)) candidates.push(resolved);
   };
   if (env.GM_PREVIEW_HOME) add(env.GM_PREVIEW_HOME);
   if (targetHome) {
-    const resolvedTarget = path.resolve(targetHome);
-    const appDir = path.dirname(resolvedTarget);
-    const parentDir = path.dirname(appDir);
-    if (path.basename(resolvedTarget).toLowerCase() === 'harness') {
-      add(path.join(parentDir, 'GhostMetal Preview', 'harness'));
-      add(path.join(parentDir, 'ghostmetal-preview', 'harness'));
+    const resolvedTarget = p.resolve(targetHome);
+    const appDir = p.dirname(resolvedTarget);
+    const parentDir = p.dirname(appDir);
+    if (p.basename(resolvedTarget).toLowerCase() === 'harness') {
+      add(p.join(parentDir, 'GhostMetal Preview', 'harness'));
+      add(p.join(parentDir, 'ghostmetal-preview', 'harness'));
     }
   }
-  if (platform === 'win32' && env.APPDATA) {
-    add(path.join(env.APPDATA, 'GhostMetal Preview', 'harness'));
+  if (platform === 'win32') {
+    const appData = env.APPDATA
+      || (env.USERPROFILE ? p.join(env.USERPROFILE, 'AppData', 'Roaming') : null)
+      || (explicitHomedir ? p.join(resolvedHomedir, 'AppData', 'Roaming') : null);
+    if (appData) add(p.join(appData, 'GhostMetal Preview', 'harness'));
   } else if (platform === 'darwin') {
-    add(path.join(homedir, 'Library', 'Application Support', 'GhostMetal Preview', 'harness'));
+    add(p.join(resolvedHomedir, 'Library', 'Application Support', 'GhostMetal Preview', 'harness'));
   } else {
-    const configBase = env.XDG_CONFIG_HOME || path.join(homedir, '.config');
-    add(path.join(configBase, 'GhostMetal Preview', 'harness'));
-    add(path.join(configBase, 'ghostmetal-preview', 'harness'));
+    const configBase = env.XDG_CONFIG_HOME || p.join(resolvedHomedir, '.config');
+    add(p.join(configBase, 'GhostMetal Preview', 'harness'));
+    add(p.join(configBase, 'ghostmetal-preview', 'harness'));
   }
-  const targetKey = targetHome ? normalizeKey(targetHome, platform) : null;
-  return candidates.filter(c => !targetKey || normalizeKey(c, platform) !== targetKey);
+  return candidates.filter(c => !targetHome || !isForbiddenOverlap(c, targetHome, platform));
+}
+
+export function candidateLegacyHomes({targetHome, env = process.env, platform = process.platform, homedir} = {}) {
+  const seen = new Set();
+  const out = [];
+  const push = (kind, candidatePath) => {
+    const key = normalizeKey(candidatePath, platform);
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({kind, path: candidatePath});
+  };
+  for (const dir of candidateElectronHomes({targetHome, env, platform, homedir})) {
+    push('electron', dir);
+  }
+  for (const dir of candidatePreviewHomes({targetHome, env, platform, homedir})) {
+    push('preview', dir);
+  }
+  return out;
+}
+
+export async function detectLegacyHomes(options = {}) {
+  const platform = options.platform ?? process.platform;
+  const targetHome = options.targetHome ? pathForPlatform(platform).resolve(options.targetHome) : defaultTargetHome(options);
+  const found = [];
+  const seenReal = new Set();
+  for (const candidate of candidateLegacyHomes({...options, targetHome, platform})) {
+    try {
+      const stat = await fs.lstat(candidate.path);
+      if (!stat.isDirectory() || stat.isSymbolicLink()) continue;
+      const sessionsDir = path.join(candidate.path, 'sessions');
+      const sStat = await fs.lstat(sessionsDir);
+      if (!sStat.isDirectory() || sStat.isSymbolicLink()) continue;
+      const real = await fs.realpath(candidate.path);
+      if (isForbiddenOverlap(real, targetHome, platform)) continue;
+      const realKey = normalizeKey(real, platform);
+      if (seenReal.has(realKey)) continue;
+      seenReal.add(realKey);
+      found.push({kind: candidate.kind, path: real});
+    } catch {}
+  }
+  return found;
 }
 
 export async function detectPreviewHome(options = {}) {
   const platform = options.platform ?? process.platform;
-  const targetHome = options.targetHome ? path.resolve(options.targetHome) : defaultTargetHome(options);
+  const targetHome = options.targetHome ? pathForPlatform(platform).resolve(options.targetHome) : defaultTargetHome(options);
   for (const candidate of candidatePreviewHomes({...options, targetHome, platform})) {
     try {
       const stat = await fs.lstat(candidate);
@@ -93,9 +200,7 @@ async function assertDistinctRoots(sourceHome, targetHome, platform = process.pl
     if (err.code !== 'ENOENT') throw err;
     realDst = path.resolve(targetHome);
   }
-  const srcKey = normalizeKey(realSrc, platform);
-  const dstKey = normalizeKey(realDst, platform);
-  if (srcKey === dstKey || srcKey.startsWith(dstKey + path.sep) || dstKey.startsWith(srcKey + path.sep)) {
+  if (isForbiddenOverlap(realSrc, realDst, platform)) {
     throw Error('PREVIEW_SOURCE_AND_TARGET_OVERLAP');
   }
   return {sourceHome: realSrc, targetHome: realDst};
@@ -480,6 +585,8 @@ export async function importPreviewSessions({
   let skippedAttachments = 0;
   let importedSessions = 0;
   let skippedSessions = 0;
+  let importedProjCache = 0;
+  let skippedProjCache = 0;
   const errors = [];
 
   // 1. Copy missing attachments first so imported sessions never dangle.
@@ -502,6 +609,20 @@ export async function importPreviewSessions({
     } catch (err) {
       errors.push(`session:${sess.id}:${err.message}`);
     }
+  }
+
+  // 2b. Copy missing per-session projection cache files so titles appear immediately.
+  try {
+    const sync = await syncProjectionCache({
+      sourceHome: scan.sourceHome,
+      targetHome: scan.targetHome,
+      platform,
+    });
+    importedProjCache = sync.importedProjCache;
+    skippedProjCache = sync.skippedProjCache;
+    if (sync.errors.length > 0) errors.push(...sync.errors);
+  } catch (err) {
+    errors.push(`projcache:${err.message}`);
   }
 
   // 3. Register top-level sessions into workspaces so they appear immediately.
@@ -561,9 +682,366 @@ export async function importPreviewSessions({
     skippedSessions,
     importedAttachments,
     skippedAttachments,
+    importedProjCache,
+    skippedProjCache,
     attachedSessions,
     missingCwdSessions,
     backupPath,
+    errors,
+  };
+}
+
+function isProjCacheRecordFile(relPath) {
+  const base = path.basename(relPath);
+  if (!/\.json$/i.test(base)) return false;
+  if (/\.tmp$/i.test(base) || /\.bak\b/i.test(base)) return false;
+  return true;
+}
+
+async function collectTargetSessionIds(targetHome) {
+  const ids = new Set();
+  const files = await walkRegularFiles(path.join(targetHome, 'sessions'));
+  for (const item of files) {
+    if (!isSessionArtifactFile(item.rel)) continue;
+    const sessionId = path.basename(path.dirname(item.full));
+    if (sessionId) ids.add(sessionId);
+  }
+  return ids;
+}
+
+export async function syncProjectionCache({
+  sourceHome,
+  targetHome,
+  onlySessionIds = null,
+  platform = process.platform,
+} = {}) {
+  const roots = await assertDistinctRoots(sourceHome, targetHome, platform);
+  const srcRoot = path.join(roots.sourceHome, 'storages', 'session_projcache', 'sessions');
+  const dstRoot = path.join(roots.targetHome, 'storages', 'session_projcache', 'sessions');
+  const entries = (await walkRegularFiles(srcRoot)).filter(item => {
+    if (!isProjCacheRecordFile(item.rel)) return false;
+    if (onlySessionIds instanceof Set) {
+      const id = path.basename(item.rel).replace(/\.json$/i, '');
+      return onlySessionIds.has(id);
+    }
+    return true;
+  });
+  let importedProjCache = 0;
+  let skippedProjCache = 0;
+  const errors = [];
+  for (const item of entries) {
+    const targetFile = path.join(dstRoot, item.rel);
+    try {
+      const res = await copyFileVerified(item.full, targetFile);
+      if (res.copied) importedProjCache += 1;
+      else skippedProjCache += 1;
+    } catch (err) {
+      errors.push(`projcache:${item.rel}:${err.message}`);
+    }
+  }
+  return {importedProjCache, skippedProjCache, errors};
+}
+
+function normalizeSourceList(sources, fallbackList) {
+  if (!Array.isArray(sources)) return fallbackList;
+  const out = [];
+  for (const item of sources) {
+    if (typeof item === 'string' && item.trim()) {
+      out.push({kind: 'custom', path: path.resolve(item.trim())});
+    } else if (item && typeof item === 'object' && typeof item.path === 'string' && item.path.trim()) {
+      out.push({kind: item.kind || 'custom', path: path.resolve(item.path.trim())});
+    }
+  }
+  return out;
+}
+
+export async function scanLegacyProfiles({
+  sources,
+  targetHome,
+  platform = process.platform,
+  env = process.env,
+  homedir,
+} = {}) {
+  const resolvedTarget = targetHome ? path.resolve(targetHome) : defaultTargetHome({env, platform, homedir});
+  const list = normalizeSourceList(
+    sources,
+    await detectLegacyHomes({targetHome: resolvedTarget, env, platform, homedir}),
+  );
+  if (list.length === 0) {
+    return {
+      detected: false,
+      targetHome: resolvedTarget,
+      sources: [],
+      totalSessions: 0,
+      topLevelSessions: 0,
+      subagentSessions: 0,
+      alreadyImported: 0,
+      pendingSessions: 0,
+      pendingTopLevelSessions: 0,
+      totalAttachments: 0,
+      pendingAttachments: 0,
+      workspaces: [],
+    };
+  }
+
+  const perSource = [];
+  const seenSessions = new Set();
+  const seenPendingSessions = new Set();
+  const seenTopLevel = new Set();
+  const seenPendingTopLevel = new Set();
+  const seenSubagents = new Set();
+  const seenAttachments = new Set();
+  const seenPendingAttachments = new Set();
+  const workspacesByKey = new Map();
+
+  for (const entry of list) {
+    const scan = await scanPreviewProfile({sourceHome: entry.path, targetHome: resolvedTarget, platform, env, homedir});
+    if (!scan.detected) continue;
+    perSource.push({
+      kind: entry.kind,
+      sourceHome: scan.sourceHome,
+      totalSessions: scan.totalSessions,
+      topLevelSessions: scan.topLevelSessions,
+      subagentSessions: scan.subagentSessions,
+      alreadyImported: scan.alreadyImported,
+      pendingSessions: scan.pendingSessions,
+      pendingTopLevelSessions: scan.pendingTopLevelSessions,
+      totalAttachments: scan.totalAttachments,
+      pendingAttachments: scan.pendingAttachments,
+      workspaces: scan.workspaces,
+    });
+    for (const s of scan.sessions) {
+      const sk = normalizeKey(s.rel, platform);
+      seenSessions.add(sk);
+      if (s.isSubagent) seenSubagents.add(sk);
+      else seenTopLevel.add(sk);
+      if (!s.exists) {
+        seenPendingSessions.add(sk);
+        if (!s.isSubagent) seenPendingTopLevel.add(sk);
+      }
+    }
+    for (const a of scan.attachments) {
+      const ak = normalizeKey(a.rel, platform);
+      seenAttachments.add(ak);
+      if (!a.exists) seenPendingAttachments.add(ak);
+    }
+    for (const ws of scan.workspaces) {
+      const wk = normalizeKey(ws.path, platform);
+      const prev = workspacesByKey.get(wk);
+      if (!prev) {
+        workspacesByKey.set(wk, {...ws});
+      } else {
+        prev.total += ws.total;
+        prev.pending += ws.pending;
+      }
+    }
+  }
+
+  return {
+    detected: perSource.length > 0,
+    targetHome: resolvedTarget,
+    sources: perSource,
+    totalSessions: seenSessions.size,
+    topLevelSessions: seenTopLevel.size,
+    subagentSessions: seenSubagents.size,
+    alreadyImported: seenSessions.size - seenPendingSessions.size,
+    pendingSessions: seenPendingSessions.size,
+    pendingTopLevelSessions: seenPendingTopLevel.size,
+    totalAttachments: seenAttachments.size,
+    pendingAttachments: seenPendingAttachments.size,
+    workspaces: [...workspacesByKey.values()].sort((a, b) => b.total - a.total || a.path.localeCompare(b.path)),
+  };
+}
+
+async function readLegacyReceipt(receiptPath) {
+  try {
+    const raw = await fs.readFile(receiptPath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && parsed.sources && typeof parsed.sources === 'object') {
+      return {schema: 1, sources: {...parsed.sources}};
+    }
+  } catch {}
+  return {schema: 1, sources: {}};
+}
+
+async function writeLegacyReceipt(receiptPath, receipt) {
+  await fs.mkdir(path.dirname(receiptPath), {recursive: true});
+  const bytes = Buffer.from(JSON.stringify(receipt, null, 2) + '\n', 'utf8');
+  const temp = `${receiptPath}.${randomUUID()}.tmp`;
+  try {
+    await fs.writeFile(temp, bytes, {flag: 'wx', mode: 0o600});
+    await fs.rename(temp, receiptPath);
+  } catch (err) {
+    await fs.rm(temp, {force: true}).catch(() => {});
+    throw err;
+  }
+}
+
+export async function importLegacyProfiles({
+  sources,
+  targetHome,
+  workspaceRegistry = null,
+  platform = process.platform,
+  env = process.env,
+  homedir,
+  dryRun = false,
+  recordReceipt = false,
+} = {}) {
+  const resolvedTarget = targetHome ? path.resolve(targetHome) : defaultTargetHome({env, platform, homedir});
+  const list = normalizeSourceList(
+    sources,
+    await detectLegacyHomes({targetHome: resolvedTarget, env, platform, homedir}),
+  );
+  const receiptPath = path.join(resolvedTarget, 'migration', 'legacy-import.json');
+  const receipt = recordReceipt ? await readLegacyReceipt(receiptPath) : null;
+  let receiptDirty = false;
+
+  const perSourceResults = [];
+  let importedSessions = 0;
+  let skippedSessions = 0;
+  let importedAttachments = 0;
+  let skippedAttachments = 0;
+  let importedProjCache = 0;
+  let skippedProjCache = 0;
+  let attachedSessions = 0;
+  const errors = [];
+
+  for (const entry of list) {
+    let realSource;
+    try {
+      const st = await fs.lstat(entry.path);
+      if (!st.isDirectory() || st.isSymbolicLink()) continue;
+      realSource = await fs.realpath(entry.path);
+    } catch {
+      continue;
+    }
+    const sourceKey = normalizeKey(realSource, platform);
+    if (receipt && receipt.sources[sourceKey]?.status === 'IMPORTED') {
+      if (receipt.sources[sourceKey].projcacheSynced === true || dryRun) {
+        perSourceResults.push({
+          kind: entry.kind,
+          sourceHome: realSource,
+          status: 'SKIPPED_BY_RECEIPT',
+          skippedByReceipt: true,
+          importedSessions: 0,
+          skippedSessions: 0,
+          importedAttachments: 0,
+          skippedAttachments: 0,
+          importedProjCache: 0,
+          skippedProjCache: 0,
+          attachedSessions: 0,
+          errors: [],
+        });
+        continue;
+      }
+      // One-time backfill for previously migrated profiles missing cached titles.
+      const onlySessionIds = await collectTargetSessionIds(resolvedTarget);
+      const sync = await syncProjectionCache({
+        sourceHome: realSource,
+        targetHome: resolvedTarget,
+        onlySessionIds,
+        platform,
+      });
+      importedProjCache += sync.importedProjCache;
+      skippedProjCache += sync.skippedProjCache;
+      if (sync.errors.length > 0) {
+        errors.push(...sync.errors.map(e => `${entry.kind}:${e}`));
+      } else {
+        receipt.sources[sourceKey] = {
+          ...receipt.sources[sourceKey],
+          projcacheSynced: true,
+        };
+        receiptDirty = true;
+      }
+      perSourceResults.push({
+        kind: entry.kind,
+        sourceHome: realSource,
+        status: sync.errors.length > 0 ? 'IMPORTED_WITH_WARNINGS' : 'SKIPPED_BY_RECEIPT',
+        skippedByReceipt: true,
+        importedSessions: 0,
+        skippedSessions: 0,
+        importedAttachments: 0,
+        skippedAttachments: 0,
+        importedProjCache: sync.importedProjCache,
+        skippedProjCache: sync.skippedProjCache,
+        attachedSessions: 0,
+        errors: sync.errors,
+      });
+      continue;
+    }
+
+    const res = await importPreviewSessions({
+      sourceHome: realSource,
+      targetHome: resolvedTarget,
+      workspaceRegistry,
+      platform,
+      env,
+      homedir,
+      dryRun,
+    });
+    perSourceResults.push({kind: entry.kind, ...res, skippedByReceipt: false});
+    if (dryRun) continue;
+
+    importedSessions += res.importedSessions ?? 0;
+    skippedSessions += res.skippedSessions ?? 0;
+    importedAttachments += res.importedAttachments ?? 0;
+    skippedAttachments += res.skippedAttachments ?? 0;
+    importedProjCache += res.importedProjCache ?? 0;
+    skippedProjCache += res.skippedProjCache ?? 0;
+    attachedSessions += res.attachedSessions ?? 0;
+    if (Array.isArray(res.errors) && res.errors.length > 0) {
+      errors.push(...res.errors.map(e => `${entry.kind}:${e}`));
+    }
+    if (
+      receipt
+      && (!res.errors || res.errors.length === 0)
+      && (res.status === 'IMPORTED' || res.status === 'IMPORTED_WITH_WARNINGS')
+    ) {
+      receipt.sources[sourceKey] = {
+        kind: entry.kind,
+        sourceHome: res.sourceHome,
+        status: 'IMPORTED',
+        projcacheSynced: true,
+        importedAt: new Date().toISOString(),
+        importedSessions: res.importedSessions,
+        skippedSessions: res.skippedSessions,
+        importedAttachments: res.importedAttachments,
+        skippedAttachments: res.skippedAttachments,
+        importedProjCache: res.importedProjCache,
+        skippedProjCache: res.skippedProjCache,
+        attachedSessions: res.attachedSessions,
+        backupPath: res.backupPath ?? null,
+      };
+      receiptDirty = true;
+    }
+  }
+
+  if (receiptDirty && !dryRun) {
+    await writeLegacyReceipt(receiptPath, receipt);
+  }
+
+  let status = 'LEGACY_NOT_FOUND';
+  if (dryRun && perSourceResults.length > 0) {
+    status = 'DRY_RUN';
+  } else if (perSourceResults.length > 0) {
+    const allSkipped = perSourceResults.every(r => r.skippedByReceipt);
+    if (errors.length > 0) status = 'IMPORTED_WITH_WARNINGS';
+    else if (allSkipped) status = 'ALREADY_IMPORTED';
+    else status = 'IMPORTED';
+  }
+
+  return {
+    status,
+    targetHome: resolvedTarget,
+    receiptPath: recordReceipt ? receiptPath : null,
+    sources: perSourceResults,
+    importedSessions,
+    skippedSessions,
+    importedAttachments,
+    skippedAttachments,
+    importedProjCache,
+    skippedProjCache,
+    attachedSessions,
     errors,
   };
 }

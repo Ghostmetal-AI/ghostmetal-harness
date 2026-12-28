@@ -3,6 +3,7 @@ pub mod memory;
 pub mod proxy;
 pub mod pty;
 pub mod rpc_bridge;
+pub mod security;
 pub mod sidecar;
 pub mod transport;
 pub mod updater;
@@ -26,6 +27,17 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry, ()>::new("gm-navigation-guard")
+                .on_navigation(|webview, url| {
+                    let port = webview
+                        .app_handle()
+                        .try_state::<SidecarState>()
+                        .and_then(|s| s.active_port());
+                    security::is_allowed_navigation_url(url, port)
+                })
+                .build(),
+        )
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {
                 window_resize::install_resize_hold(&window);

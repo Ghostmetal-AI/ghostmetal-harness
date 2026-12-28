@@ -175,6 +175,17 @@ impl SidecarState {
         }
     }
 
+    pub fn active_port(&self) -> Option<u16> {
+        let mut guard = self.inner.lock().ok()?;
+        let proc = guard.as_mut()?;
+        if proc.is_alive() {
+            Some(proc.port)
+        } else {
+            *guard = None;
+            None
+        }
+    }
+
     pub fn shutdown(&self) {
         self.shutting_down.store(true, Ordering::SeqCst);
         if let Ok(mut guard) = self.inner.lock() {

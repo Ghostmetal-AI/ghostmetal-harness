@@ -238,13 +238,24 @@ test('sidecar auth guard enforces timing-safe bearer, HttpOnly cookie, and stric
   // POST /__gm_tauri/enter -> 405 Method Not Allowed
   assert.equal((await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, { method: 'POST' })).status, 405);
 
-  // GET /__gm_tauri/enter?code=<valid> -> 302 Location: / + Set-Cookie HttpOnly SameSite=Lax
+  // GET /__gm_tauri/enter?code=<valid> -> 200 dark HTML same-origin handoff + Set-Cookie HttpOnly SameSite=Lax
   const enterRes = await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, {
     redirect: 'manual',
   });
-  assert.equal(enterRes.status, 302);
-  assert.equal(enterRes.headers.get('location'), '/');
+  assert.equal(enterRes.status, 200);
+  assert.match(enterRes.headers.get('content-type') || '', /^text\/html\b/i);
   assert.equal(enterRes.headers.get('cache-control'), 'no-store');
+  assert.equal(enterRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(enterRes.headers.get('x-content-type-options'), 'nosniff');
+  const enterCsp = enterRes.headers.get('content-security-policy') || '';
+  const enterNonceMatch = /script-src 'nonce-([^']+)'/.exec(enterCsp);
+  assert.ok(enterNonceMatch && enterNonceMatch[1].length >= 16, `expected script-src nonce in enter CSP: ${enterCsp}`);
+  const enterBody = await enterRes.text();
+  assert.match(enterBody, /background:#111111/);
+  assert.ok(
+    enterBody.includes(`<script nonce="${enterNonceMatch[1]}">window.location.replace("/");</script>`),
+    `expected matching nonced handoff script in body: ${enterBody}`,
+  );
   const enterSetCookie = enterRes.headers.get('set-cookie');
   assert.ok(enterSetCookie, 'Expected Set-Cookie header on /__gm_tauri/enter');
   assert.match(enterSetCookie, new RegExp(`^${TAURI_SESSION_COOKIE}=[^;]+`));
@@ -368,4 +379,161 @@ test('CLI sidecar-entry reads startup token from stdin JSON without env variable
     exited,
     new Promise((_, reject) => setTimeout(() => reject(new Error('Sidecar stdin EOF timeout')), 2000)),
   ]), 0);
+});
+
+function rawHttpRequest({ port, method = 'GET', pathName = '/', headers = {} }) {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    let raw = '';
+    socket.setEncoding('utf8');
+    socket.on('connect', () => {
+      const lines = [`${method} ${pathName} HTTP/1.1`];
+      for (const [k, v] of Object.entries(headers)) lines.push(`${k}: ${v}`);
+      if (!Object.keys(headers).some((k) => k.toLowerCase() === 'connection')) {
+        lines.push('Connection: close');
+      }
+      socket.write(lines.join('\r\n') + '\r\n\r\n');
+    });
+    socket.on('data', (chunk) => { raw += chunk; });
+    socket.on('end', () => {
+      const statusLine = raw.split('\r\n', 1)[0] || '';
+      const match = /^HTTP\/1\.\d (\d{3})/.exec(statusLine);
+      resolve({ status: match ? Number(match[1]) : 0, raw });
+    });
+    socket.on('error', reject);
+  });
+}
+
+test('sidecar enforces Host fence (DNS rebinding), Origin/Sec-Fetch-Site fence, and CSWSH protection', async (t) => {
+  const token = crypto.randomBytes(24).toString('hex');
+  const upstream = await startMockUpstream(t);
+  const bridge = await startSidecarBridge({ token, upstreamUrl: upstream.url });
+  t.after(() => bridge.close());
+
+  const baseUrl = `http://127.0.0.1:${bridge.port}`;
+  const authRes = await fetch(`${baseUrl}/__gm_tauri/auth`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, Origin: 'http://tauri.localhost' },
+  });
+  assert.equal(authRes.status, 204);
+  const cookiePair = authRes.headers.get('set-cookie').split(';')[0];
+  const enterCode = authRes.headers.get('x-gm-enter-code');
+
+  // DNS rebinding Host mismatch -> 403 even with valid Bearer token or session cookie
+  for (const badHost of [`evil.example:${bridge.port}`, '127.0.0.1:9999', 'localhost:' + bridge.port]) {
+    const httpRes = await rawHttpRequest({
+      port: bridge.port,
+      pathName: '/api/ping',
+      headers: { Host: badHost, Authorization: `Bearer ${token}` },
+    });
+    assert.equal(httpRes.status, 403, `expected 403 HTTP for Host=${badHost}`);
+
+    const wsRes = await rawUpgrade({
+      port: bridge.port,
+      headers: { Host: badHost, Cookie: cookiePair },
+    });
+    assert.match(wsRes.head, /^HTTP\/1\.1 403 Forbidden\r\n/, `expected 403 WS for Host=${badHost}`);
+    wsRes.socket.destroy();
+  }
+
+  // Sec-Fetch-Site: cross-site -> 403 on normal HTTP & WS upgrade
+  const crossSiteHttp = await fetch(`${baseUrl}/api/ping`, {
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteHttp.status, 403);
+  const crossSiteWs = await rawUpgrade({
+    port: bridge.port,
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.match(crossSiteWs.head, /^HTTP\/1\.1 403 Forbidden\r\n/);
+  crossSiteWs.socket.destroy();
+
+  // Foreign or opaque null Origin -> 403 on HTTP, /__gm_tauri/auth POST, and WS upgrade
+  for (const badOrigin of ['https://evil.example', 'null', 'http://127.0.0.1:1234']) {
+    const authPost = await fetch(`${baseUrl}/__gm_tauri/auth`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Origin: badOrigin },
+    });
+    assert.equal(authPost.status, 403, `expected 403 auth POST for Origin=${badOrigin}`);
+
+    const apiHttp = await fetch(`${baseUrl}/api/ping`, {
+      headers: { Cookie: cookiePair, Origin: badOrigin },
+    });
+    assert.equal(apiHttp.status, 403, `expected 403 HTTP for Origin=${badOrigin}`);
+
+    const wsBad = await rawUpgrade({
+      port: bridge.port,
+      headers: { Cookie: cookiePair, Origin: badOrigin },
+    });
+    assert.match(wsBad.head, /^HTTP\/1\.1 403 Forbidden\r\n/, `expected 403 WS for Origin=${badOrigin}`);
+    wsBad.socket.destroy();
+  }
+
+  // Top-level WebView2 boot handoff /__gm_tauri/enter succeeds even with Sec-Fetch-Site: cross-site
+  // and breaks the cross-site redirect chain so subsequent GET / arrives same-origin.
+  const enterRes = await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, {
+    redirect: 'manual',
+    headers: { 'Sec-Fetch-Site': 'cross-site', Origin: 'http://tauri.localhost' },
+  });
+  assert.equal(enterRes.status, 200);
+  assert.equal(enterRes.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(enterRes.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(enterRes.headers.get('content-type') || '', /^text\/html\b/i);
+  assert.match(enterRes.headers.get('content-security-policy') || '', /script-src 'nonce-[^']+'/);
+  await enterRes.text();
+
+  // Subsequent GET / with same-origin succeeds, while cross-site GET / remains strictly rejected.
+  const sameOriginRoot = await fetch(`${baseUrl}/`, {
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'same-origin' },
+  });
+  assert.equal(sameOriginRoot.status, 200);
+  const crossSiteRoot = await fetch(`${baseUrl}/`, {
+    headers: { Cookie: cookiePair, 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(crossSiteRoot.status, 403);
+});
+
+test('sidecar emits rotating nonce-based CSP and security headers on HTML index responses', async (t) => {
+  const token = crypto.randomBytes(24).toString('hex');
+  const html = '<!doctype html><html><head><script>globalThis["__DSH_BOOT__"]={}</script><script type="module" src="./assets/app.js"></script></head><body><script>(globalThis.__DSH_BOOT_READY__??=Promise.withResolvers()).resolve()</script></body></html>';
+  const upstream = http.createServer((_req, res) => {
+    const buf = Buffer.from(html, 'utf8');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(buf.length) });
+    res.end(buf);
+  });
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => upstream.close(() => resolve())));
+
+  const bridge = await startSidecarBridge({ token, upstreamUrl: `http://127.0.0.1:${upstream.address().port}` });
+  t.after(() => bridge.close());
+
+  const fetchIndex = async () => {
+    const res = await fetch(`http://127.0.0.1:${bridge.port}/`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(res.status, 200);
+    return { headers: res.headers, body: await res.text() };
+  };
+
+  const first = await fetchIndex();
+  const second = await fetchIndex();
+  const csp1 = first.headers.get('content-security-policy') || '';
+  const csp2 = second.headers.get('content-security-policy') || '';
+  const nonceMatch1 = /script-src[^;]*'nonce-([^']+)'/.exec(csp1);
+  const nonceMatch2 = /script-src[^;]*'nonce-([^']+)'/.exec(csp2);
+
+  assert.ok(nonceMatch1 && nonceMatch1[1].length >= 16, `expected script-src nonce in CSP: ${csp1}`);
+  assert.ok(nonceMatch2 && nonceMatch2[1].length >= 16, `expected script-src nonce in CSP: ${csp2}`);
+  assert.notEqual(nonceMatch1[1], nonceMatch2[1], 'CSP nonce must rotate per response');
+  assert.doesNotMatch(/script-src[^;]*/.exec(csp1)?.[0] || '', /'unsafe-inline'/);
+  assert.match(csp1, /\bobject-src 'none'/);
+  assert.match(csp1, /\bframe-ancestors 'none'/);
+  assert.equal(first.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(first.headers.get('referrer-policy'), 'no-referrer');
+
+  const scriptTags = first.body.match(/<script\b[^>]*>/gi) || [];
+  assert.ok(scriptTags.length >= 4, 'expected upstream scripts plus injected PTY bridge script');
+  for (const tag of scriptTags) {
+    assert.ok(tag.includes(`nonce="${nonceMatch1[1]}"`), `script tag missing matching nonce: ${tag}`);
+  }
 });
