@@ -206,12 +206,24 @@ test(
     const enterCode = authRes.headers.get('x-gm-enter-code');
     assert.ok(enterCode && enterCode.length >= 32);
 
-    // 3. GET /__gm_tauri/enter?code=... -> 302 to / + Set-Cookie
+    // 3. GET /__gm_tauri/enter?code=... -> 200 dark HTML same-origin handoff + Set-Cookie
     const enterRes = await fetch(`${baseUrl}/__gm_tauri/enter?code=${encodeURIComponent(enterCode)}`, {
       redirect: 'manual',
     });
-    assert.equal(enterRes.status, 302);
-    assert.equal(enterRes.headers.get('location'), '/');
+    assert.equal(enterRes.status, 200);
+    assert.match(enterRes.headers.get('content-type') || '', /^text\/html\b/i);
+    assert.equal(enterRes.headers.get('cache-control'), 'no-store');
+    assert.equal(enterRes.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(enterRes.headers.get('x-content-type-options'), 'nosniff');
+    const enterCsp = enterRes.headers.get('content-security-policy') || '';
+    const enterNonceMatch = /script-src 'nonce-([^']+)'/.exec(enterCsp);
+    assert.ok(enterNonceMatch && enterNonceMatch[1].length >= 16, `Expected script-src nonce in enter CSP: ${enterCsp}`);
+    const enterBody = await enterRes.text();
+    assert.match(enterBody, /background:#111111/);
+    assert.ok(
+      enterBody.includes(`<script nonce="${enterNonceMatch[1]}">window.location.replace("/");</script>`),
+      `Expected matching nonced handoff script in body: ${enterBody}`,
+    );
     const setCookie = enterRes.headers.get('set-cookie');
     assert.ok(setCookie, 'Expected Set-Cookie on /__gm_tauri/enter');
     assert.match(setCookie, new RegExp(`^${TAURI_SESSION_COOKIE}=[^;]+`));
