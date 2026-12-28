@@ -211,14 +211,35 @@ test('gmWorkspaceContext preview import RPC enforces OWNER_REQUIRED and attaches
 });
 
 test('gmWorkspaceContext legacyImportStatus and importLegacySessions enforce OWNER_REQUIRED and merge multiple sources', async t => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-legacy-rpc-'));
-  t.after(() => fs.rm(tmp, {recursive: true, force: true}));
+  const rawTmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-legacy-rpc-'));
+  t.after(() => fs.rm(rawTmp, {recursive: true, force: true}));
+  const tmp = await fs.realpath(rawTmp);
 
   const proj = path.join(tmp, 'proj');
   await fs.mkdir(proj, {recursive: true});
-  const electronHome = path.join(tmp, 'Roaming', 'GhostMetal', 'harness');
-  const previewHome = path.join(tmp, 'Roaming', 'GhostMetal Preview', 'harness');
-  const targetHome = path.join(tmp, 'Local', 'GhostMetal');
+  let env;
+  let electronHome;
+  let previewHome;
+  let targetHome;
+  if (process.platform === 'win32') {
+    env = {APPDATA: path.join(tmp, 'Roaming')};
+    electronHome = path.join(tmp, 'Roaming', 'GhostMetal', 'harness');
+    previewHome = path.join(tmp, 'Roaming', 'GhostMetal Preview', 'harness');
+    targetHome = path.join(tmp, 'Local', 'GhostMetal');
+  } else if (process.platform === 'darwin') {
+    const appSupport = path.join(tmp, 'Library', 'Application Support');
+    env = {};
+    electronHome = path.join(appSupport, 'GhostMetal', 'harness');
+    previewHome = path.join(appSupport, 'GhostMetal Preview', 'harness');
+    targetHome = path.join(appSupport, 'GhostMetal');
+  } else {
+    const xdgConfig = path.join(tmp, 'xdg-config');
+    const xdgData = path.join(tmp, 'xdg-data');
+    env = {XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData};
+    electronHome = path.join(xdgConfig, 'GhostMetal', 'harness');
+    previewHome = path.join(xdgConfig, 'GhostMetal Preview', 'harness');
+    targetHome = path.join(xdgData, 'GhostMetal');
+  }
   await fs.mkdir(targetHome, {recursive: true});
 
   await writeZstdSession(electronHome, '--proj--', 'electron-1', {
@@ -230,16 +251,18 @@ test('gmWorkspaceContext legacyImportStatus and importLegacySessions enforce OWN
 
   const detected = await detectLegacyHomes({
     targetHome,
-    env: {APPDATA: path.join(tmp, 'Roaming')},
-    platform: 'win32',
+    env,
+    homedir: tmp,
+    platform: process.platform,
   });
   assert.deepEqual(detected.map(d => d.kind), ['electron', 'preview']);
 
   const mergedDirect = await importLegacyProfiles({
     sources: detected,
     targetHome,
-    env: {APPDATA: path.join(tmp, 'Roaming')},
-    platform: 'win32',
+    env,
+    homedir: tmp,
+    platform: process.platform,
   });
   assert.equal(mergedDirect.status, 'IMPORTED');
   assert.equal(mergedDirect.importedSessions, 2);

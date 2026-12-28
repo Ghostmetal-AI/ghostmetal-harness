@@ -17,6 +17,42 @@ import { isDefaultTauriHome, runAutoLegacyMigration } from '../../scripts/tauri/
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
+function makeNativeLegacyFixture(base) {
+  if (process.platform === 'win32') {
+    const appData = path.join(base, 'Roaming');
+    const localAppData = path.join(base, 'Local');
+    return {
+      platform: 'win32',
+      env: { APPDATA: appData, LOCALAPPDATA: localAppData },
+      homedir: base,
+      electronHome: path.join(appData, 'GhostMetal', 'harness'),
+      previewHome: path.join(appData, 'GhostMetal Preview', 'harness'),
+      tauriHome: path.join(localAppData, 'GhostMetal'),
+    };
+  }
+  if (process.platform === 'darwin') {
+    const appSupport = path.join(base, 'Library', 'Application Support');
+    return {
+      platform: 'darwin',
+      env: {},
+      homedir: base,
+      electronHome: path.join(appSupport, 'GhostMetal', 'harness'),
+      previewHome: path.join(appSupport, 'GhostMetal Preview', 'harness'),
+      tauriHome: path.join(appSupport, 'GhostMetal'),
+    };
+  }
+  const xdgConfig = path.join(base, 'xdg-config');
+  const xdgData = path.join(base, 'xdg-data');
+  return {
+    platform: process.platform,
+    env: { XDG_CONFIG_HOME: xdgConfig, XDG_DATA_HOME: xdgData },
+    homedir: base,
+    electronHome: path.join(xdgConfig, 'GhostMetal', 'harness'),
+    previewHome: path.join(xdgConfig, 'GhostMetal Preview', 'harness'),
+    tauriHome: path.join(xdgData, 'GhostMetal'),
+  };
+}
+
 async function writeSession(root, slug, dirName, filename, header, body = []) {
   const file = path.join(root, 'sessions', slug, dirName, filename);
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -29,20 +65,15 @@ async function writeSession(root, slug, dirName, filename, header, body = []) {
 }
 
 test('auto-migration merges Electron and Preview sessions/attachments losslessly with receipt idempotency', async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-legacy-mig-'));
-  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const rawTmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-legacy-mig-'));
+  t.after(() => fs.rm(rawTmp, { recursive: true, force: true }));
+  const tmp = await fs.realpath(rawTmp);
 
-  const appData = path.join(tmp, 'Roaming');
-  const localAppData = path.join(tmp, 'Local');
-  const electronHome = path.join(appData, 'GhostMetal', 'harness');
-  const previewHome = path.join(appData, 'GhostMetal Preview', 'harness');
-  const tauriHome = path.join(localAppData, 'GhostMetal');
+  const { platform, env, homedir, electronHome, previewHome, tauriHome } = makeNativeLegacyFixture(tmp);
   const projectA = path.join(tmp, 'proj-a');
   const projectB = path.join(tmp, 'proj-b');
   await fs.mkdir(projectA, { recursive: true });
   await fs.mkdir(projectB, { recursive: true });
-
-  const env = { APPDATA: appData, LOCALAPPDATA: localAppData };
 
   // Electron profile: 1 top-level zstd + 1 subagent + 1 attachment + ignored tmp file
   const eSession = await writeSession(electronHome, '--proj-a--', 'e-sess-1', 'session.v4.jsonl.zstd', {
@@ -121,23 +152,23 @@ test('auto-migration merges Electron and Preview sessions/attachments losslessly
   }));
 
   // Isolation guards
-  assert.equal(isDefaultTauriHome(tauriHome, { env, platform: 'win32', homedir: tmp }), true);
+  assert.equal(isDefaultTauriHome(tauriHome, { env, platform, homedir }), true);
   const customHome = path.join(tmp, 'custom-isolated-home');
-  const skippedCustom = await runAutoLegacyMigration({ home: customHome, env, platform: 'win32', homedir: tmp });
+  const skippedCustom = await runAutoLegacyMigration({ home: customHome, env, platform, homedir });
   assert.equal(skippedCustom.status, 'SKIPPED_CUSTOM_HOME');
   const skippedEnv = await runAutoLegacyMigration({
     home: tauriHome,
     env: { ...env, GM_SKIP_LEGACY_MIGRATION: '1' },
-    platform: 'win32',
-    homedir: tmp,
+    platform,
+    homedir,
   });
   assert.equal(skippedEnv.status, 'SKIPPED_BY_ENV');
 
   // Scan sees both sources in Electron-first order
-  const detected = await detectLegacyHomes({ targetHome: tauriHome, env, platform: 'win32' });
+  const detected = await detectLegacyHomes({ targetHome: tauriHome, env, platform, homedir });
   assert.deepEqual(detected.map((d) => d.kind), ['electron', 'preview']);
 
-  const scan = await scanLegacyProfiles({ targetHome: tauriHome, env, platform: 'win32' });
+  const scan = await scanLegacyProfiles({ targetHome: tauriHome, env, platform, homedir });
   assert.equal(scan.detected, true);
   assert.equal(scan.sources.length, 2);
   assert.equal(scan.totalSessions, 4);
@@ -147,7 +178,7 @@ test('auto-migration merges Electron and Preview sessions/attachments losslessly
   assert.equal(scan.pendingAttachments, 2);
 
   // Run automatic migration on default Tauri home
-  const res = await runAutoLegacyMigration({ home: tauriHome, env, platform: 'win32', homedir: tmp });
+  const res = await runAutoLegacyMigration({ home: tauriHome, env, platform, homedir });
   assert.equal(res.status, 'IMPORTED');
   assert.equal(res.importedSessions, 4);
   assert.equal(res.importedAttachments, 2);
@@ -210,7 +241,7 @@ test('auto-migration merges Electron and Preview sessions/attachments losslessly
   // No-resurrection: delete an imported session and re-run auto-migration -> must skip by receipt
   const deletedPath = path.join(tauriHome, 'sessions', '--proj-b--', 'p-sess-2', 'session.v4.jsonl.zstd');
   await fs.rm(deletedPath);
-  const second = await runAutoLegacyMigration({ home: tauriHome, env, platform: 'win32', homedir: tmp });
+  const second = await runAutoLegacyMigration({ home: tauriHome, env, platform, homedir });
   assert.equal(second.status, 'ALREADY_IMPORTED');
   assert.equal(second.importedSessions, 0);
   assert.ok(second.sources.every((s) => s.skippedByReceipt));
@@ -224,8 +255,8 @@ test('auto-migration merges Electron and Preview sessions/attachments losslessly
   const third = await runAutoLegacyMigration({
     home: tauriHome,
     env: { ...env, GM_PREVIEW_HOME: preview2 },
-    platform: 'win32',
-    homedir: tmp,
+    platform,
+    homedir,
   });
   assert.equal(third.status, 'IMPORTED');
   assert.equal(third.importedSessions, 1);
@@ -336,17 +367,13 @@ test('nested <targetHome>/harness Electron layout (macOS) imports cleanly while 
 });
 
 test('one-time projcache backfill populates missing titles for existing sessions without resurrecting deleted ones', async (t) => {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-projcache-backfill-'));
-  t.after(() => fs.rm(tmp, { recursive: true, force: true }));
+  const rawTmp = await fs.mkdtemp(path.join(os.tmpdir(), 'gm-projcache-backfill-'));
+  t.after(() => fs.rm(rawTmp, { recursive: true, force: true }));
+  const tmp = await fs.realpath(rawTmp);
 
-  const appData = path.join(tmp, 'Roaming');
-  const localAppData = path.join(tmp, 'Local');
-  const electronHome = path.join(appData, 'GhostMetal', 'harness');
-  const tauriHome = path.join(localAppData, 'GhostMetal');
+  const { platform, env, homedir, electronHome, tauriHome } = makeNativeLegacyFixture(tmp);
   const project = path.join(tmp, 'proj');
   await fs.mkdir(project, { recursive: true });
-
-  const env = { APPDATA: appData, LOCALAPPDATA: localAppData };
 
   // Source has two sessions and two projcache files
   await writeSession(electronHome, '--proj--', 'keep-1', 'session.v4.jsonl.zstd', {
@@ -366,14 +393,15 @@ test('one-time projcache backfill populates missing titles for existing sessions
   });
   await fs.mkdir(path.join(tauriHome, 'migration'), { recursive: true });
   const realElectron = await fs.realpath(electronHome);
+  const receiptKey = platform === 'win32' ? realElectron.toLowerCase() : realElectron;
   await fs.writeFile(path.join(tauriHome, 'migration', 'legacy-import.json'), JSON.stringify({
     schema: 1,
     sources: {
-      [realElectron.toLowerCase()]: { kind: 'electron', sourceHome: realElectron, status: 'IMPORTED' },
+      [receiptKey]: { kind: 'electron', sourceHome: realElectron, status: 'IMPORTED' },
     },
   }));
 
-  const first = await runAutoLegacyMigration({ home: tauriHome, env, platform: 'win32', homedir: tmp });
+  const first = await runAutoLegacyMigration({ home: tauriHome, env, platform, homedir });
   assert.equal(first.status, 'ALREADY_IMPORTED');
   assert.equal(first.importedSessions, 0);
   assert.equal(first.importedProjCache, 1);
@@ -385,10 +413,10 @@ test('one-time projcache backfill populates missing titles for existing sessions
   await assert.rejects(() => fs.stat(path.join(tauriHome, 'sessions', '--proj--', 'deleted-1', 'session.v4.jsonl.zstd')));
 
   const receiptAfter = JSON.parse(await fs.readFile(path.join(tauriHome, 'migration', 'legacy-import.json'), 'utf8'));
-  assert.equal(receiptAfter.sources[realElectron.toLowerCase()].projcacheSynced, true);
+  assert.equal(receiptAfter.sources[receiptKey].projcacheSynced, true);
 
   // Subsequent boot skips completely
-  const second = await runAutoLegacyMigration({ home: tauriHome, env, platform: 'win32', homedir: tmp });
+  const second = await runAutoLegacyMigration({ home: tauriHome, env, platform, homedir });
   assert.equal(second.status, 'ALREADY_IMPORTED');
   assert.equal(second.importedProjCache, 0);
 });
